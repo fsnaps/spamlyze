@@ -10,7 +10,7 @@ import { formatUsd, LARGE_TIER_MAX_PAGES, tierFor, tierMaxPages } from "@/lib/pr
 import { GscSection } from "@/components/gsc-section";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { getQuickImport } from "@/lib/gsc/imports";
-import { SIGNAL_LABELS } from "@/lib/check/labels";
+import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
 import { coverage, pagesWord, quickHeadline } from "@/lib/check/coverage";
 import { cookies } from "next/headers";
 import { LockedBadge, LockedLines, ReportEmailForm } from "@/components/report-email-form";
@@ -66,6 +66,9 @@ function scoreRange(score: number, c: Coverage) {
 }
 
 type Coverage = ReturnType<typeof coverage>;
+/** Without an email: the first 2 of the top 3 issues and half the signal rows (2 ratings + the traffic row). */
+const FREE_ISSUES = 2;
+const FREE_SIGNALS = 2;
 const fmt = (x: number) => x.toLocaleString("en-US");
 
 /** "all 13 pages of your site" or "your site's single page", for a site checked in full. */
@@ -112,6 +115,11 @@ function DeepNextStep({
         {c.complete
           ? "This Quick Check saw your whole site, but not your traffic. The Deep Report adds your Search Console data and turns it into a prioritized action plan."
           : `This Quick Check is an estimate from ${sampled} ${pagesWord(sampled)}. The Deep Report checks the rest of your site, uses your Search Console data, and tells you what to fix first.`}
+      </p>
+      <p className="mt-3 max-w-2xl border-l-2 border-accent pl-3 text-sm leading-relaxed">
+        <span className="font-semibold">Not this preview with more pages added.</span> The Deep Report is a separate,
+        far longer audit, written from scratch by our most thorough AI model after reading each page one by one, and it
+        ends with a step-by-step action plan.
       </p>
       <div className="mt-6 grid grid-cols-1 gap-6 border-t border-line pt-6 text-sm sm:grid-cols-2 sm:gap-10">
         <div>
@@ -181,7 +189,7 @@ function CoverageMeter({ sampled, c }: { sampled: number; c: Coverage }) {
   const circ = 2 * Math.PI * R;
   const share = c.share ?? 0;
   return (
-    <div className="relative mx-auto size-40">
+    <div className="relative mx-auto size-32 sm:size-40">
       <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden>
         <circle cx="60" cy="60" r={R} fill="none" stroke="var(--line)" strokeWidth="9" />
         {c.share !== null && (
@@ -198,23 +206,9 @@ function CoverageMeter({ sampled, c }: { sampled: number; c: Coverage }) {
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-5xl font-semibold tabular-nums">{sampled}</span>
+        <span className="text-4xl font-semibold tabular-nums sm:text-5xl">{sampled}</span>
         <span className="mt-1 text-xs text-muted">{c.total !== null ? `of ${fmt(c.total)} pages` : pagesWord(sampled)}</span>
       </div>
-    </div>
-  );
-}
-
-/** Partial checks: the score, demoted to what it is, a reading of the sample only. */
-function SampleScore({ score, level, range, sampled }: { score: number; level: string; range: { low: number; high: number }; sampled: number }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <span className="text-muted">Sample score</span>
-      <span className="font-semibold tabular-nums">{score}/100</span>
-      <LevelBadge level={level} />
-      <span className="text-xs tabular-nums text-muted">
-        rough range {range.low}–{range.high}, from these {sampled} {pagesWord(sampled)} only
-      </span>
     </div>
   );
 }
@@ -328,6 +322,49 @@ async function Report({
   const flagged = a ? a.signals.filter((s) => s.level === "moderate" || s.level === "high").length : 0;
   const head = quickHeadline(sampled, c, flagged);
   const date = check.createdAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) ?? "";
+  /** Search Console sits right under the score, merged with the traffic-drop question. */
+  const gscOn = !!gsc || gscEnabled();
+  // Signals, most serious first: the free preview shows the top half.
+  const signals = a ? [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score)) : [];
+  const lockedSignals = unlocked ? 0 : Math.max(0, signals.length - FREE_SIGNALS);
+  const lockedIssues = unlocked || !a ? 0 : Math.max(0, a.topIssues.length - FREE_ISSUES);
+  const hitQuestion = (
+    <HitQuestion
+      kind="check"
+      bare={gscOn}
+      id={id}
+      replies={{
+        yes: (
+          <>
+            <span className="font-semibold text-foreground">Then don&apos;t go by this score.</span>{" "}
+            {head.scoreIsVerdict
+              ? "This check saw your pages, not your traffic."
+              : `This check saw ${sampled} ${pagesWord(sampled)}, and the pages that lost traffic may not be among them.`}{" "}
+            The Deep Report connects your Search Console, finds the pages that lost clicks and when, and reviews them
+            first.{" "}
+            <a href="#deep-report" className="whitespace-nowrap font-semibold text-accent">
+              Find the pages that lost traffic →
+            </a>
+          </>
+        ),
+        unsure: (
+          <>
+            Your Search Console can tell.{" "}
+            {gsc
+              ? "Your clicks around each Google update are just below, or let the "
+              : gscOn
+                ? "Connect it below for free (read-only) to see your clicks around each Google update, or let the "
+                : "Let the "}
+            <a href="#deep-report" className="font-semibold text-foreground underline underline-offset-4">
+              Deep Report
+            </a>{" "}
+            do it for you.
+          </>
+        ),
+        no: "Good. Google runs several spam updates a year: run a Quick Check again after the next one.",
+      }}
+    />
+  );
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6">
@@ -365,22 +402,34 @@ async function Report({
                     <RiskRank benchmark={benchmark} score={a.riskScore} />
                   </div>
                 )}
-                <p className="leading-relaxed">{a.summary}</p>
+                <p className="leading-relaxed">{humanize(a.summary)}</p>
                 <div className="mt-5">
                   <CoverageNote sampled={sampled} c={c} lowScore={a.riskScore < 30} />
                 </div>
               </div>
             </section>
           ) : (
-            <section className="sl-fade-up mt-8 flex flex-col gap-8 rounded-2xl border border-line bg-surface p-6 sm:flex-row sm:items-start sm:p-8">
-              <div className="shrink-0 text-center sm:w-40">
-                <CoverageMeter sampled={sampled} c={c} />
-                <p className="-mt-1 text-sm text-muted">pages checked</p>
-                {c.share !== null && (
-                  <p className="mt-1 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                    {c.share}% of your site
+            <section className="sl-fade-up mt-8 flex flex-col gap-8 rounded-2xl border border-line bg-surface p-6 md:flex-row md:items-start md:p-8">
+              <div className="flex shrink-0 justify-center gap-4 sm:gap-6">
+                <div className="w-32 text-center sm:w-40">
+                  <CoverageMeter sampled={sampled} c={c} />
+                  <p className="mt-1 text-sm text-muted">pages checked</p>
+                  {c.share !== null && (
+                    <p className="mt-1 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                      {c.share}% of your site
+                    </p>
+                  )}
+                </div>
+                <div className="w-32 text-center sm:w-40">
+                  <ScoreGauge score={a.riskScore} level={a.riskLevel} small />
+                  <p className="mt-1 text-sm text-muted">sample score</p>
+                  <p className="mt-1 text-xs tabular-nums text-muted">
+                    rough range {range.low}–{range.high}
                   </p>
-                )}
+                  <div className="mt-2">
+                    <LevelBadge level={a.riskLevel} />
+                  </div>
+                </div>
               </div>
               <div className="sl-fade-up min-w-0 flex-1 [animation-delay:300ms]">
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
@@ -393,59 +442,58 @@ async function Report({
                     Check every page
                   </a>
                 </p>
-                <p className="mt-4 leading-relaxed">{a.summary}</p>
-                <div className="mt-5 rounded-xl border border-line p-4">
-                  <SampleScore score={a.riskScore} level={a.riskLevel} range={range} sampled={sampled} />
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
-                    {flagged > 0
-                      ? "It rates the pages we saw, not your whole site."
-                      : "A low score here only means these pages look clean. It isn't a verdict on your whole site."}{" "}
-                    Lost traffic after an update anyway? The cause can sit in the pages we didn&apos;t check, and only your
-                    Search Console data can show which ones.
-                  </p>
-                  {benchmark && (
-                    <div className="mt-4">
-                      <RiskRank benchmark={benchmark} score={a.riskScore} title="Sample score compared with other sites" />
-                    </div>
-                  )}
-                </div>
+                <p className="mt-4 leading-relaxed">{humanize(a.summary)}</p>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  {flagged > 0
+                    ? `The sample score rates the ${sampled} ${pagesWord(sampled)} we saw, not your whole site.`
+                    : "A low sample score only means these pages look clean. It isn't a verdict on your whole site."}
+                </p>
+                {benchmark && (
+                  <div className="mt-4">
+                    <RiskRank benchmark={benchmark} score={a.riskScore} title="Sample score compared with other sites" />
+                  </div>
+                )}
               </div>
             </section>
           )}
           <div className="sl-fade-up mt-6 [animation-delay:150ms]">
-            <HitQuestion
-              kind="check"
-              id={id}
-              replies={{
-                yes: (
+            {gscOn ? (
+              <GscSection
+                connectHref={`/api/gsc/connect?check=${id}`}
+                gsc={gsc}
+                result={gscResult}
+                enabled={gscEnabled()}
+                question={hitQuestion}
+                pitch="Check it with your own data: connect Search Console and see whether your clicks fell when each spam or core update rolled out."
+                note={
+                  gsc ? (
+                    <>
+                      <span className="font-semibold text-foreground">Your Search Console data isn&apos;t used in this score.</span>{" "}
+                      It&apos;s shown below for information. The Deep Report crawls the pages that lost clicks and builds them
+                      into the score and the action plan.
+                    </>
+                  ) : (
+                    "Shown for information: it doesn't change this Quick Check score."
+                  )
+                }
+                upsell={
                   <>
-                    <span className="font-semibold text-foreground">Then don&apos;t go by this score.</span>{" "}
-                    {head.scoreIsVerdict
-                      ? "This check saw your pages, not your traffic."
-                      : `This check saw ${sampled} ${pagesWord(sampled)}, and the pages that lost traffic may not be among them.`}{" "}
-                    The Deep Report connects your Search Console, finds the pages that lost clicks and when, and reviews them
-                    first.{" "}
-                    <a href="#deep-report" className="whitespace-nowrap font-semibold text-accent">
-                      Find the pages that lost traffic →
+                    <p className="mt-2 text-muted">
+                      The Deep Report lists them one by one with their clicks before and after, reviews up to 500 pages
+                      and gives you a prioritized action plan.
+                    </p>
+                    <a
+                      href="#deep-report"
+                      className="mt-4 inline-flex items-center justify-center rounded-full bg-accent px-5 py-2.5 font-semibold text-white"
+                    >
+                      {deepCta}
                     </a>
                   </>
-                ),
-                unsure: (
-                  <>
-                    Your Search Console can tell.{" "}
-                    <a href="#search-console" className="font-semibold text-foreground underline underline-offset-4">
-                      Connect it for free
-                    </a>{" "}
-                    (read-only) to see your clicks around each Google update, or let the{" "}
-                    <a href="#deep-report" className="font-semibold text-foreground underline underline-offset-4">
-                      Deep Report
-                    </a>{" "}
-                    do it for you.
-                  </>
-                ),
-                no: "Good. Google runs several spam updates a year: run a Quick Check again after the next one.",
-              }}
-            />
+                }
+              />
+            ) : (
+              hitQuestion
+            )}
           </div>
           <DeepNextStep
             sampled={sampled}
@@ -497,13 +545,13 @@ async function Report({
                       {i + 1}
                     </span>
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <h3 className="font-semibold leading-snug">{t.title}</h3>
-                      {unlocked || i === 0 ? (
+                      <h3 className="font-semibold leading-snug">{humanize(t.title)}</h3>
+                      {unlocked || i < FREE_ISSUES ? (
                         <>
-                          <p className="mt-2 leading-relaxed text-muted">{t.why}</p>
+                          <p className="mt-2 leading-relaxed text-muted">{humanize(t.why)}</p>
                           <p className="mt-3 leading-relaxed">
                             <span className="font-semibold">Fix: </span>
-                            {t.fix}
+                            {humanize(t.fix)}
                           </p>
                           <UrlList urls={t.exampleUrls} />
                         </>
@@ -514,7 +562,13 @@ async function Report({
                   </li>
                 ))}
               </ol>
-              <ReportEmailForm checkId={id} unlocked={unlocked} issues={a.topIssues.length} flagged={flagged} />
+              <ReportEmailForm
+                checkId={id}
+                unlocked={unlocked}
+                lockedIssues={lockedIssues}
+                lockedSignals={lockedSignals}
+                flagged={flagged}
+              />
             </div>
             <p className="mt-5 text-sm leading-relaxed text-muted">
               {whole
@@ -534,11 +588,11 @@ async function Report({
             <h2 className="text-2xl font-semibold tracking-tight">Spam signals</h2>
             <p className="mt-2 text-sm text-muted">
               We rated your site on the 5 signals Google&apos;s spam updates target
-              {flagged > 0 ? `: ${flagged} need attention` : ""}.
-              {!unlocked && (
+              {flagged > 0 ? `: ${flagged} ${flagged === 1 ? "needs" : "need"} attention` : ""}.
+              {lockedSignals > 0 && (
                 <>
                   {" "}
-                  The ratings come with the{" "}
+                  The other {lockedSignals} ratings come with the{" "}
                   <a href="#unlock" className="text-foreground underline decoration-line underline-offset-4 hover:decoration-foreground">
                     free detailed Quick Check
                   </a>
@@ -547,15 +601,17 @@ async function Report({
               )}
             </p>
             <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-surface">
-              {a.signals.map((s, i) => (
+              {signals.map((s, i) => {
+                const open = unlocked || i < FREE_SIGNALS;
+                return (
                 <li key={s.id} className="sl-fade-up px-6 py-5 sm:px-8 sm:py-6" style={{ animationDelay: `${900 + i * 90}ms` }}>
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
-                    {unlocked ? <LevelBadge level={s.level} /> : <LockedBadge />}
+                    {open ? <LevelBadge level={s.level} /> : <LockedBadge />}
                   </div>
-                  {unlocked ? (
+                  {open ? (
                     <>
-                      <p className="mt-2 text-sm leading-relaxed text-muted">{s.finding}</p>
+                      <p className="mt-2 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
                       <UrlList urls={s.exampleUrls} />
                       <SiteWidePages total={c.total} />
                     </>
@@ -563,7 +619,8 @@ async function Report({
                     <LockedLines lines={1} />
                   )}
                 </li>
-              ))}
+                );
+              })}
               <li className="px-6 py-5 sm:px-8 sm:py-6">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="font-semibold">Traffic drops around updates</h3>
@@ -571,7 +628,13 @@ async function Report({
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
                   {gsc ? (
-                    "See your Search Console results below."
+                    <>
+                      See your{" "}
+                      <a href="#search-console" className="text-foreground underline decoration-line underline-offset-4 hover:decoration-foreground">
+                        Search Console results
+                      </a>{" "}
+                      above.
+                    </>
                   ) : gscEnabled() ? (
                     <>
                       Needs Search Console.{" "}
@@ -601,7 +664,8 @@ async function Report({
                 c.total !== null && c.total <= tierMaxPages(tier)
                   ? `all ${fmt(c.total)} pages of your site`
                   : `up to ${tierMaxPages(tier)} pages`
-              } one by one and gives you a prioritized action plan with the exact pages to fix.`}
+              } one by one and gives you a prioritized action plan with the exact pages to fix.`}{" "}
+          It&apos;s a separate, in-depth report written from scratch, not an extension of this preview.
         </p>
         <div className="mt-6 max-w-2xl rounded-xl bg-background p-5">
           <p className="font-semibold">Built on your Search Console data</p>
@@ -631,44 +695,6 @@ async function Report({
           )}
         </div>
       </section>
-
-      {a && !check.robotsBlocked && (
-        <GscSection
-          quiet
-          connectHref={`/api/gsc/connect?check=${id}`}
-          gsc={gsc}
-          result={gscResult}
-          enabled={gscEnabled()}
-          note={
-            gsc ? (
-              <>
-                <span className="font-semibold text-foreground">Your Search Console data isn&apos;t used in this score.</span>{" "}
-                It&apos;s shown here for information. The Deep Report crawls the pages that lost clicks and builds them into
-                the score and the action plan.
-              </>
-            ) : (
-            <>
-              Optional. See whether your clicks dropped around Google&apos;s updates. Shown for information only: it
-              doesn&apos;t change this Quick Check score.
-            </>
-            )
-          }
-          upsell={
-            <>
-              <p className="mt-2 text-muted">
-                The Deep Report lists them one by one with their clicks before and after, reviews up to 500 pages
-                and gives you a prioritized action plan.
-              </p>
-              <a
-                href="#deep-report"
-                className="mt-4 inline-flex items-center justify-center rounded-full bg-accent px-5 py-2.5 font-semibold text-white"
-              >
-                {deepCta}
-              </a>
-            </>
-          }
-        />
-      )}
 
       {apiEnabled() && (
         <p className="mt-10 text-sm text-muted">

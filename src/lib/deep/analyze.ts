@@ -1,4 +1,5 @@
 import "server-only";
+import { humanize } from "@/lib/check/labels";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -301,6 +302,7 @@ Rules:
 - The overall risk is driven by the worst signal: the summary leads with it, and doesn't call the site "low risk" when a signal is 30 or more.
 - Return exactly one entry per signal id. Use "unknown" only when the data gives no basis to judge.
 - summary: 3-4 sentences for the site owner. finding: 2-3 sentences with numbers from the input. exampleUrls: up to 5 URLs from the input.
+- Write like a native English-speaking SEO consultant: natural, idiomatic prose. Never write a signal id or field name (nothing with an underscore or camelCase, such as "thin_doorway" or "qualityCounts"): say "scaled content", "thin or doorway pages", "site reputation abuse", "link schemes", "expired domain reuse".
 - coverage.sitemapStatus: recommend creating a sitemap only when it is "none". When it is "unreadable", the sitemap exists but our crawler couldn't load it (firewall, anti-bot challenge, timeout): say so, and suggest making sure search engines can fetch it. Never claim the site has 0 URLs in its sitemap in that case.
 - If coverage.pagesNotLoaded shows many pages we couldn't load, say how many and why in plain words, and don't draw site-wide conclusions from the pages we could read.
 - Only cite URLs and numbers from the input.
@@ -338,7 +340,7 @@ export async function synthesize(input: SiteSummaryInput, knownUrls: Set<string>
   const signals = SIGNAL_IDS.map((id) => {
     const s = o.signals.find((x) => x.id === id);
     return s
-      ? normalizeSignal({ ...s, exampleUrls: urls(s.exampleUrls) })
+      ? normalizeSignal({ ...s, finding: humanize(s.finding), exampleUrls: urls(s.exampleUrls) })
       : { id, level: "unknown" as const, score: 0, finding: "Not enough data to judge.", exampleUrls: [] };
   });
   const riskScore = overallScore(signals);
@@ -346,7 +348,7 @@ export async function synthesize(input: SiteSummaryInput, knownUrls: Set<string>
     riskScore,
     riskLevel: levelFor(riskScore),
     scoreVersion: SCORE_VERSION,
-    summary: o.summary,
+    summary: humanize(o.summary),
     signals,
     actions: plan.data.actions.slice(0, 8).map((a) => ({ ...a, affectedUrls: urls(a.affectedUrls), steps: a.steps.slice(0, 4) })),
   };

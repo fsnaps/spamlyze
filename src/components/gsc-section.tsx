@@ -44,12 +44,35 @@ type Props = {
   verdictOf?: (url: string) => string | undefined;
   /** A secondary section (Quick Check page): neutral card and an outlined button, so the Deep Report stays the main action. */
   quiet?: boolean;
+  /** Opens the block instead of the heading (Quick Check: "Did your Google traffic drop?"), in the same card as "Connect". */
+  question?: ReactNode;
 };
 
-export async function GscSection({ connectHref, gsc, result, enabled, upsell, pitch, note, verdictOf, quiet }: Props) {
+export async function GscSection({ connectHref, gsc, result, enabled, upsell, pitch, note, verdictOf, quiet, question }: Props) {
   if (!gsc && !enabled) return null;
   const updates = await getRankingUpdates();
   const message = result ? GSC_MESSAGES[result] : null;
+  if (question) {
+    return (
+      <section id="search-console" className="scroll-mt-8">
+        <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          {question}
+          {message && (
+            <p className="mt-4 rounded-xl border border-line bg-background px-4 py-3 text-sm" role="status">
+              {message}
+            </p>
+          )}
+          {gsc ? (
+            note && <p className="mt-4 border-t border-line pt-4 text-sm text-muted">{note}</p>
+          ) : (
+            <ConnectPrompt connectHref={connectHref} pitch={pitch} note={note} />
+          )}
+        </div>
+        <LiveUpdates updates={updates} />
+        {gsc && <GscResults gsc={gsc} updates={updates} connectHref={connectHref} enabled={enabled} upsell={upsell} verdictOf={verdictOf} />}
+      </section>
+    );
+  }
   return (
     <section id="search-console" className={`${quiet ? "mt-16 sm:mt-20" : "mt-12"} scroll-mt-8`}>
       <h2 className={quiet ? "text-lg font-semibold" : "text-2xl font-semibold tracking-tight"}>Traffic around Google updates</h2>
@@ -94,6 +117,34 @@ export async function GscSection({ connectHref, gsc, result, enabled, upsell, pi
         </div>
       )}
     </section>
+  );
+}
+
+/** "Connect Search Console", under the traffic-drop question: one card, one free next step. */
+function ConnectPrompt({ connectHref, pitch, note }: { connectHref: string; pitch?: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="mt-5 flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+      <div className="min-w-0 text-sm leading-relaxed">
+        <p>
+          {pitch ??
+            "Connect Google Search Console to see whether your clicks actually dropped when a spam or core update rolled out."}
+        </p>
+        {note && <p className="mt-1 text-muted">{note}</p>}
+        <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted">
+          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+            <rect x="3" y="7" width="10" height="7" rx="1.5" />
+            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+          </svg>
+          Free · read-only · access revoked right after import · we never keep a token
+        </p>
+      </div>
+      <a
+        href={connectHref}
+        className="inline-flex shrink-0 items-center justify-center rounded-full border border-line px-4 py-2 text-sm font-semibold transition hover:border-foreground/40 print:hidden"
+      >
+        Connect Search Console
+      </a>
+    </div>
   );
 }
 

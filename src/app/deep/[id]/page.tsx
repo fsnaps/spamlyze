@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { DeepRunner } from "@/components/deep-runner";
 import { DeepGscPitch } from "@/components/deep-gsc-pitch";
 import { GscSection } from "@/components/gsc-section";
+import { humanize } from "@/lib/check/labels";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { PrintButton } from "@/components/print-button";
 import { PurchaseTracker } from "@/components/purchase-tracker";
@@ -299,7 +300,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           </div>
         </div>
         <div>
-          <p className="leading-relaxed">{a.summary}</p>
+          <p className="leading-relaxed">{humanize(a.summary)}</p>
           <dl className="mt-5 grid grid-cols-4 gap-2 text-center text-sm">
             {(["good", "ok", "weak", "spammy"] as const).map((q) => (
               <div key={q} className="rounded-xl border border-line p-2">
@@ -361,7 +362,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
                 <h3 className="font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
                 <Badge value={s.level} />
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{s.finding}</p>
+              <p className="mt-2 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
               <UrlList urls={s.exampleUrls} />
             </div>
           ))}

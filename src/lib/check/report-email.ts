@@ -4,7 +4,7 @@ import { deepReportEnabled } from "@/lib/deep/config";
 import { deepPricing, formatUsd, promoLastDay, tierFor, tierMaxPages } from "@/lib/pricing";
 import { site } from "@/lib/site";
 import { coverage, pagesWord, quickHeadline } from "./coverage";
-import { SIGNAL_LABELS } from "./labels";
+import { humanize, SIGNAL_LABELS } from "./labels";
 import { unlockToken } from "./unlock";
 import type { StoredCheck } from "./run";
 import { benchmarkFor, rankHeadline, type Benchmark } from "./benchmark";
@@ -150,14 +150,14 @@ export function quickReportHtml(id: string, check: StoredCheck, now = Date.now()
   const body = !a
     ? `<p style="margin:0 0 12px;line-height:1.6;${muted}">Your robots.txt blocks crawlers from your homepage, so we couldn't analyze ${d}. Allow SpamlyzeBot and run the check again.</p>`
     : `${headlineHtml(check, benchmark, level)}
-<p style="margin:0 0 24px;line-height:1.6">${escape(a.summary)}</p>
+<p style="margin:0 0 24px;line-height:1.6">${escape(humanize(a.summary))}</p>
 <h2 style="margin:0 0 12px;font-size:18px">Top 3 things to fix</h2>
 ${a.topIssues
   .map(
     (t, i) => `<div style="border:1px solid #e7e5e4;border-radius:12px;padding:16px;margin:0 0 12px">
-<p style="margin:0 0 6px;font-weight:600">${i + 1}. ${escape(t.title)}</p>
-<p style="margin:0 0 6px;line-height:1.5;font-size:14px;${muted}">${escape(t.why)}</p>
-<p style="margin:0;line-height:1.5;font-size:14px"><strong>Fix:</strong> ${escape(t.fix)}</p>${urls(t.exampleUrls)}
+<p style="margin:0 0 6px;font-weight:600">${i + 1}. ${escape(humanize(t.title))}</p>
+<p style="margin:0 0 6px;line-height:1.5;font-size:14px;${muted}">${escape(humanize(t.why))}</p>
+<p style="margin:0;line-height:1.5;font-size:14px"><strong>Fix:</strong> ${escape(humanize(t.fix))}</p>${urls(t.exampleUrls)}
 </div>`,
   )
   .join("")}
@@ -166,7 +166,7 @@ ${a.signals
   .map(
     (s) => `<div style="border-top:1px solid #e7e5e4;padding:12px 0">
 <p style="margin:0 0 4px;font-weight:600">${escape(SIGNAL_LABELS[s.id] ?? s.id)} &nbsp;${level(s.level)}</p>
-<p style="margin:0;line-height:1.5;font-size:14px;${muted}">${escape(s.finding)}</p>${urls(s.exampleUrls)}
+<p style="margin:0;line-height:1.5;font-size:14px;${muted}">${escape(humanize(s.finding))}</p>${urls(s.exampleUrls)}
 </div>`,
   )
   .join("")}

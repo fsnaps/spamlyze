@@ -13,7 +13,7 @@ const CIRC = 2 * Math.PI * R;
 // The arc covers 270° and leaves a gap at the bottom.
 const ARC = CIRC * 0.75;
 
-export function ScoreGauge({ score, level }: { score: number; level: string }) {
+export function ScoreGauge({ score, level, small }: { score: number; level: string; /** 128px on phones, to sit next to another ring. */ small?: boolean }) {
   const [value, setValue] = useState(0);
 
   useEffect(() => {
@@ -32,7 +32,7 @@ export function ScoreGauge({ score, level }: { score: number; level: string }) {
 
   const color = COLORS[level] ?? "var(--muted)";
   return (
-    <div className="relative mx-auto h-40 w-40">
+    <div className={`relative mx-auto ${small ? "size-32 sm:size-40" : "h-40 w-40"}`}>
       <svg viewBox="0 0 120 120" className="h-full w-full rotate-[135deg]" aria-hidden>
         <circle
           cx="60"
@@ -56,7 +56,7 @@ export function ScoreGauge({ score, level }: { score: number; level: string }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-5xl font-semibold tabular-nums" aria-label={`Risk score ${score} out of 100`}>
+        <span className={`${small ? "text-4xl sm:text-5xl" : "text-5xl"} font-semibold tabular-nums`} aria-label={`Risk score ${score} out of 100`}>
           {Math.round(value)}
         </span>
         <span className="text-xs text-muted">/ 100</span>

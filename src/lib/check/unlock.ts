@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// The detailed Quick Check (issues 2-3 and the spam signals) is unlocked with an email:
+// The detailed Quick Check (the 3rd issue and half of the spam signals) is unlocked with an email:
 // by a cookie set when the form is sent, or by the signed link in the email.
 export const unlockCookie = (checkId: string) => `slq_${checkId}`;
 

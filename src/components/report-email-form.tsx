@@ -14,12 +14,15 @@ const initialState: ReportEmailState = { status: "idle", message: "" };
 export function ReportEmailForm({
   checkId,
   unlocked,
-  issues,
+  lockedIssues,
+  lockedSignals,
   flagged,
 }: {
   checkId: string;
   unlocked: boolean;
-  issues: number;
+  /** Top issues and signal ratings still hidden without an email. */
+  lockedIssues: number;
+  lockedSignals: number;
   /** Spam signals rated moderate or high, teased while locked. */
   flagged: number;
 }) {
@@ -41,15 +44,18 @@ export function ReportEmailForm({
   }
   if (unlocked) return null;
 
-  const rest = issues - 1;
+  const issuesPart = lockedIssues > 0 ? (lockedIssues === 1 ? "the third issue" : `the other ${lockedIssues} issues`) : "";
+  const signalsPart =
+    lockedSignals > 0 ? `${lockedSignals === 1 ? "the last signal rating" : `your other ${lockedSignals} signal ratings`}` : "";
+  const what = [issuesPart, signalsPart].filter(Boolean).join(" and ") || "your full Quick Check";
   return (
     <section id="unlock" className="mt-6 scroll-mt-24 rounded-xl bg-background p-5 sm:p-6 print:hidden">
       <h3 className="font-semibold">
-        See {rest > 0 ? `the other ${rest === 1 ? "issue" : `${rest} issues`} and ` : ""}your 5 signal ratings, free
+        See {what}, free
       </h3>
       <p className="mt-1 text-sm text-muted">
         We&apos;ll show them here, email you a copy
-        {flagged > 0 ? ` (${flagged} of 5 signals need attention)` : ""}, and warn you when Google ships its next spam update.
+        {flagged > 0 ? ` (${flagged} of 5 signals ${flagged === 1 ? "needs" : "need"} attention)` : ""}, and warn you when Google ships its next spam update.
       </p>
       <form action={formAction} className="mt-4 flex flex-col gap-3 sm:flex-row">
         <input type="hidden" name="checkId" value={checkId} />

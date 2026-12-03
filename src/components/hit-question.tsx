@@ -32,12 +32,15 @@ export function HitQuestion({
   id,
   initial,
   replies,
+  bare,
 }: {
   kind: "check" | "deep";
   id: string;
   /** Answer already stored on a Deep Report. Quick Checks are shared, so they use this browser's answer. */
   initial?: HitAnswer;
   replies: Record<HitAnswer, React.ReactNode>;
+  /** Without its own card, as the heading of a larger block (Quick Check: merged with Search Console). */
+  bare?: boolean;
 }) {
   const [picked, setPicked] = useState<HitAnswer | undefined>();
   const [pending, start] = useTransition();
@@ -57,9 +60,13 @@ export function HitQuestion({
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6 print:hidden" aria-busy={pending}>
+    <div className={bare ? "print:hidden" : "rounded-2xl border border-line bg-surface p-5 sm:p-6 print:hidden"} aria-busy={pending}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="font-semibold">Did your Google traffic drop after a spam update?</p>
+        {bare ? (
+          <h2 className="text-lg font-semibold leading-snug">Did your Google traffic drop after a spam update?</h2>
+        ) : (
+          <p className="font-semibold">Did your Google traffic drop after a spam update?</p>
+        )}
         <div className="flex gap-2" role="group" aria-label="Did your Google traffic drop after a spam update?">
           {OPTIONS.map((o) => (
             <button

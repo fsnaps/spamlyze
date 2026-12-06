@@ -1,0 +1,110 @@
+// Search Console before/after figures per Google update (importSearchData with details), against a fake API.
+import assert from "node:assert/strict";
+
+const NOW = Date.parse("2026-12-06T12:00:00Z");
+Date.now = () => NOW;
+const DAY = 86_400_000;
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const HIT = Date.parse("2026-10-09T00:00:00Z"); // day after the September spam update rollout
+
+// 40 clicks / 1600 impressions / position 8 a day, then 20 / 1300 / 14 after the September spam update.
+const dayRow = (d: string) =>
+  Date.parse(`${d}T00:00:00Z`) >= HIT
+    ? { keys: [d], clicks: 20, impressions: 1300, position: 14 }
+    : { keys: [d], clicks: 40, impressions: 1600, position: 8 };
+const calls: { dimensions: string[]; startDate: string; endDate: string }[] = [];
+
+globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body));
+  calls.push(body);
+  const from = Date.parse(`${body.startDate}T00:00:00Z`);
+  const to = Date.parse(`${body.endDate}T00:00:00Z`);
+  if (body.dimensions[0] === "date") {
+    const rows = [];
+    for (let t = from; t <= to; t += DAY) rows.push(dayRow(iso(t)));
+    return Response.json({ rows });
+  }
+  const after = from >= HIT;
+  const days = (to - from) / DAY + 1;
+  const rows =
+    body.dimensions[0] === "page"
+      ? [
+          { keys: ["https://ex.com/best-a"], clicks: (after ? 1 : 10) * days, impressions: 100 * days, position: after ? 20 : 4 },
+          { keys: ["https://ex.com/best-b"], clicks: (after ? 2 : 5) * days, impressions: 80 * days, position: after ? 12 : 6 },
+          { keys: ["https://ex.com/good"], clicks: (after ? 9 : 8) * days, impressions: 90 * days, position: 3 },
+        ]
+      : [
+          { keys: ["best a"], clicks: (after ? 0.5 : 6) * days, impressions: 60 * days, position: after ? 25 : 3 },
+          ...(after ? [] : [{ keys: ["gone query"], clicks: 1 * days, impressions: 10 * days, position: 9 }]),
+        ];
+  return Response.json({ rows });
+}) as typeof fetch;
+
+const { importSearchData } = await import("../src/lib/gsc/data");
+const known = [
+  { name: "December 2026 core update", kind: "core", start: "2026-12-03", end: null, status: "rolling" },
+  { name: "November 2026 core update", kind: "core", start: "2026-11-10", end: "2026-11-24", status: "done" },
+  { name: "September 2026 spam update", kind: "spam", start: "2026-09-24", end: "2026-10-08", status: "done" },
+  { name: "June 2026 spam update", kind: "spam", start: "2026-06-24", end: "2026-06-26", status: "done" },
+  { name: "February 2026 Discover core update", kind: "other", start: "2026-02-05", end: "2026-02-27", status: "done" },
+  { name: "January 2025 spam update", kind: "spam", start: "2025-01-10", end: "2025-01-12", status: "done" },
+] as const;
+
+// Quick Checks: no detail, no extra calls.
+calls.length = 0;
+const quick = await importSearchData("t", "sc-domain:ex.com", [...known]);
+assert.equal(quick.data.updateMetrics, undefined);
+const quickCalls = calls.length;
+
+calls.length = 0;
+const { data, losses } = await importSearchData("t", "sc-domain:ex.com", [...known], { details: true });
+const m = data.updateMetrics!;
+assert.deepEqual(
+  m.map((u) => [u.name, u.status]),
+  [
+    ["December 2026 core update", "rolling"],
+    ["November 2026 core update", "too_recent"],
+    ["September 2026 spam update", "measured"],
+    ["June 2026 spam update", "measured"],
+  ],
+  "spam and core only, newest first, none before the data starts",
+);
+const [dec, nov, sep, jun] = m;
+assert.equal(dec.clicks, null);
+assert.equal(dec.windows.after, null);
+assert.equal(nov.ctr, null);
+assert.deepEqual(nov.windows.before, { from: "2026-10-13", to: "2026-11-09" });
+
+assert.deepEqual(sep.windows, { before: { from: "2026-08-27", to: "2026-09-23" }, after: { from: "2026-10-09", to: "2026-11-05" } });
+assert.deepEqual(sep.clicks, { before: 1120, after: 560, changePct: -50 });
+assert.deepEqual(sep.impressions, { before: 44800, after: 36400, changePct: -18.7 });
+assert.deepEqual(sep.ctr, { before: 2.5, after: 1.54, changePts: -0.96, changePct: -38.4 });
+assert.deepEqual(sep.position, { before: 8, after: 14, change: 6 });
+assert.equal(sep.verdict, "hit");
+assert.deepEqual(
+  sep.topLosingPages.map((p) => [p.url, p.clicksBefore, p.clicksAfter, p.changePct, p.positionBefore, p.positionAfter]),
+  [
+    ["https://ex.com/best-a", 280, 28, -90, 4, 20],
+    ["https://ex.com/best-b", 140, 56, -60, 6, 12],
+  ],
+  "only pages that lost clicks, biggest loss first",
+);
+assert.deepEqual(
+  sep.topLosingQueries.map((q) => [q.query, q.clicksBefore, q.clicksAfter, q.positionAfter]),
+  [
+    ["best a", 168, 14, 25],
+    ["gone query", 28, 0, null],
+  ],
+);
+assert.deepEqual(jun.clicks, { before: 1120, after: 1120, changePct: 0 });
+assert.equal(jun.verdict, "stable");
+assert.deepEqual(jun.topLosingPages, []);
+
+// The worst update's pages reuse the per-update query: 1 daily call + 4 per measured update.
+assert.equal(data.losers?.update, "September 2026 spam update");
+assert.equal(data.lostPages, 2);
+assert.deepEqual(losses[0], { url: "https://ex.com/best-a", before: 280, after: 28 });
+assert.equal(calls.length, 1 + 4 * 2);
+assert.equal(quickCalls, 3, "Quick Checks: daily + pages of the worst update");
+assert.equal(data.daily.find((d) => d.d === "2026-10-20")?.p, 14);
+console.log("gsc metrics tests passed");

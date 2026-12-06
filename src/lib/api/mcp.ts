@@ -82,7 +82,9 @@ export const MCP_TOOLS = [
     title: "Get a Deep Report",
     description:
       "Progress of a Deep Report, then its results once status is done. Free. Set pages to true for the page-by-page verdicts. " +
-      "status waiting_for_search_console means it starts when the owner opens searchConsole.connectUrl.",
+      "status waiting_for_search_console means it starts when the owner opens searchConsole.connectUrl. " +
+      "With Search Console connected, searchConsole.updates compares each recent spam and core update: clicks, impressions, CTR (in %) and " +
+      "average position in the 28 days before vs after (changePct in %), a verdict, and the pages and queries that lost the most clicks.",
     inputSchema: {
       type: "object",
       properties: {

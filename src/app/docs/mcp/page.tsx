@@ -127,11 +127,13 @@ export default function McpDocsPage() {
         </li>
         <li>
           <strong className="text-foreground">start_deep_report ($12)</strong>: every page (up to 500) judged against Google&apos;s
-          spam policies, plus the site&apos;s Search Console traffic: which pages lost clicks, after which update, and a prioritised
-          action plan. The agent gives you a link for the site owner to connect Search Console, and asks you before spending.
+          spam policies, plus the site&apos;s Search Console traffic: clicks, impressions, CTR and position before and after each
+          spam and core update, the pages and queries that lost the most clicks, and a prioritised action plan. The agent gives you a link for the site owner to connect Search Console, and asks you before spending.
         </li>
         <li>
           <strong className="text-foreground">get_deep_report</strong> and <strong className="text-foreground">get_balance</strong>: free.
+          The JSON they return is the same as the REST API&apos;s:{" "}
+          <Link href="/docs/api#deep-example" className="text-accent underline">full example response</Link>.
         </li>
       </ul>
 

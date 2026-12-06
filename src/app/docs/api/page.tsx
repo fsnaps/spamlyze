@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { apiEnabled } from "@/lib/api/config";
+import { deepReportExample, quickCheckExample } from "@/lib/api/examples";
 import { openApiSpec } from "@/lib/api/openapi";
 import { site } from "@/lib/site";
 
@@ -39,6 +40,20 @@ function Code({ children, label }: { children: string; label?: string }) {
         <code className="font-mono">{children}</code>
       </pre>
     </figure>
+  );
+}
+
+/** A full example response, folded: long, but integrators copy it whole. */
+function Example({ id, label, value }: { id?: string; label: string; value: unknown }) {
+  return (
+    <details id={id} className="group mt-3 scroll-mt-20 rounded-xl border border-line">
+      <summary className="cursor-pointer px-4 py-2 text-sm font-medium">
+        {label} <span className="text-muted group-open:hidden">(click to expand)</span>
+      </summary>
+      <pre className="overflow-x-auto border-t border-line bg-surface p-4 text-[13px] leading-relaxed">
+        <code className="font-mono">{JSON.stringify(value, null, 2)}</code>
+      </pre>
+    </details>
   );
 }
 
@@ -176,7 +191,7 @@ print(check["riskScore"], check["coverage"]["message"])`}</Code>
               ["Price", "$0.15", "$12"],
               ["Pages", "About 15 (a sample)", "Every page, up to 500"],
               ["Time", "30 to 45 s, synchronous", "5 to 30 min, asynchronous"],
-              ["Search Console", "No", "Yes: real clicks, the updates that hit, the pages that lost traffic"],
+              ["Search Console", "No", "Yes: clicks, CTR and position before and after each update, the pages and queries that lost traffic"],
               ["Result", "Estimated risk score, signals, top 3 fixes", "Verdict per page, risk score, action plan tied to real losses"],
               ["Best for", "Screening many domains", "Diagnosing a site and fixing it"],
             ].map(([k, a, b]) => (
@@ -220,25 +235,7 @@ print(check["riskScore"], check["coverage"]["message"])`}</Code>
         Both POST endpoints take an optional <C>hitBySpamUpdate</C> (<C>&quot;yes&quot;</C>, <C>&quot;no&quot;</C> or{" "}
         <C>&quot;unsure&quot;</C>): whether the site lost traffic after a spam update. It helps us calibrate the scores.
       </P>
-      <Code label="A Quick Check (shortened)">{`{
-  "id": "Xk2…",
-  "object": "quick_check",
-  "domain": "example.com",
-  "riskScore": 38,
-  "riskLevel": "moderate",
-  "headline": "No major issue on the 15 pages checked",
-  "coverage": {
-    "pagesChecked": 15, "knownPages": 412, "pagesNotChecked": 397,
-    "complete": false, "scoreScope": "sample",
-    "message": "… The risk score only describes the 15 pages checked …"
-  },
-  "signals": [{ "id": "scaled_content", "level": "moderate", "score": 41, "finding": "…" }],
-  "topIssues": [{ "title": "…", "why": "…", "fix": "…" }],
-  "reportUrl": "${site.url}/report/Xk2…",
-  "cached": false,
-  "charged": { "cents": 15, "currency": "usd" },
-  "balance": { "cents": 4985, "currency": "usd" }
-}`}</Code>
+      <Example label="Example response: POST /v1/checks (201)" value={quickCheckExample} />
 
       <H2 id="reports">Deep Reports and webhooks</H2>
       <ol className="mt-4 list-decimal space-y-2 pl-5 leading-7 text-muted">
@@ -254,7 +251,8 @@ print(check["riskScore"], check["coverage"]["message"])`}</Code>
         <li>
           <strong className="text-foreground">Read the result</strong>: once <C>status</C> is <C>done</C>, the same <C>GET</C>{" "}
           returns <C>analysis</C> (risk score, signals, action plan) and <C>metrics</C>; add <C>?pages=true</C> for every
-          page&apos;s verdict. <C>reportUrl</C> is the same report as a web page you can share with your client.
+          page&apos;s verdict. <C>reportUrl</C> is the same report as a web page you can share with your client.{" "}
+          <a href="#deep-example" className="text-accent underline">Full example response</a>.
         </li>
       </ol>
       <P>
@@ -339,8 +337,32 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
 # }`}</Code>
       <P>
         Once connected, <C>searchConsole</C> also gives the property, the update after which the site lost the most clicks (
-        <C>worstUpdate</C>) and how many pages lost clicks (<C>pagesThatLostClicks</C>).
+        <C>worstUpdate</C>), how many pages lost clicks (<C>pagesThatLostClicks</C>) and, in <C>updates</C>, the site&apos;s
+        figures around every spam and core update of the last 16 months, newest first.
       </P>
+      <ul className="mt-4 list-disc space-y-2 pl-5 leading-7 text-muted">
+        <li>
+          <strong className="text-foreground">Windows</strong>: the 28 days before the update starts, compared with the 28 days
+          after its rollout ends (rollout days are left out). Search Console data lags 3 days: with under 14 days of data after
+          the rollout, the update has <C>status</C> <C>too_recent</C>; one still rolling out is <C>rolling</C>. Their figures are{" "}
+          <C>null</C>. A shorter after window is scaled to 28 days.
+        </li>
+        <li>
+          <strong className="text-foreground">Figures</strong>: <C>clicks</C> and <C>impressions</C> (per 28 days, with{" "}
+          <C>changePct</C>), <C>ctr</C> in percent (<C>2.57</C> is 2.57%, with <C>changePts</C> and <C>changePct</C>) and the
+          average <C>position</C> weighted by impressions (a positive <C>change</C> means the site moved down).
+        </li>
+        <li>
+          <strong className="text-foreground">Verdict</strong>: <C>hit</C> (clicks down 20% or more, beyond normal noise),{" "}
+          <C>possible</C> (down 10% or more), <C>stable</C> or <C>gain</C>. <C>overlapsWith</C> lists other updates rolling out at
+          the same time: a drop can&apos;t be pinned on one of them alone.
+        </li>
+        <li>
+          <strong className="text-foreground">Losers</strong>: <C>topLosingPages</C> and <C>topLosingQueries</C>, up to 10 each,
+          with clicks and position before and after. Search Console hides rare queries, so the query list is never complete.
+        </li>
+      </ul>
+      <Example id="deep-example" label="Example response: GET /v1/reports/{id}?pages=true, done, with Search Console" value={deepReportExample} />
 
       <H2 id="mcp">MCP server for AI agents</H2>
       <P>

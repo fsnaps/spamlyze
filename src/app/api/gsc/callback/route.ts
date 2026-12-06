@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     token = t.accessToken;
     if (!t.scope.split(" ").includes(GSC_SCOPE)) return back("denied");
     const property = await findProperty(token, domain);
-    const { data: gsc, losses } = await importSearchData(token, property, await getRankingUpdates());
+    const { data: gsc, losses } = await importSearchData(token, property, await getRankingUpdates(), { details: kind === "d" });
     await track({ gscConnected: 1 });
     if (kind === "d") {
       // The job crawls and reviews the pages that lost clicks first, and ties the action plan to them.

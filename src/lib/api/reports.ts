@@ -49,6 +49,8 @@ function serializeSearchConsole(id: string, r: DeepReport) {
     importedAt: r.gsc?.importedAt ?? null,
     worstUpdate: r.gsc?.losers?.update ?? null,
     pagesThatLostClicks: r.gsc ? (r.gsc.lostPages ?? r.gscLosses?.length ?? 0) : null,
+    /** Before/after figures for each recent spam and core update, newest first. Null if not connected (or imported before 2026-12-06). */
+    updates: r.gsc?.updateMetrics ?? null,
   };
 }
 

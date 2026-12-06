@@ -40,4 +40,33 @@ for (const c of ["insufficient_credits", "rate_limited", "budget_exhausted", "in
   assert.ok(spec.includes(c), `error code ${c} missing from openapi`);
 }
 assert.ok(codes.size > 15, "found the error codes");
+
+// The example responses only use documented fields, and document every field the schema lists.
+const { quickCheckExample, deepReportExample } = await import("../src/lib/api/examples");
+type Schema = { properties?: Record<string, Schema>; items?: Schema; $ref?: string; oneOf?: Schema[] };
+const schemas = openApiSpec.components.schemas as unknown as Record<string, Schema>;
+const resolve = (s: Schema): Schema => (s.$ref ? schemas[s.$ref.split("/").pop()!] : s.oneOf ? resolve(s.oneOf[0]) : s);
+function sameFields(value: unknown, schema: Schema, at: string, strict: boolean) {
+  const s = resolve(schema);
+  if (Array.isArray(value)) {
+    if (s.items) value.forEach((v, i) => sameFields(v, s.items!, `${at}[${i}]`, strict));
+    return;
+  }
+  if (!value || typeof value !== "object" || !s.properties) return;
+  for (const k of Object.keys(value)) {
+    assert.ok(k in s.properties, `example field ${at}.${k} is missing from openapi`);
+    sameFields((value as Record<string, unknown>)[k], s.properties[k], `${at}.${k}`, false);
+  }
+  if (strict) for (const k of Object.keys(s.properties)) assert.ok(k in value, `example ${at} has no ${k}`);
+}
+sameFields(quickCheckExample, { $ref: "#/components/schemas/QuickCheck" }, "QuickCheck", true);
+sameFields(deepReportExample, { $ref: "#/components/schemas/DeepReport" }, "DeepReport", false);
+sameFields(deepReportExample.searchConsole, (schemas.DeepReport.properties!.searchConsole), "searchConsole", true);
+sameFields(deepReportExample.searchConsole.updates[2], { $ref: "#/components/schemas/UpdateMetrics" }, "UpdateMetrics", true);
+for (const u of deepReportExample.searchConsole.updates) {
+  if (u.ctr && u.clicks && u.impressions) {
+    assert.equal(u.ctr.before, Math.round((u.clicks.before / u.impressions.before) * 10_000) / 100, `${u.name} ctr before`);
+    assert.equal(u.ctr.after, Math.round((u.clicks.after / u.impressions.after) * 10_000) / 100, `${u.name} ctr after`);
+  }
+}
 console.log("api docs tests passed", { paths: documented.size, codes: codes.size });

@@ -1,11 +1,15 @@
 import { site } from "@/lib/site";
+import { deepReportExample, quickCheckExample } from "./examples";
 
 // OpenAPI 3.1 description of the public API, served at /openapi.json and used by /docs/api.
 // Keep it in step with src/app/api/v1: scripts/test-api-docs.mts checks that every path here has a route.
 
 const money = { type: "object", properties: { cents: { type: "integer" }, currency: { type: "string", const: "usd" } }, required: ["cents", "currency"] };
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
-const json = (schema: unknown, description: string) => ({ description, content: { "application/json": { schema } } });
+const json = (schema: unknown, description: string, example?: unknown) => ({
+  description,
+  content: { "application/json": { schema, ...(example ? { example } : {}) } },
+});
 const err = (description: string) => json(ref("Error"), description);
 const hit = { type: "string", enum: ["yes", "no", "unsure"], description: "Optional: did the site lose Google traffic after a spam update?" };
 const idempotencyKey = {
@@ -60,7 +64,7 @@ export const openApiSpec = {
           },
         },
         responses: {
-          "201": json(ref("QuickCheck"), "The Quick Check, with what was charged and the new balance"),
+          "201": json(ref("QuickCheck"), "The Quick Check, with what was charged and the new balance", quickCheckExample),
           "400": err("invalid_body, invalid_url or invalid_hit_by_spam_update (not charged)"),
           "402": err("insufficient_credits (not charged)"),
           "422": err("robots_blocked or analysis_failed (not charged), or idempotency_key_reused"),
@@ -131,7 +135,11 @@ export const openApiSpec = {
           { name: "id", in: "path", required: true, schema: { type: "string" } },
           { name: "pages", in: "query", required: false, schema: { type: "boolean" } },
         ],
-        responses: { "200": json(ref("DeepReport"), "The report"), "404": err("not_found"), ...common },
+        responses: {
+          "200": json(ref("DeepReport"), "The report (example: done, Search Console connected, pages=true)", deepReportExample),
+          "404": err("not_found"),
+          ...common,
+        },
       },
     },
     "/ledger": {
@@ -274,6 +282,12 @@ export const openApiSpec = {
               importedAt: { type: ["string", "null"] },
               worstUpdate: { type: ["string", "null"], description: "The Google update after which the site lost the most clicks." },
               pagesThatLostClicks: { type: ["integer", "null"] },
+              updates: {
+                type: ["array", "null"],
+                description:
+                  "Every spam and core update of the last 16 months, newest first: clicks, impressions, CTR and position in the 28 days before it starts and the 28 days after its rollout ends, and the pages and queries that lost the most clicks. Null when Search Console is not connected.",
+                items: ref("UpdateMetrics"),
+              },
             },
           },
           statusUrl: { type: "string", description: "GET it with your key for progress, then the results (free)." },
@@ -283,6 +297,74 @@ export const openApiSpec = {
           pages: { type: "array", items: { type: "object", properties: { url: { type: "string" }, title: { type: "string" }, words: { type: "integer" }, verdict: { type: ["object", "null"] } } } },
           charged: money,
           balance: money,
+        },
+      },
+      UpdateWindow: {
+        type: "object",
+        properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } },
+      },
+      LosingRow: {
+        type: "object",
+        description: "Clicks per 28 days in each window. changePct in percent. Position: average in Google results (lower is better), null when absent.",
+        properties: {
+          url: { type: "string", description: "In topLosingPages." },
+          query: { type: "string", description: "In topLosingQueries. Search Console hides rare queries." },
+          clicksBefore: { type: "integer" },
+          clicksAfter: { type: "integer" },
+          changePct: { type: ["number", "null"] },
+          positionBefore: { type: ["number", "null"] },
+          positionAfter: { type: ["number", "null"] },
+        },
+      },
+      UpdateMetrics: {
+        type: "object",
+        description:
+          "One Google update compared with the site's own Search Console data. Search Console data lags 3 days; with under 14 days of data after the rollout the update is too_recent. A shorter after window is scaled to 28 days.",
+        properties: {
+          name: { type: "string", example: "September 2026 spam update" },
+          kind: { type: "string", enum: ["spam", "core"] },
+          start: { type: "string", format: "date" },
+          end: { type: ["string", "null"], format: "date" },
+          status: { type: "string", enum: ["measured", "rolling", "too_recent"], description: "Figures below are null unless measured." },
+          windows: {
+            type: "object",
+            properties: {
+              before: ref("UpdateWindow"),
+              after: { oneOf: [ref("UpdateWindow"), { type: "null" }] },
+            },
+          },
+          clicks: {
+            type: ["object", "null"],
+            description: "Per 28 days. changePct in percent.",
+            properties: { before: { type: "integer" }, after: { type: "integer" }, changePct: { type: ["number", "null"] } },
+          },
+          impressions: {
+            type: ["object", "null"],
+            properties: { before: { type: "integer" }, after: { type: "integer" }, changePct: { type: ["number", "null"] } },
+          },
+          ctr: {
+            type: ["object", "null"],
+            description: "In percent (2.57 = 2.57%). changePts: difference in points; changePct: relative change.",
+            properties: {
+              before: { type: ["number", "null"] },
+              after: { type: ["number", "null"] },
+              changePts: { type: ["number", "null"] },
+              changePct: { type: ["number", "null"] },
+            },
+          },
+          position: {
+            type: ["object", "null"],
+            description: "Average position weighted by impressions. A positive change means the site moved down.",
+            properties: { before: { type: ["number", "null"] }, after: { type: ["number", "null"] }, change: { type: ["number", "null"] } },
+          },
+          verdict: {
+            type: ["string", "null"],
+            enum: ["hit", "possible", "stable", "gain", null],
+            description: "hit: clicks down 20% or more and beyond normal noise; possible: down 10% or more.",
+          },
+          overlapsWith: { type: "array", items: { type: "string" }, description: "Other updates rolling out within 7 days: a drop can't be pinned on this one alone." },
+          topLosingPages: { type: "array", items: ref("LosingRow"), description: "Up to 10." },
+          topLosingQueries: { type: "array", items: ref("LosingRow"), description: "Up to 10." },
         },
       },
       LedgerEntry: {

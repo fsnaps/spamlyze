@@ -5,7 +5,8 @@ const API = "https://searchconsole.googleapis.com/webmasters/v3";
 const WINDOW_DAYS = 28;
 const MIN_AFTER_DAYS = 14;
 
-export type DailyPoint = { d: string; c: number; i: number };
+/** One day of the property: clicks, impressions and, since 2026-12, average position. */
+export type DailyPoint = { d: string; c: number; i: number; p?: number };
 export type UpdateImpact = RankingUpdate & {
   beforeClicks: number;
   afterClicks: number;
@@ -24,6 +25,36 @@ export type GscData = {
   losers: { update: string; pages: PageLoss[] } | null;
   /** How many pages lost clicks around the worst update (shown when the list itself is withheld). */
   lostPages?: number;
+  /** Before/after figures for each recent spam and core update (Deep Reports imported since 2026-12-06). */
+  updateMetrics?: UpdateMetrics[];
+};
+
+/** A page or a query that lost clicks, figures per 28 days. */
+export type LosingRow = {
+  clicksBefore: number;
+  clicksAfter: number;
+  changePct: number | null;
+  positionBefore: number | null;
+  positionAfter: number | null;
+};
+export type UpdateMetrics = {
+  name: string;
+  kind: "spam" | "core";
+  start: string;
+  end: string | null;
+  /** measured: figures below. rolling: still rolling out. too_recent: under 14 days of data after it. */
+  status: "measured" | "rolling" | "too_recent";
+  windows: { before: { from: string; to: string }; after: { from: string; to: string } | null };
+  clicks: { before: number; after: number; changePct: number | null } | null;
+  impressions: { before: number; after: number; changePct: number | null } | null;
+  /** In percent: 2.57 is 2.57%. */
+  ctr: { before: number | null; after: number | null; changePts: number | null; changePct: number | null } | null;
+  /** Average position, weighted by impressions. A positive change means the site moved down. */
+  position: { before: number | null; after: number | null; change: number | null } | null;
+  verdict: UpdateImpact["verdict"] | null;
+  overlapsWith: string[];
+  topLosingPages: (LosingRow & { url: string })[];
+  topLosingQueries: (LosingRow & { query: string })[];
 };
 
 export class GscError extends Error {
@@ -75,7 +106,7 @@ export function fillGaps(points: DailyPoint[], until?: string): DailyPoint[] {
   return out;
 }
 
-type Row = { keys: string[]; clicks: number; impressions: number };
+type Row = { keys: string[]; clicks: number; impressions: number; position?: number };
 
 async function query(token: string, property: string, body: Record<string, unknown>): Promise<Row[]> {
   const { rows = [] } = await call<{ rows?: Row[] }>(
@@ -125,16 +156,77 @@ function verdictFor(clicksChange: number, beforeClicks: number, afterClicks: num
 /** Pages kept for the Deep Report to crawl first and cross-reference with its verdicts. */
 const MAX_LOSSES = 150;
 
+const TOP_ROWS = 10;
+const round = (n: number, digits = 0) => Math.round(n * 10 ** digits) / 10 ** digits;
+const pct = (a: number, b: number) => (a > 0 ? round(((b - a) / a) * 100, 1) : null);
+
+/** Totals of a window from the daily series, scaled to 28 days; position weighted by impressions. */
+function totals(points: DailyPoint[], from: number, to: number) {
+  const inRange = points.filter((p) => day(p.d) >= from && day(p.d) <= to);
+  const scale = inRange.length ? WINDOW_DAYS / inRange.length : 0;
+  const clicks = inRange.reduce((s, p) => s + p.c, 0);
+  const impressions = inRange.reduce((s, p) => s + p.i, 0);
+  const weighted = inRange.filter((p) => p.p != null && p.i > 0);
+  const weight = weighted.reduce((s, p) => s + p.i, 0);
+  return {
+    clicks: round(clicks * scale),
+    impressions: round(impressions * scale),
+    ctr: impressions > 0 ? round((clicks / impressions) * 100, 2) : null,
+    position: weight > 0 ? round(weighted.reduce((s, p) => s + p.p! * p.i, 0) / weight, 1) : null,
+  };
+}
+
+/** Rows that lost clicks between two windows, per 28 days, biggest loss first. */
+function losing(before: Row[], after: Row[], beforeDays: number, afterDays: number) {
+  const afterMap = new Map(after.map((r) => [r.keys[0], r]));
+  return before
+    .map((r) => {
+      const a = afterMap.get(r.keys[0]);
+      const clicksBefore = round((r.clicks / beforeDays) * WINDOW_DAYS);
+      const clicksAfter = round(((a?.clicks ?? 0) / afterDays) * WINDOW_DAYS);
+      return {
+        key: r.keys[0],
+        clicksBefore,
+        clicksAfter,
+        changePct: pct(clicksBefore, clicksAfter),
+        positionBefore: r.position != null ? round(r.position, 1) : null,
+        positionAfter: a?.position != null ? round(a.position, 1) : null,
+      };
+    })
+    .filter((p) => p.clicksBefore - p.clicksAfter > 0)
+    .sort((x, y) => y.clicksBefore - y.clicksAfter - (x.clicksBefore - x.clicksAfter));
+}
+
+/** Runs `fn` on each item, `limit` at a time (Search Console rate limits). */
+async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return out;
+}
+
 /**
  * Imports 16 months of daily clicks/impressions and measures each finished spam or core update
  * (`known` = getRankingUpdates()). One still rolling out isn't measured: its "after" would
  * start in the middle of the rollout. `losses` is the longer list of pages that lost clicks
  * around the worst update.
+ *
+ * With `details` (Deep Reports), every recent spam and core update also gets clicks, impressions,
+ * CTR and position before and after, and its top losing pages and queries (`updateMetrics`):
+ * 4 more Search Console calls per measured update.
  */
 export async function importSearchData(
   token: string,
   property: string,
   known: RankingUpdate[],
+  opts: { details?: boolean } = {},
 ): Promise<{ data: GscData; losses: PageLoss[] }> {
   const endDate = Date.now() - 3 * DAY;
   const startDate = endDate - 485 * DAY;
@@ -145,7 +237,9 @@ export async function importSearchData(
     rowLimit: 25_000,
   });
   const daily = fillGaps(
-    rows.map((r) => ({ d: r.keys[0], c: r.clicks, i: r.impressions })).sort((a, b) => a.d.localeCompare(b.d)),
+    rows
+      .map((r) => ({ d: r.keys[0], c: r.clicks, i: r.impressions, ...(r.position != null ? { p: round(r.position, 2) } : {}) }))
+      .sort((a, b) => a.d.localeCompare(b.d)),
     iso(endDate),
   );
   const first = daily.length ? day(daily[0].d) : endDate;
@@ -169,6 +263,71 @@ export async function importSearchData(
     });
   }
 
+  const span = (w: { from: number; to: number }) => (w.to - w.from) / DAY + 1;
+  const byDim = (dim: "page" | "query", w: { from: number; to: number }) =>
+    query(token, property, { startDate: iso(w.from), endDate: iso(w.to), dimensions: [dim], rowLimit: 1000 });
+
+  // Per-update detail: totals from the daily series, losing pages and queries from 4 calls.
+  const pageLosses = new Map<string, ReturnType<typeof losing>>();
+  let updateMetrics: UpdateMetrics[] | undefined;
+  if (opts.details) {
+    const recent = known
+      .filter((k) => isSearchUpdate(k) && (k.kind === "spam" || k.kind === "core"))
+      .filter((k) => day(k.start) - WINDOW_DAYS * DAY >= first)
+      .sort((a, b) => b.start.localeCompare(a.start));
+    updateMetrics = await pool(recent, 3, async (u): Promise<UpdateMetrics> => {
+      const w = windows(u, last);
+      const rolling = statusOf(u) !== "done";
+      const measured = !rolling && w.enoughAfter;
+      const impact = updates.find((x) => x.name === u.name);
+      const base = {
+        name: u.name,
+        kind: u.kind as "spam" | "core",
+        start: u.start,
+        end: u.end,
+        status: (rolling ? "rolling" : measured ? "measured" : "too_recent") as UpdateMetrics["status"],
+        windows: {
+          before: { from: iso(w.before.from), to: iso(w.before.to) },
+          after: measured ? { from: iso(w.after.from), to: iso(w.after.to) } : null,
+        },
+        verdict: impact?.verdict ?? null,
+        overlapsWith: overlapping(u, known),
+      };
+      if (!measured) {
+        return { ...base, clicks: null, impressions: null, ctr: null, position: null, topLosingPages: [], topLosingQueries: [] };
+      }
+      const b = totals(daily, w.before.from, w.before.to);
+      const a = totals(daily, w.after.from, w.after.to);
+      const [pb, pa, qb, qa] = await Promise.all([
+        byDim("page", w.before),
+        byDim("page", w.after),
+        byDim("query", w.before),
+        byDim("query", w.after),
+      ]);
+      const pages = losing(pb, pa, span(w.before), span(w.after));
+      const queries = losing(qb, qa, span(w.before), span(w.after));
+      pageLosses.set(u.name, pages);
+      return {
+        ...base,
+        clicks: { before: b.clicks, after: a.clicks, changePct: pct(b.clicks, a.clicks) },
+        impressions: { before: b.impressions, after: a.impressions, changePct: pct(b.impressions, a.impressions) },
+        ctr: {
+          before: b.ctr,
+          after: a.ctr,
+          changePts: b.ctr != null && a.ctr != null ? round(a.ctr - b.ctr, 2) : null,
+          changePct: b.ctr != null && a.ctr != null ? pct(b.ctr, a.ctr) : null,
+        },
+        position: {
+          before: b.position,
+          after: a.position,
+          change: b.position != null && a.position != null ? round(a.position - b.position, 1) : null,
+        },
+        topLosingPages: pages.slice(0, TOP_ROWS).map(({ key, ...r }) => ({ url: key, ...r })),
+        topLosingQueries: queries.slice(0, TOP_ROWS).map(({ key, ...r }) => ({ query: key, ...r })),
+      };
+    });
+  }
+
   // Pages that lost the most clicks around the worst update (spam updates first on ties).
   const worst = [...updates]
     .filter((u) => u.verdict === "hit" || u.verdict === "possible")
@@ -178,26 +337,21 @@ export async function importSearchData(
   let losses: PageLoss[] = [];
   if (worst) {
     const w = windows(worst, last);
-    const byPage = (from: number, to: number) =>
-      query(token, property, { startDate: iso(from), endDate: iso(to), dimensions: ["page"], rowLimit: 1000 });
-    const [before, after] = await Promise.all([byPage(w.before.from, w.before.to), byPage(w.after.from, w.after.to)]);
-    const afterMap = new Map(after.map((r) => [r.keys[0], r.clicks]));
-    const beforeDays = (w.before.to - w.before.from) / DAY + 1;
-    const afterDays = (w.after.to - w.after.from) / DAY + 1;
-    const pages = before
-      .map((r) => ({
-        url: r.keys[0],
-        before: Math.round((r.clicks / beforeDays) * WINDOW_DAYS),
-        after: Math.round(((afterMap.get(r.keys[0]) ?? 0) / afterDays) * WINDOW_DAYS),
-      }))
-      .filter((p) => p.before - p.after > 0)
-      .sort((a, b) => b.before - b.after - (a.before - a.after));
+    let lost = pageLosses.get(worst.name);
+    if (!lost) {
+      const [before, after] = await Promise.all([byDim("page", w.before), byDim("page", w.after)]);
+      lost = losing(before, after, span(w.before), span(w.after));
+    }
+    const pages = lost.map((r) => ({ url: r.key, before: r.clicksBefore, after: r.clicksAfter }));
     losers = { update: worst.name, pages: pages.slice(0, 15) };
     lostPages = pages.length;
     losses = pages.slice(0, MAX_LOSSES);
   }
 
-  return { data: { property, importedAt: new Date().toISOString(), daily, updates, losers, lostPages }, losses };
+  return {
+    data: { property, importedAt: new Date().toISOString(), daily, updates, losers, lostPages, ...(updateMetrics ? { updateMetrics } : {}) },
+    losses,
+  };
 }
 
 /** Compares URLs from Search Console and from the crawl: ignores scheme, "www.", trailing slash and hash. */

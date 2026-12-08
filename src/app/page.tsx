@@ -1,4 +1,5 @@
 import { DeepCheckoutNow, DeepPriceLarge, DeepPriceText, PromoBanner } from "@/components/deep-price";
+import { SpamUpdateBanner } from "@/components/update-banner";
 import { QuickCheckForm } from "@/components/quick-check-form";
 import { deepReportEnabled } from "@/lib/deep/config";
 import { WaitlistForm } from "@/components/waitlist-form";
@@ -83,7 +84,7 @@ export default function Home() {
   return (
     <main className="flex-1">
       {deepReportEnabled() && <PromoBanner />}
-      <ApiLaunchBanner />
+      <SpamUpdateBanner fallback={<ApiLaunchBanner />} />
       <section id="top" className="mx-auto w-full max-w-5xl scroll-mt-8 px-4 pb-20 pt-12 sm:px-6 sm:pt-20">
         <p className="mb-5 inline-flex rounded-full border border-line bg-surface px-3 py-1 text-sm text-muted">
           New: Search Console traffic analysis, free

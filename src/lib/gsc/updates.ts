@@ -26,10 +26,11 @@ export const STATUS_FEED_URL = "https://status.search.google.com/incidents.json"
 export const RANKING_PRODUCT = "rGHU1u87FJnkP6W2GwMi";
 
 /**
- * Checked against the dashboard on 2026-11-26. Entries before December 2025 are no longer in
+ * Checked against the dashboard on 2026-12-08. Entries before December 2025 are no longer in
  * the feed: they come from the dashboard's history page as recorded earlier.
  */
 export const SEED_UPDATES: RankingUpdate[] = [
+  { id: "heo3hA3QQ3rnMjqxFW5z", name: "December 2026 spam update", kind: "spam", start: "2026-12-08", end: null, status: "rolling" },
   { id: "AXrqxXXdtSjj3672ux7X", name: "December 2026 core update", kind: "core", start: "2026-11-24", end: null, status: "announced" },
   { id: "WLxcJyC6jMWMfryxsKMc", name: "November 2026 core update", kind: "core", start: "2026-11-10", end: "2026-11-24", status: "done" },
   { id: "XhUDXP7A67iHCD2kmbVu", name: "September 2026 spam update", kind: "spam", start: "2026-09-24", end: "2026-10-08", status: "done" },

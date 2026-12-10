@@ -27,15 +27,18 @@ export type StoredCheck = {
 
 export const domainOf = (url: URL) => url.hostname.toLowerCase().replace(/^www\./, "");
 
-/** Runs (or reuses) a quick check for the free site and returns its id. Throws user-facing errors. */
-export async function runQuickCheck(url: URL, ip: string): Promise<string> {
+/**
+ * Runs (or reuses) a quick check for the free site and returns its id. `cached` is true when the
+ * same domain was checked in the last 24 h and that result is served again. Throws user-facing errors.
+ */
+export async function runQuickCheck(url: URL, ip: string): Promise<{ id: string; cached: boolean }> {
   const cached = await cachedCheck(domainOf(url));
   if (cached) {
     await track({ quickChecksCached: 1 });
-    return cached;
+    return { id: cached, cached: true };
   }
   await takeQuota(ip);
-  return executeQuickCheck(url);
+  return { id: await executeQuickCheck(url), cached: false };
 }
 
 /**

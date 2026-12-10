@@ -7,8 +7,12 @@ import { safeFetch } from "@/lib/check/safe-fetch";
  * script (scripts/outreach/find-prospects.mts) and by the daily outreach job.
  */
 
-export type ProspectOptions = { maxAgeMonths: number; minPages: number };
-export const DEFAULT_PROSPECT_OPTIONS: ProspectOptions = { maxAgeMonths: 6, minPages: 300 };
+/**
+ * An email only makes sense for a site that grew fast: young domain, many pages, and a real
+ * publishing pace (300 pages in 6 months is under 2 a day: not worth a "you publish fast" email).
+ */
+export type ProspectOptions = { maxAgeMonths: number; minPages: number; minPerDay?: number };
+export const DEFAULT_PROSPECT_OPTIONS: ProspectOptions = { maxAgeMonths: 6, minPages: 300, minPerDay: 3 };
 
 // Countries where B2B cold email needs prior consent: never contacted (see the outreach study).
 const CONSENT_TLDS = new Set(["de", "at"]);
@@ -85,7 +89,8 @@ async function registrationDate(domain: string): Promise<Date | null> {
     if (!res.ok) return null;
     const json = (await res.json()) as { events?: { eventAction: string; eventDate: string }[] };
     const ev = json.events?.find((e) => e.eventAction === "registration");
-    return ev ? new Date(ev.eventDate) : null;
+    const d = ev ? new Date(ev.eventDate) : null;
+    return d && !Number.isNaN(d.getTime()) ? d : null;
   } catch {
     return null;
   }
@@ -165,6 +170,11 @@ const AFFILIATE_PATTERNS: [string, RegExp][] = [
   ["affiliate disclosure", /affiliate (links?|commission|disclosure)|we may earn a commission|earn a small commission|commission at no (extra )?cost/i],
   ["cloaked links", /href="[^"]*\/(go|recommends|out|visit|refer)\/[^"]+"/i],
   ["rel sponsored", /rel="[^"]*sponsored/i],
+  // Nofollow links to big merchants: product links an affiliate site hides from Google.
+  [
+    "nofollow shop links",
+    /<a\b[^>]*(href="https?:\/\/(www\.)?(amazon|walmart|bestbuy|target|homedepot|lowes|etsy|ebay|wayfair|chewy|rei|backcountry|zappos|sephora|ulta|booking|expedia|agoda)\.[^"]*"[^>]*rel="[^"]*nofollow|rel="[^"]*nofollow[^"]*"[^>]*href="https?:\/\/(www\.)?(amazon|walmart|bestbuy|target|homedepot|lowes|etsy|ebay|wayfair|chewy|rei|backcountry|zappos|sephora|ulta|booking|expedia|agoda)\.)/i,
+  ],
   ["networks", /(shareasale\.com|awin1\.com|anrdoezrs\.net|jdoqocy\.com|tkqlhce\.com|dpbolvw\.net|impact\.com|sjv\.io|clickbank\.net|partnerize|skimlinks|go\.skimresources|rakuten(marketing)?\.com\/|linksynergy)/i],
 ];
 
@@ -279,6 +289,7 @@ export async function inspectProspect(domain: string, opts: ProspectOptions = DE
   if (p.ageDays) p.perDay = Math.round((p.pages / p.ageDays) * 10) / 10;
   if (!sm.pages) reasons.push("no readable sitemap");
   else if (sm.pages < opts.minPages) reasons.push(`${sm.pages} pages`);
+  else if (p.perDay !== null && p.perDay < (opts.minPerDay ?? DEFAULT_PROSPECT_OPTIONS.minPerDay!)) reasons.push(`only ${p.perDay} pages a day`);
 
   // Only look at pages if the site is still a candidate: saves requests.
   if (!reasons.length) {

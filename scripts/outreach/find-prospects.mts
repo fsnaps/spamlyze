@@ -11,7 +11,7 @@
  *   npm run prospects -- --domains domains.txt
  *   npm run prospects -- --dataforseo 200 --tld com
  *
- * Options: --out prospects (folder), --max-age-months 6, --min-pages 300, --concurrency 4
+ * Options: --out prospects (folder), --max-age-months 6, --min-pages 300, --min-per-day 3, --concurrency 4
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -31,6 +31,7 @@ const opts = {
   outDir: arg("out") ?? "prospects",
   maxAgeMonths: Number(arg("max-age-months") ?? 6),
   minPages: Number(arg("min-pages") ?? 300),
+  minPerDay: Number(arg("min-per-day") ?? 3),
   concurrency: Number(arg("concurrency") ?? 4),
 };
 

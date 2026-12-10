@@ -2,7 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { db } from "@/lib/firebase-admin";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
-import { cleanDomain, dataForSeoConfigured, fromDataForSeo, inspectProspect, outreachBody, outreachSubject, type Prospect } from "./prospect";
+import { cleanDomain, dataForSeoConfigured, DEFAULT_PROSPECT_OPTIONS, fromDataForSeo, inspectProspect, outreachBody, outreachSubject, type Prospect } from "./prospect";
 
 /**
  * Cold outreach queue. One doc per domain in `outreach`, so a domain is never contacted twice:
@@ -140,12 +140,12 @@ export async function discoverCandidates({ force = false } = {}): Promise<{ adde
   let note: string;
   let added = 0;
   try {
-    let r = await fromDataForSeo(DISCOVER_BATCH(), { maxAgeMonths: 6, minPages: 300, offset });
+    let r = await fromDataForSeo(DISCOVER_BATCH(), { ...DEFAULT_PROSPECT_OPTIONS, offset });
     // Past the end of the list: start again from the newest domains.
     if (!r.domains.length && offset > 0) {
       offset = 0;
       const spent = r.cost;
-      r = await fromDataForSeo(DISCOVER_BATCH(), { maxAgeMonths: 6, minPages: 300, offset });
+      r = await fromDataForSeo(DISCOVER_BATCH(), { ...DEFAULT_PROSPECT_OPTIONS, offset });
       r.cost += spent;
     }
     added = (await addCandidates(r.domains)).added;

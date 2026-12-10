@@ -13,7 +13,7 @@ export async function addDomainsAction(_prev: OutreachActionState, formData: For
   await requireAdmin();
   const r = await addCandidates(lines(formData, "domains"));
   revalidatePath(PATH);
-  return { message: `${r.added} added, ${r.existing} already in the queue${r.invalid ? `, ${r.invalid} invalid` : ""}. They are checked within the hour, or now with “Check candidates now”.` };
+  return { message: `${r.added} added, ${r.existing} already in the queue${r.invalid ? `, ${r.invalid} invalid` : ""}. They are checked within the hour, or now with “Check all candidates”.` };
 }
 
 export async function markContactedAction(_prev: OutreachActionState, formData: FormData): Promise<OutreachActionState> {
@@ -23,10 +23,10 @@ export async function markContactedAction(_prev: OutreachActionState, formData: 
   return { message: `${n} domains marked as already contacted.` };
 }
 
-export async function inspectNowAction(): Promise<void> {
+/** One round of checks (about 40 s); the “Check all candidates” button calls it until none are left. */
+export async function inspectRoundAction(): Promise<{ inspected: number; ready: number; remaining: number }> {
   await requireAdmin();
-  await inspectCandidates(40_000);
-  revalidatePath(PATH);
+  return inspectCandidates(40_000);
 }
 
 export async function sendNowAction(): Promise<void> {

@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { dataForSeoConfigured } from "@/lib/outreach/prospect";
 import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
-import { discoverNowAction, inspectNowAction, pauseAction, recheckReadyAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
+import { discoverNowAction, pauseAction, recheckReadyAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
 import { AddDomainsForm, ContactedForm } from "./forms";
+import { CheckAllButton } from "./check-all-button";
 import { SubmitButton } from "./submit-button";
 
 export const metadata: Metadata = { title: "Admin · Outreach", robots: { index: false, follow: false } };
@@ -82,9 +83,7 @@ async function Queue() {
           <form action={discoverNowAction}>
             <SubmitButton pendingLabel="Finding domains…" className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Find new domains now</SubmitButton>
           </form>
-          <form action={inspectNowAction}>
-            <SubmitButton pendingLabel="Checking (up to 40 s)…" className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Check candidates now</SubmitButton>
-          </form>
+          <CheckAllButton className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40" />
           <form action={sendNowAction}>
             <SubmitButton pendingLabel="Sending…" className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Send the next one now</SubmitButton>
           </form>

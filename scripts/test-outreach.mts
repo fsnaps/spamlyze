@@ -70,7 +70,7 @@ assert.equal((await q.addCandidates(["young-aff.com"])).existing, 1);
 await q.markContacted(["already.com"]);
 
 const r = await q.inspectCandidates();
-assert.deepEqual(r, { inspected: 7, ready: 3 });
+assert.deepEqual(r, { inspected: 7, ready: 3, remaining: 0 });
 const items = new Map((await q.listItems()).map((i) => [i.domain, i]));
 assert.equal(items.get("young-aff.com")!.status, "ready");
 assert.equal(items.get("young-aff.com")!.email, "contact@young-aff.com");
@@ -102,10 +102,12 @@ assert.match(sent[0].text, /^Hi,\n/);
 assert.match(sent[0].text, /utm_source=outreach/);
 assert.deepEqual(sent[0].from, { name: "Mike from Spamlyze", address: "mike@spamlyze.com" });
 
-// Daily limit (1): the next run sends nothing, even with another ready site.
+// Daily limit (1): the scheduled run sends nothing more today (or it's the weekend)...
 await q.addCandidates(["young-aff2.com"]);
-assert.match((await q.sendNext({ force: true })).note, /Daily limit reached/);
+assert.match((await q.sendNext()).note, /Daily limit reached|Weekend/);
 assert.equal(sent.length, 1);
+// ...but the admin button has no daily limit.
+assert.doesNotMatch((await q.sendNext({ force: true })).note, /Daily limit/);
 
 // Removed items are never sent; sent items can't be removed.
 await q.removeItem("young-aff.com");

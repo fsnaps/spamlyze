@@ -26,12 +26,14 @@ const pages: Record<string, string> = {
   "https://young-aff.com/contact/": `<html><body><a href="mailto:contact@young-aff.com">Email us</a></body></html>`,
   "https://no-email.com/sitemap.xml": `<urlset>${urls("no-email.com", 900)}</urlset>`,
   "https://no-email.com/": `<html lang="en"><body><a href="https://amzn.to/x">Buy</a></body></html>`,
+  "https://busy-old.com/sitemap.xml": `<urlset>${urls("busy-old.com", 2500)}</urlset>`,
+  "https://busy-old.com/": `<html lang="en"><body>We may earn a commission. <a href="mailto:contact@busy-old.com">Mail</a></body></html>`,
   "https://slow.com/sitemap.xml": `<urlset>${urls("slow.com", 400)}</urlset>`,
   "https://nofollow-aff.com/sitemap.xml": `<urlset>${urls("nofollow-aff.com", 1000)}</urlset>`,
   "https://nofollow-aff.com/": `<html lang="en"><body><a href="https://www.walmart.com/ip/123" rel="nofollow noopener">See price</a> <a href="mailto:hi@nofollow-aff.com">Mail</a></body></html>`,
   "https://old-site.com/sitemap.xml": `<urlset>${urls("old-site.com", 900)}</urlset>`,
 };
-const rdap: Record<string, string> = { "nofollow-aff.com": iso(100), "young-aff.com": iso(90), "no-email.com": iso(40), "old-site.com": iso(4000), "slow.com": iso(170) };
+const rdap: Record<string, string> = { "nofollow-aff.com": iso(100), "young-aff.com": iso(90), "no-email.com": iso(40), "old-site.com": iso(4000), "slow.com": iso(170), "busy-old.com": iso(5000) };
 globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = input.toString();
   if (url.startsWith("http://127.0.0.1") || url.includes("googleapis")) return realFetch(input, init);
@@ -58,25 +60,28 @@ assert.match((await q.sendNext({ force: true })).note, /SMTP not configured/);
 process.env.OUTREACH_SMTP_USER = "mike@spamlyze.com";
 process.env.OUTREACH_SMTP_PASSWORD = "x";
 
-const added = await q.addCandidates(["young-aff.com", "https://www.no-email.com/", "old-site.com", "young-aff.com", "not a domain", "slow.com", "nofollow-aff.com"]);
-assert.deepEqual(added, { added: 5, existing: 0, invalid: 1 });
+const added = await q.addCandidates(["young-aff.com", "https://www.no-email.com/", "old-site.com", "young-aff.com", "not a domain", "slow.com", "nofollow-aff.com", "busy-old.com"]);
+assert.deepEqual(added, { added: 6, existing: 0, invalid: 1 });
 assert.equal((await q.addCandidates(["young-aff.com"])).existing, 1);
 await q.markContacted(["already.com"]);
 
 const r = await q.inspectCandidates();
-assert.deepEqual(r, { inspected: 5, ready: 2 });
+assert.deepEqual(r, { inspected: 6, ready: 3 });
 const items = new Map((await q.listItems()).map((i) => [i.domain, i]));
 assert.equal(items.get("young-aff.com")!.status, "ready");
 assert.equal(items.get("young-aff.com")!.email, "contact@young-aff.com");
 assert.match(items.get("young-aff.com")!.body!, /about 1,800 pages since .+, so roughly 20 a day/);
 assert.equal(items.get("no-email.com")!.status, "skipped");
 assert.match(items.get("no-email.com")!.reason!, /no published email/);
-assert.match(items.get("old-site.com")!.reason!, /months old/);
+assert.match(items.get("old-site.com")!.reason!, /old domain, only 900 pages/);
 assert.equal(items.get("already.com")!.status, "sent");
 assert.match(items.get("slow.com")!.reason!, /only 2\.4 pages a day/);
 assert.equal(items.get("nofollow-aff.com")!.status, "ready");
 assert.equal(items.get("nofollow-aff.com")!.signals, "nofollow shop links");
 await q.removeItem("nofollow-aff.com");
+assert.equal(items.get("busy-old.com")!.status, "ready");
+assert.match(items.get("busy-old.com")!.body!, /It has about 2,500 pages, and about 1,2\d0 of them were published or updated in the last 30 days\./);
+await q.removeItem("busy-old.com");
 
 // Paused: nothing sent.
 await q.setPaused(true);

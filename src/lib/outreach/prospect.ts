@@ -11,6 +11,9 @@ import { safeFetch } from "@/lib/check/safe-fetch";
  * An email only makes sense for a site that grew fast: young domain, many pages, and a real
  * publishing pace (300 pages in 6 months is under 2 a day: not worth a "you publish fast" email).
  */
+/** An old domain qualifies with this many pages and 30 × minPerDay pages published or updated in the last 30 days. */
+const OLD_DOMAIN_MIN_PAGES = 2000;
+
 export type ProspectOptions = { maxAgeMonths: number; minPages: number; minPerDay?: number };
 export const DEFAULT_PROSPECT_OPTIONS: ProspectOptions = { maxAgeMonths: 6, minPages: 300, minPerDay: 3 };
 
@@ -256,6 +259,8 @@ export type Prospect = {
   ageDays: number | null;
   pages: number;
   perDay: number | null;
+  /** Registered before maxAgeMonths: the email talks about recent activity, not growth since launch. */
+  oldDomain?: boolean;
   sinceMonth: string;
   updated30d: number;
   signals: string;
@@ -272,7 +277,7 @@ const fmtMonth = (d: Date) => d.toLocaleString("en-US", { month: "long", year: "
 
 export async function inspectProspect(domain: string, opts: ProspectOptions = DEFAULT_PROSPECT_OPTIONS): Promise<Prospect> {
   const origin = `https://${domain}`;
-  const p: Prospect = { domain, registered: "", ageDays: null, pages: 0, perDay: null, sinceMonth: "", updated30d: 0, signals: "", email: "", emailSource: "", lang: "", title: "", keep: false, reason: "" };
+  const p: Prospect = { domain, registered: "", ageDays: null, pages: 0, perDay: null, oldDomain: false, sinceMonth: "", updated30d: 0, signals: "", email: "", emailSource: "", lang: "", title: "", keep: false, reason: "" };
   const reasons: string[] = [];
 
   const reg = await registrationDate(domain);
@@ -280,7 +285,8 @@ export async function inspectProspect(domain: string, opts: ProspectOptions = DE
     p.registered = reg.toISOString().slice(0, 10);
     p.ageDays = Math.max(1, Math.round((Date.now() - reg.getTime()) / 86_400_000));
     p.sinceMonth = fmtMonth(reg);
-    if (p.ageDays > opts.maxAgeMonths * 30.5) reasons.push(`domain ${Math.round(p.ageDays / 30.5)} months old`);
+    // Older domain (often an expired one bought back): judged on its recent activity instead.
+    p.oldDomain = p.ageDays > opts.maxAgeMonths * 30.5;
   } else reasons.push("no registration date");
 
   const sm = await sitemapStats(origin);
@@ -289,7 +295,11 @@ export async function inspectProspect(domain: string, opts: ProspectOptions = DE
   if (p.ageDays) p.perDay = Math.round((p.pages / p.ageDays) * 10) / 10;
   if (!sm.pages) reasons.push("no readable sitemap");
   else if (sm.pages < opts.minPages) reasons.push(`${sm.pages} pages`);
-  else if (p.perDay !== null && p.perDay < (opts.minPerDay ?? DEFAULT_PROSPECT_OPTIONS.minPerDay!)) reasons.push(`only ${p.perDay} pages a day`);
+  else if (p.oldDomain) {
+    const minRecent = 30 * (opts.minPerDay ?? DEFAULT_PROSPECT_OPTIONS.minPerDay!);
+    if (sm.pages < OLD_DOMAIN_MIN_PAGES) reasons.push(`old domain, only ${sm.pages} pages`);
+    else if (p.updated30d < minRecent) reasons.push(`old domain, ${p.updated30d} pages updated in 30 days`);
+  } else if (p.perDay !== null && p.perDay < (opts.minPerDay ?? DEFAULT_PROSPECT_OPTIONS.minPerDay!)) reasons.push(`only ${p.perDay} pages a day`);
 
   // Only look at pages if the site is still a candidate: saves requests.
   if (!reasons.length) {
@@ -337,9 +347,13 @@ export function outreachSubject(p: Pick<Prospect, "domain">): string {
 /** Plain text body, signed Mike. */
 export function outreachBody(p: Prospect): string {
   const perDay = p.perDay && p.perDay >= 1 ? `roughly ${Math.round(p.perDay)} a day` : `roughly ${Math.round((p.perDay ?? 0) * 7)} a week`;
+  const pages = fmtNumber(Math.round(p.pages / 100) * 100 || p.pages);
+  const intro = p.oldDomain
+    ? `I came across ${p.domain} while looking at affiliate sites. It has about ${pages} pages, and about ${fmtNumber(Math.round(p.updated30d / 10) * 10 || p.updated30d)} of them were published or updated in the last 30 days.`
+    : `I came across ${p.domain} while looking at affiliate sites launched recently. It has grown fast: about ${pages} pages since ${p.sinceMonth}, so ${perDay}.`;
   return `Hi,
 
-I came across ${p.domain} while looking at affiliate sites launched recently. It has grown fast: about ${fmtNumber(Math.round(p.pages / 100) * 100 || p.pages)} pages since ${p.sinceMonth}, so ${perDay}.
+${intro}
 
 That pace is one of the things Google's spam updates look at. The December spam update started on December 8 and is still rolling out.
 

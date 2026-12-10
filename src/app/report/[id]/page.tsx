@@ -183,29 +183,23 @@ function SiteWidePages({ total }: { total: number | null }) {
   );
 }
 
-/** "2 hours ago" for a check made in the last 24 h (served again from the cache), else null. */
-function cachedAgo(at: FirebaseFirestore.Timestamp | undefined) {
-  if (!at?.toMillis) return null;
-  const ms = Date.now() - at.toMillis();
-  if (ms >= 24 * 3_600_000) return null;
-  const h = Math.floor(ms / 3_600_000);
-  if (h < 1) return "less than an hour ago";
-  return h === 1 ? "an hour ago" : `${h} hours ago`;
+/** True for a check made in the last 24 h, the only ones the form can get back from its cache. */
+function isRecent(at: FirebaseFirestore.Timestamp | undefined) {
+  return !!at?.toMillis && Date.now() - at.toMillis() < 24 * 3_600_000;
 }
 
 /**
  * Shown when the form got this result from the 24 h cache: the visitor asked for a new check and
  * got the earlier one, so say it plainly and point to what would actually tell them more.
  */
-function AlreadyChecked({ ago, domain, deepPages }: { ago: string; domain: string; deepPages: number }) {
+function AlreadyChecked({ domain, deepPages }: { domain: string; deepPages: number }) {
   return (
     <section className="sl-fade-up mt-6 flex flex-col gap-4 rounded-2xl border border-accent/40 bg-accent/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 print:hidden">
       <div className="min-w-0">
-        <p className="font-semibold">You&apos;ve already run a Quick Check on {domain} ({ago}).</p>
+        <p className="font-semibold">You&apos;ve already run a Quick Check on {domain}.</p>
         <p className="mt-1 text-sm leading-relaxed text-muted">
-          This is that same result: a new Quick Check would sample the same pages and say the same thing, so we keep
-          it for 24 hours. To go further, the Deep Report reviews up to {deepPages} pages one by one and uses your
-          Search Console.
+          Here is that result again. To go further, the Deep Report reviews up to {deepPages} pages one by one and
+          uses your Search Console.
         </p>
       </div>
       <a
@@ -361,7 +355,7 @@ async function Report({
   const head = quickHeadline(sampled, c, flagged);
   const date = check.createdAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) ?? "";
   // ?again=1: the form asked for a new check and got this one back from the 24 h cache.
-  const again = query.again === "1" ? cachedAgo(check.createdAt) : null;
+  const again = query.again === "1" && isRecent(check.createdAt);
   /** Search Console sits right under the score, merged with the traffic-drop question. */
   const gscOn = !!gsc || gscEnabled();
   // Signals, most serious first: the free preview shows the top half.
@@ -417,7 +411,7 @@ async function Report({
       </p>
       <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{check.domain}</h1>
       {again && a && !check.robotsBlocked && (
-        <AlreadyChecked ago={again} domain={check.domain} deepPages={tierMaxPages(tier)} />
+        <AlreadyChecked domain={check.domain} deepPages={tierMaxPages(tier)} />
       )}
 
       {check.robotsBlocked || !a ? (

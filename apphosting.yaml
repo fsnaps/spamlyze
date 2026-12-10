@@ -192,13 +192,5 @@ env:
     secret: OUTREACH_SMTP_PASSWORD
     availability:
       - RUNTIME
-  # Automatic discovery of young sites (DataForSEO Whois Overview, about $0.18 per 50 domains).
-  # DATAFORSEO_LOGIN is the account email; the API password is a secret.
-  - variable: DATAFORSEO_LOGIN
-    secret: DATAFORSEO_LOGIN
-    availability:
-      - RUNTIME
-  - variable: DATAFORSEO_PASSWORD
-    secret: DATAFORSEO_PASSWORD
-    availability:
-      - RUNTIME
+  # Automatic discovery (DataForSEO) is off. To turn it on, create the secrets DATAFORSEO_LOGIN
+  # and DATAFORSEO_PASSWORD, then add them here like OUTREACH_SMTP_PASSWORD.

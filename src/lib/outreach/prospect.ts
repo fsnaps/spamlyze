@@ -15,7 +15,7 @@ import { safeFetch } from "@/lib/check/safe-fetch";
 const OLD_DOMAIN_MIN_PAGES = 2000;
 
 export type ProspectOptions = { maxAgeMonths: number; minPages: number; minPerDay?: number };
-export const DEFAULT_PROSPECT_OPTIONS: ProspectOptions = { maxAgeMonths: 6, minPages: 300, minPerDay: 3 };
+export const DEFAULT_PROSPECT_OPTIONS: ProspectOptions = { maxAgeMonths: 12, minPages: 300, minPerDay: 3 };
 
 // Countries where B2B cold email needs prior consent: never contacted (see the outreach study).
 const CONSENT_TLDS = new Set(["de", "at"]);

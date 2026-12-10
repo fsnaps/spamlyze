@@ -34,7 +34,7 @@ const pages: Record<string, string> = {
   "https://nofollow-aff.com/": `<html lang="en"><body><a href="https://www.walmart.com/ip/123" rel="nofollow noopener">See price</a> <a href="mailto:hi@nofollow-aff.com">Mail</a></body></html>`,
   "https://old-site.com/sitemap.xml": `<urlset>${urls("old-site.com", 900)}</urlset>`,
 };
-const rdap: Record<string, string> = { "nofollow-aff.com": iso(100), "young-aff.com": iso(90), "no-email.com": iso(40), "old-site.com": iso(4000), "slow.com": iso(170), "busy-old.com": iso(5000) };
+const rdap: Record<string, string> = { "nofollow-aff.com": iso(300), "young-aff.com": iso(90), "no-email.com": iso(40), "old-site.com": iso(4000), "slow.com": iso(170), "busy-old.com": iso(5000) };
 globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = input.toString();
   if (url.startsWith("http://127.0.0.1") || url.includes("googleapis")) return realFetch(input, init);

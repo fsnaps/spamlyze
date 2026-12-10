@@ -9,11 +9,11 @@ Nothing is sent: emails are sent by hand, one per day for the test.
 # From a list of domains (one per line)
 npm run prospects -- --domains domains.txt
 
-# Or from DataForSEO: domains registered in the last 6 months that already rank on 200+ queries
+# Or from DataForSEO: domains registered in the last 12 months that already rank on 200+ queries
 DATAFORSEO_LOGIN=... DATAFORSEO_PASSWORD=... npm run prospects -- --dataforseo 200 --tld com
 ```
 
-Options: `--out prospects` (folder, git-ignored), `--max-age-months 6`, `--min-pages 300`, `--concurrency 4`.
+Options: `--out prospects` (folder, git-ignored), `--max-age-months 12`, `--min-pages 300`, `--concurrency 4`.
 
 The script must run where the network reaches any website (your computer), not from a restricted sandbox.
 

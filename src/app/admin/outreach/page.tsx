@@ -1,0 +1,159 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
+import { inspectNowAction, pauseAction, removeAction, sendNowAction } from "./actions";
+import { AddDomainsForm, ContactedForm } from "./forms";
+
+export const metadata: Metadata = { title: "Admin · Outreach", robots: { index: false, follow: false } };
+
+const when = (iso?: string) => (iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : "never");
+
+export default function OutreachPage() {
+  return (
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
+      <div className="flex items-baseline justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Outreach</h1>
+        <a href="/admin" className="text-sm text-muted underline">
+          ← Stats
+        </a>
+      </div>
+      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+        <Queue />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Queue() {
+  await connection();
+  const [items, settings] = await Promise.all([listItems(), getSettings()]);
+  const by = (s: OutreachItem["status"]) => items.filter((i) => i.status === s);
+  const ready = by("ready").sort((a, b) => (a.inspectedAt ?? "").localeCompare(b.inspectedAt ?? ""));
+  const sent = [...by("sent"), ...by("failed"), ...by("sending")].sort((a, b) => (b.sentAt ?? b.inspectedAt ?? "").localeCompare(a.sentAt ?? a.inspectedAt ?? ""));
+  const skipped = by("skipped");
+  const candidates = by("candidate");
+  let token = "";
+  try {
+    token = outreachCronToken();
+  } catch {
+    token = "<API_KEY_PEPPER is not set>";
+  }
+
+  return (
+    <>
+      <div className="mt-6 grid gap-3 text-sm sm:grid-cols-4">
+        <Stat label="Candidates" value={candidates.length} />
+        <Stat label="Ready to send" value={ready.length} />
+        <Stat label="Sent" value={by("sent").length} />
+        <Stat label="Skipped" value={skipped.length} />
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-line bg-surface p-4 text-sm">
+        <p>
+          <strong>{settings.paused ? "Paused" : "Running"}</strong>: {dailyLimit()} email a day on weekdays (Brussels), from{" "}
+          {process.env.OUTREACH_SMTP_USER ?? "—"}.{" "}
+          {!smtpConfigured() && <span className="text-red-700 dark:text-red-300">SMTP not configured: set OUTREACH_SMTP_PASSWORD.</span>}
+        </p>
+        <p className="mt-1 text-xs text-muted">
+          Last check of candidates: {when(settings.lastInspectAt)}. Last send run: {when(settings.lastSendAt)}
+          {settings.lastResult ? ` (${settings.lastResult})` : ""}.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <form action={pauseAction}>
+            <input type="hidden" name="paused" value={settings.paused ? "false" : "true"} />
+            <button className="rounded-full border border-line px-4 py-1.5 font-semibold hover:border-foreground/40">{settings.paused ? "Resume" : "Pause"}</button>
+          </form>
+          <form action={inspectNowAction}>
+            <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Check candidates now</button>
+          </form>
+          <form action={sendNowAction}>
+            <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Send the next one now</button>
+          </form>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <AddDomainsForm />
+        <ContactedForm />
+      </div>
+
+      <h2 className="mt-10 text-lg font-semibold">Ready to send ({ready.length})</h2>
+      <p className="mt-1 text-xs text-muted">Sent in this order. Remove one to never email it.</p>
+      <div className="mt-3 space-y-2">
+        {ready.map((i) => (
+          <details key={i.domain} className="rounded-xl border border-line bg-surface p-3 text-sm">
+            <summary className="cursor-pointer">
+              <strong>{i.domain}</strong> · {i.pages?.toLocaleString("en-US")} pages · {i.perDay}/day · {i.email}
+            </summary>
+            <p className="mt-2 text-xs text-muted">Subject: {i.subject}</p>
+            <pre className="mt-2 whitespace-pre-wrap text-xs leading-relaxed">{i.body}</pre>
+            <form action={removeAction} className="mt-2">
+              <input type="hidden" name="domain" value={i.domain} />
+              <button className="text-xs text-red-700 underline dark:text-red-300">Remove (never email)</button>
+            </form>
+          </details>
+        ))}
+        {!ready.length && <p className="text-sm text-muted">Nothing ready. Add candidate domains above.</p>}
+      </div>
+
+      <h2 className="mt-10 text-lg font-semibold">Sent ({sent.length})</h2>
+      <Table rows={sent.map((i) => [i.domain, i.email ?? "", when(i.sentAt), i.status === "sent" ? (i.error ?? "sent") : `${i.status}${i.error ? `: ${i.error}` : ""}`])} head={["Domain", "Email", "When", "Status"]} />
+
+      <details className="mt-10">
+        <summary className="cursor-pointer text-lg font-semibold">
+          Skipped ({skipped.length}) and waiting ({candidates.length})
+        </summary>
+        <Table
+          rows={[...candidates.map((i) => [i.domain, "waiting for check"]), ...skipped.map((i) => [i.domain, i.reason ?? ""])]}
+          head={["Domain", "Reason"]}
+        />
+      </details>
+
+      <h2 className="mt-10 text-lg font-semibold">Schedule (Cloud Scheduler)</h2>
+      <p className="mt-2 text-sm text-muted">One-time setup: candidates checked every hour, one email sent at 3 pm Brussels (9 am New York) on weekdays.</p>
+      <pre className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed">
+        {`gcloud scheduler jobs create http outreach-inspect \\
+  --project=spamlyze --location=europe-west1 \\
+  --schedule="20 * * * *" --time-zone="Europe/Brussels" \\
+  --uri="https://spamlyze.com/api/internal/outreach?step=inspect" --http-method=POST \\
+  --headers="x-spamlyze-cron=${token}" \\
+  --attempt-deadline=90s
+
+gcloud scheduler jobs create http outreach-send \\
+  --project=spamlyze --location=europe-west1 \\
+  --schedule="0 15 * * 1-5" --time-zone="Europe/Brussels" \\
+  --uri="https://spamlyze.com/api/internal/outreach?step=send" --http-method=POST \\
+  --headers="x-spamlyze-cron=${token}" \\
+  --attempt-deadline=90s`}
+      </pre>
+    </>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function Table({ head, rows }: { head: string[]; rows: string[][] }) {
+  if (!rows.length) return <p className="mt-3 text-sm text-muted">None yet.</p>;
+  return (
+    <div className="mt-3 overflow-x-auto rounded-2xl border border-line bg-surface">
+      <table className="w-full text-sm">
+        <thead className="text-left text-muted">
+          <tr>{head.map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((r) => (
+            <tr key={r[0]}>{r.map((c, j) => <td key={j} className="p-3">{c}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

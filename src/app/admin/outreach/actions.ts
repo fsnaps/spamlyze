@@ -1,0 +1,48 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/admin/require";
+import { addCandidates, inspectCandidates, markContacted, removeItem, sendNext, setPaused } from "@/lib/outreach/queue";
+
+const PATH = "/admin/outreach";
+const lines = (formData: FormData, key: string) => String(formData.get(key) ?? "").split(/[\s,;]+/);
+
+export type OutreachActionState = { message: string | null };
+
+export async function addDomainsAction(_prev: OutreachActionState, formData: FormData): Promise<OutreachActionState> {
+  await requireAdmin();
+  const r = await addCandidates(lines(formData, "domains"));
+  revalidatePath(PATH);
+  return { message: `${r.added} added, ${r.existing} already in the queue${r.invalid ? `, ${r.invalid} invalid` : ""}. They are checked within the hour, or now with “Check candidates now”.` };
+}
+
+export async function markContactedAction(_prev: OutreachActionState, formData: FormData): Promise<OutreachActionState> {
+  await requireAdmin();
+  const n = await markContacted(lines(formData, "domains"));
+  revalidatePath(PATH);
+  return { message: `${n} domains marked as already contacted.` };
+}
+
+export async function inspectNowAction(): Promise<void> {
+  await requireAdmin();
+  await inspectCandidates(40_000);
+  revalidatePath(PATH);
+}
+
+export async function sendNowAction(): Promise<void> {
+  await requireAdmin();
+  await sendNext({ force: true });
+  revalidatePath(PATH);
+}
+
+export async function pauseAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  await setPaused(formData.get("paused") === "true");
+  revalidatePath(PATH);
+}
+
+export async function removeAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  await removeItem(String(formData.get("domain") ?? ""));
+  revalidatePath(PATH);
+}

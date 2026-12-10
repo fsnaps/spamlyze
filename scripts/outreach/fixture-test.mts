@@ -40,4 +40,5 @@ globalThis.fetch = (async (input: string | URL) => {
 
 writeFileSync("/tmp/ptest/domains.txt", "young-aff.com\nhttps://www.old-site.com/\nsmall-de.de\n");
 process.argv.push("--domains", "/tmp/ptest/domains.txt", "--out", "/tmp/ptest/out");
-await import("./find-prospects.mts");
+const script = "./find-prospects.mts";
+await import(script);

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { dataForSeoConfigured } from "@/lib/outreach/prospect";
 import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
-import { discoverNowAction, inspectNowAction, pauseAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
+import { discoverNowAction, inspectNowAction, pauseAction, recheckReadyAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
 import { AddDomainsForm, ContactedForm } from "./forms";
 import { SubmitButton } from "./submit-button";
 
@@ -98,6 +98,13 @@ async function Queue() {
 
       <h2 className="mt-10 text-lg font-semibold">Ready to send ({ready.length})</h2>
       <p className="mt-1 text-xs text-muted">Sent in this order. Remove one to never email it.</p>
+      {ready.length > 0 && (
+        <form action={recheckReadyAction} className="mt-3">
+          <SubmitButton pendingLabel="Queuing…" className="rounded-full border border-line px-4 py-1.5 text-sm hover:border-foreground/40">
+            Refresh these emails
+          </SubmitButton>
+        </form>
+      )}
       <div className="mt-3 space-y-2">
         {ready.map((i) => (
           <details key={i.domain} className="rounded-xl border border-line bg-surface p-3 text-sm">
@@ -136,7 +143,7 @@ async function Queue() {
       </details>
 
       <h2 className="mt-10 text-lg font-semibold">Schedule (Cloud Scheduler)</h2>
-      <p className="mt-2 text-sm text-muted">One-time setup: new domains found and checked every hour, one email sent at 3 pm Brussels (9 am New York) on weekdays.</p>
+      <p className="mt-2 text-sm text-muted">One-time setup: new domains found and checked every hour, on weekdays, one email every 30 minutes from 3 pm to 7:30 pm Brussels (9 am to 1:30 pm New York) until the daily limit is reached.</p>
       <pre className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed">
         {`gcloud scheduler jobs create http outreach-inspect \\
   --project=spamlyze --location=europe-west1 \\
@@ -147,7 +154,7 @@ async function Queue() {
 
 gcloud scheduler jobs create http outreach-send \\
   --project=spamlyze --location=europe-west1 \\
-  --schedule="0 15 * * 1-5" --time-zone="Europe/Brussels" \\
+  --schedule="0,30 15-19 * * 1-5" --time-zone="Europe/Brussels" \\
   --uri="https://spamlyze.com/api/internal/outreach?step=send" --http-method=POST \\
   --headers="x-spamlyze-cron=${token}" \\
   --attempt-deadline=90s`}

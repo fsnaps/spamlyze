@@ -58,3 +58,10 @@ export async function recheckSkippedAction(): Promise<void> {
   await requeueSkipped();
   revalidatePath(PATH);
 }
+
+/** Puts the ready domains back to be checked, so their figures and email text are refreshed. */
+export async function recheckReadyAction(): Promise<void> {
+  await requireAdmin();
+  await requeueSkipped("ready");
+  revalidatePath(PATH);
+}

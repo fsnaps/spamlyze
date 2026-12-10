@@ -163,8 +163,8 @@ export async function discoverCandidates({ force = false } = {}): Promise<{ adde
 }
 
 /** Puts every skipped domain back as a candidate (after a fix to the checks). */
-export async function requeueSkipped(): Promise<number> {
-  const snap = await col().where("status", "==", "skipped").get();
+export async function requeueSkipped(status: "skipped" | "ready" = "skipped"): Promise<number> {
+  const snap = await col().where("status", "==", status).get();
   const batch = db().batch();
   for (const d of snap.docs) batch.update(d.ref, { status: "candidate", reason: "" });
   await batch.commit();

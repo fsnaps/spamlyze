@@ -129,6 +129,9 @@ assert.ok(Math.abs(((await q.getSettings()).discoverCostUsd ?? 0) - 0.54) < 1e-9
 const skippedBefore = (await q.listItems()).filter((i) => i.status === "skipped").length;
 assert.equal(await q.requeueSkipped(), skippedBefore);
 assert.equal((await q.listItems()).filter((i) => i.status === "skipped").length, 0);
+const readyBefore = (await q.listItems()).filter((i) => i.status === "ready").length;
+assert.equal(await q.requeueSkipped("ready"), readyBefore);
+assert.equal((await q.listItems()).filter((i) => i.status === "ready").length, 0);
 
 console.log("outreach queue: ok");
 process.exit(0);

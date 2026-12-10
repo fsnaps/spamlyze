@@ -26,40 +26,55 @@ export function cleanDomain(raw: string): string | null {
   }
 }
 
-export async function fromDataForSeo(limit: number, opts: ProspectOptions & { tld?: string } = DEFAULT_PROSPECT_OPTIONS): Promise<string[]> {
+/** TLDs of English-speaking markets where cold B2B email is allowed (see the outreach study). */
+export const OUTREACH_TLDS = ["com", "net", "org", "io", "co", "us", "ca", "au", "uk", "nz"];
+
+export const dataForSeoConfigured = () => Boolean(process.env.DATAFORSEO_LOGIN && process.env.DATAFORSEO_PASSWORD);
+
+/**
+ * Domains registered in the last months that already rank on 200+ Google queries (DataForSEO
+ * Whois Overview: $0.12 a call + $0.0012 a domain). Newest first; `offset` pages through older ones.
+ */
+export async function fromDataForSeo(
+  limit: number,
+  opts: ProspectOptions & { tld?: string; offset?: number } = DEFAULT_PROSPECT_OPTIONS,
+): Promise<{ domains: string[]; cost: number }> {
   const login = process.env.DATAFORSEO_LOGIN;
   const password = process.env.DATAFORSEO_PASSWORD;
-  if (!login || !password) throw new Error("Set DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD to use --dataforseo.");
+  if (!login || !password) throw new Error("Set DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD.");
   const since = new Date(Date.now() - opts.maxAgeMonths * 30.5 * 86_400_000).toISOString().slice(0, 10);
   const filters: unknown[] = [
     ["created_datetime", ">", `${since} 00:00:00 +00:00`],
     "and",
     // Ranks on enough queries to have many indexed pages already.
     ["metrics.organic.count", ">", 200],
+    "and",
+    opts.tld ? ["tld", "=", opts.tld] : ["tld", "in", OUTREACH_TLDS],
   ];
-  if (opts.tld) filters.push("and", ["tld", "=", opts.tld]);
   const domains: string[] = [];
-  let offsetToken: string | undefined;
+  let cost = 0;
+  let offset = opts.offset ?? 0;
   while (domains.length < limit) {
-    const body = [{ limit: Math.min(1000, limit - domains.length), filters, order_by: ["metrics.organic.count,desc"], ...(offsetToken ? { offset_token: offsetToken } : {}) }];
+    const body = [{ limit: Math.min(1000, limit - domains.length), offset, filters, order_by: ["created_datetime,desc"] }];
     const res = await fetch("https://api.dataforseo.com/v3/domain_analytics/whois/overview/live", {
       method: "POST",
       headers: { authorization: `Basic ${Buffer.from(`${login}:${password}`).toString("base64")}`, "content-type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
     });
     const json = (await res.json()) as {
       cost?: number;
-      tasks?: { status_code: number; status_message: string; result?: { offset_token?: string; items?: { domain: string }[] }[] }[];
+      tasks?: { status_code: number; status_message: string; result?: { items?: { domain: string }[] }[] }[];
     };
+    cost += json.cost ?? 0;
     const task = json.tasks?.[0];
-    if (!task || task.status_code !== 20000) throw new Error(`DataForSEO: ${task?.status_message ?? res.status}`);
+    if (!task || task.status_code !== 20000) throw new Error(`DataForSEO: ${task?.status_message ?? `HTTP ${res.status}`}`);
     const items = task.result?.[0]?.items ?? [];
     domains.push(...items.map((i) => i.domain));
-    console.log(`DataForSEO: ${items.length} domains (cost ${json.cost ?? "?"} $)`);
-    offsetToken = task.result?.[0]?.offset_token;
-    if (!items.length || !offsetToken) break;
+    offset += items.length;
+    if (items.length < body[0].limit) break;
   }
-  return domains;
+  return { domains, cost };
 }
 
 // --- RDAP: registration date ----------------------------------------------------

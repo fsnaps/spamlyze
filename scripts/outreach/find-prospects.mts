@@ -53,7 +53,11 @@ async function main() {
       if (d) domains.add(d);
     }
   }
-  if (opts.dataforseo > 0) for (const d of await fromDataForSeo(opts.dataforseo, opts)) domains.add(d);
+  if (opts.dataforseo > 0) {
+    const r = await fromDataForSeo(opts.dataforseo, opts);
+    console.log(`DataForSEO: ${r.domains.length} domains, cost ${r.cost.toFixed(2)} $`);
+    for (const d of r.domains) domains.add(d);
+  }
   // Never contact twice: domains listed in <out>/contacted.txt are skipped.
   const contactedFile = path.join(opts.outDir, "contacted.txt");
   const contacted = new Set(

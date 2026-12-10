@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { dataForSeoConfigured } from "@/lib/outreach/prospect";
 import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
-import { inspectNowAction, pauseAction, removeAction, sendNowAction } from "./actions";
+import { discoverNowAction, inspectNowAction, pauseAction, removeAction, sendNowAction } from "./actions";
 import { AddDomainsForm, ContactedForm } from "./forms";
 
 export const metadata: Metadata = { title: "Admin · Outreach", robots: { index: false, follow: false } };
@@ -59,10 +60,24 @@ async function Queue() {
           Last check of candidates: {when(settings.lastInspectAt)}. Last send run: {when(settings.lastSendAt)}
           {settings.lastResult ? ` (${settings.lastResult})` : ""}.
         </p>
+        <p className="mt-1 text-xs text-muted">
+          Finding domains:{" "}
+          {dataForSeoConfigured() ? (
+            <>
+              automatic (DataForSEO, when fewer than 10 are waiting, once a day at most). Last run: {when(settings.lastDiscoverAt)}
+              {settings.lastDiscover ? ` (${settings.lastDiscover})` : ""}. Spent so far: ${(settings.discoverCostUsd ?? 0).toFixed(2)}.
+            </>
+          ) : (
+            <span className="text-red-700 dark:text-red-300">off: set DATAFORSEO_LOGIN and the DATAFORSEO_PASSWORD secret.</span>
+          )}
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <form action={pauseAction}>
             <input type="hidden" name="paused" value={settings.paused ? "false" : "true"} />
             <button className="rounded-full border border-line px-4 py-1.5 font-semibold hover:border-foreground/40">{settings.paused ? "Resume" : "Pause"}</button>
+          </form>
+          <form action={discoverNowAction}>
+            <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Find new domains now</button>
           </form>
           <form action={inspectNowAction}>
             <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Check candidates now</button>
@@ -94,7 +109,7 @@ async function Queue() {
             </form>
           </details>
         ))}
-        {!ready.length && <p className="text-sm text-muted">Nothing ready. Add candidate domains above.</p>}
+        {!ready.length && <p className="text-sm text-muted">Nothing ready yet. New domains are found and checked every hour.</p>}
       </div>
 
       <h2 className="mt-10 text-lg font-semibold">Sent ({sent.length})</h2>
@@ -111,7 +126,7 @@ async function Queue() {
       </details>
 
       <h2 className="mt-10 text-lg font-semibold">Schedule (Cloud Scheduler)</h2>
-      <p className="mt-2 text-sm text-muted">One-time setup: candidates checked every hour, one email sent at 3 pm Brussels (9 am New York) on weekdays.</p>
+      <p className="mt-2 text-sm text-muted">One-time setup: new domains found and checked every hour, one email sent at 3 pm Brussels (9 am New York) on weekdays.</p>
       <pre className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed">
         {`gcloud scheduler jobs create http outreach-inspect \\
   --project=spamlyze --location=europe-west1 \\

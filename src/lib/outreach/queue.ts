@@ -2,7 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { db } from "@/lib/firebase-admin";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
-import { cleanDomain, inspectProspect, outreachBody, outreachSubject, type Prospect } from "./prospect";
+import { cleanDomain, dataForSeoConfigured, fromDataForSeo, inspectProspect, outreachBody, outreachSubject, type Prospect } from "./prospect";
 
 /**
  * Cold outreach queue. One doc per domain in `outreach`, so a domain is never contacted twice:
@@ -31,7 +31,17 @@ export type OutreachItem = Partial<Prospect> & {
   error?: string;
 };
 
-export type OutreachSettings = { paused?: boolean; lastInspectAt?: string; lastSendAt?: string; lastResult?: string };
+export type OutreachSettings = {
+  paused?: boolean;
+  lastInspectAt?: string;
+  lastSendAt?: string;
+  lastResult?: string;
+  /** Automatic discovery (DataForSEO): where the next page starts, and the last run. */
+  discoverOffset?: number;
+  lastDiscoverAt?: string;
+  lastDiscover?: string;
+  discoverCostUsd?: number;
+};
 
 const CRON_SCOPE = "cron:outreach";
 export const outreachCronToken = () => signTask(CRON_SCOPE);
@@ -108,6 +118,48 @@ export async function removeItem(domain: string) {
     const item = (await tx.get(ref)).data() as OutreachItem | undefined;
     if (item && item.status !== "sent" && item.status !== "sending") tx.update(ref, { status: "removed" });
   });
+}
+
+/** Candidates fetched per discovery run, and the pool size below which a run fetches more. */
+const DISCOVER_BATCH = () => Math.max(10, Number(process.env.OUTREACH_DISCOVER_BATCH ?? 50));
+const MIN_POOL = 10;
+
+/**
+ * Tops up the candidates from DataForSEO when fewer than MIN_POOL are waiting or ready,
+ * at most once every 20 hours unless forced. Returns how many new domains were added.
+ */
+export async function discoverCandidates({ force = false } = {}): Promise<{ added: number; note: string }> {
+  if (!dataForSeoConfigured()) return { added: 0, note: "DataForSEO not configured." };
+  const settings = await getSettings();
+  if (!force) {
+    if (settings.lastDiscoverAt && Date.now() - Date.parse(settings.lastDiscoverAt) < 20 * 3600_000) return { added: 0, note: "Already ran today." };
+    const waiting = (await col().where("status", "in", ["candidate", "ready"]).limit(MIN_POOL).get()).size;
+    if (waiting >= MIN_POOL) return { added: 0, note: "Enough candidates." };
+  }
+  let offset = settings.discoverOffset ?? 0;
+  let note: string;
+  let added = 0;
+  try {
+    let r = await fromDataForSeo(DISCOVER_BATCH(), { maxAgeMonths: 6, minPages: 300, offset });
+    // Past the end of the list: start again from the newest domains.
+    if (!r.domains.length && offset > 0) {
+      offset = 0;
+      const spent = r.cost;
+      r = await fromDataForSeo(DISCOVER_BATCH(), { maxAgeMonths: 6, minPages: 300, offset });
+      r.cost += spent;
+    }
+    added = (await addCandidates(r.domains)).added;
+    offset += r.domains.length;
+    note = `${r.domains.length} domains from DataForSEO, ${added} new ($${r.cost.toFixed(2)}).`;
+    await settingsDoc().set(
+      { discoverOffset: offset, lastDiscoverAt: new Date().toISOString(), lastDiscover: note, discoverCostUsd: (settings.discoverCostUsd ?? 0) + r.cost },
+      { merge: true },
+    );
+  } catch (err) {
+    note = `DataForSEO failed: ${err instanceof Error ? err.message : err}`;
+    await settingsDoc().set({ lastDiscoverAt: new Date().toISOString(), lastDiscover: note }, { merge: true });
+  }
+  return { added, note };
 }
 
 /** Inspects candidates (oldest first) until the time budget runs out. */

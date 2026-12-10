@@ -12,6 +12,7 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
 process.env.GOOGLE_CLOUD_PROJECT ??= "demo-spamlyze";
 await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${process.env.GOOGLE_CLOUD_PROJECT}/databases/(default)/documents`, { method: "DELETE" });
 const realFetch = globalThis.fetch;
+const dfsCalls: Record<string, unknown>[] = [];
 
 dns.promises.lookup = (async () => [{ address: "93.184.216.34", family: 4 }]) as never;
 syncBuiltinESMExports();
@@ -31,6 +32,12 @@ const rdap: Record<string, string> = { "young-aff.com": iso(90), "no-email.com":
 globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = input.toString();
   if (url.startsWith("http://127.0.0.1") || url.includes("googleapis")) return realFetch(input, init);
+  if (url.startsWith("https://api.dataforseo.com/")) {
+    dfsCalls.push(JSON.parse(String(init?.body))[0]);
+    const offset = dfsCalls.at(-1)!.offset as number;
+    const all = ["young-aff2.com", "young-aff.com", "found-1.com"];
+    return Response.json({ cost: 0.18, tasks: [{ status_code: 20000, status_message: "Ok.", result: [{ items: all.slice(offset).map((domain) => ({ domain })) }] }] });
+  }
   const r = /^https:\/\/rdap\.org\/domain\/(.+)$/.exec(url);
   if (r) return Response.json({ events: [{ eventAction: "registration", eventDate: rdap[r[1]] }] });
   const body = pages[url];
@@ -86,6 +93,20 @@ assert.equal(sent.length, 1);
 // Removed items are never sent; sent items can't be removed.
 await q.removeItem("young-aff.com");
 assert.equal((await q.listItems()).find((i) => i.domain === "young-aff.com")!.status, "sent");
+
+// Discovery: off without credentials; then adds only new domains, pages on, once a day.
+assert.equal((await q.discoverCandidates()).note, "DataForSEO not configured.");
+process.env.DATAFORSEO_LOGIN = "a";
+process.env.DATAFORSEO_PASSWORD = "b";
+const d1 = await q.discoverCandidates();
+assert.equal(d1.added, 1, d1.note); // found-1.com (young-aff*.com already queued)
+assert.equal(dfsCalls[0].offset, 0);
+assert.deepEqual((dfsCalls[0].filters as unknown[])[4], ["tld", "in", ["com", "net", "org", "io", "co", "us", "ca", "au", "uk", "nz"]]);
+assert.equal((await q.discoverCandidates()).note, "Already ran today.");
+const d2 = await q.discoverCandidates({ force: true });
+assert.equal(dfsCalls.at(-1)!.offset, 0, "past the end: starts again from the newest");
+assert.equal(d2.added, 0);
+assert.ok(Math.abs(((await q.getSettings()).discoverCostUsd ?? 0) - 0.54) < 1e-9);
 
 console.log("outreach queue: ok");
 process.exit(0);

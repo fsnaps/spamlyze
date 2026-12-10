@@ -86,17 +86,55 @@ export async function fromDataForSeo(
 
 // --- RDAP: registration date ----------------------------------------------------
 
+const IANA_RDAP_BOOTSTRAP = "https://data.iana.org/rdap/dns.json";
+let rdapServers: Promise<Map<string, string>> | null = null;
+
+/** TLD → RDAP base URL, from IANA's bootstrap file (fetched once per process). */
+function rdapBaseUrls(): Promise<Map<string, string>> {
+  rdapServers ??= fetch(IANA_RDAP_BOOTSTRAP, { signal: AbortSignal.timeout(10_000) })
+    .then((r) => r.json() as Promise<{ services: [string[], string[]][] }>)
+    .then((json) => {
+      const map = new Map<string, string>();
+      for (const [tlds, urls] of json.services) {
+        const url = urls.find((u) => u.startsWith("https://")) ?? urls[0];
+        for (const tld of tlds) map.set(tld.toLowerCase(), url.endsWith("/") ? url : `${url}/`);
+      }
+      return map;
+    })
+    .catch(() => {
+      rdapServers = null;
+      return new Map<string, string>();
+    });
+  return rdapServers;
+}
+
+/** Registry domain for RDAP: "www.blog.example.co.uk" → "example.co.uk" (common two-part suffixes only). */
+function registrable(domain: string): string {
+  const parts = domain.split(".");
+  const twoPart = /^(co|com|org|net|ac|gov)\.[a-z]{2}$/.test(parts.slice(-2).join("."));
+  return parts.slice(twoPart ? -3 : -2).join(".");
+}
+
+/**
+ * Registration date from the registry's own RDAP server (Verisign for .com/.net, etc.), found
+ * through IANA's bootstrap; rdap.org as a fallback (it rate-limits cloud servers).
+ */
 async function registrationDate(domain: string): Promise<Date | null> {
-  try {
-    const res = await fetch(`https://rdap.org/domain/${domain}`, { signal: AbortSignal.timeout(10_000), headers: { accept: "application/rdap+json" } });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { events?: { eventAction: string; eventDate: string }[] };
-    const ev = json.events?.find((e) => e.eventAction === "registration");
-    const d = ev ? new Date(ev.eventDate) : null;
-    return d && !Number.isNaN(d.getTime()) ? d : null;
-  } catch {
-    return null;
+  const name = registrable(domain);
+  const tld = name.split(".").pop()!;
+  const base = (await rdapBaseUrls()).get(tld);
+  const urls = [base ? `${base}domain/${name}` : null, `https://rdap.org/domain/${name}`].filter(Boolean) as string[];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { accept: "application/rdap+json, application/json" } });
+      if (!res.ok) continue;
+      const json = (await res.json()) as { events?: { eventAction: string; eventDate: string }[] };
+      const ev = json.events?.find((e) => e.eventAction === "registration");
+      const d = ev ? new Date(ev.eventDate) : null;
+      if (d && !Number.isNaN(d.getTime())) return d;
+    } catch {}
   }
+  return null;
 }
 
 // --- sitemaps: page count and lastmod -------------------------------------------
@@ -287,7 +325,10 @@ export async function inspectProspect(domain: string, opts: ProspectOptions = DE
     p.sinceMonth = fmtMonth(reg);
     // Older domain (often an expired one bought back): judged on its recent activity instead.
     p.oldDomain = p.ageDays > opts.maxAgeMonths * 30.5;
-  } else reasons.push("no registration date");
+  } else {
+    // Registry unreachable or date hidden (some ccTLDs): judged on recent activity, like an old domain.
+    p.oldDomain = true;
+  }
 
   const sm = await sitemapStats(origin);
   p.pages = sm.pages;

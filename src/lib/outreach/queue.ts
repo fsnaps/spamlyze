@@ -162,6 +162,15 @@ export async function discoverCandidates({ force = false } = {}): Promise<{ adde
   return { added, note };
 }
 
+/** Puts every skipped domain back as a candidate (after a fix to the checks). */
+export async function requeueSkipped(): Promise<number> {
+  const snap = await col().where("status", "==", "skipped").get();
+  const batch = db().batch();
+  for (const d of snap.docs) batch.update(d.ref, { status: "candidate", reason: "" });
+  await batch.commit();
+  return snap.size;
+}
+
 /** Inspects candidates (oldest first) until the time budget runs out. */
 export async function inspectCandidates(budgetMs = 40_000): Promise<{ inspected: number; ready: number }> {
   const started = Date.now();

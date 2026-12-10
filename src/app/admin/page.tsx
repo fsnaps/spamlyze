@@ -29,6 +29,9 @@ export default function AdminPage() {
           <a href="/admin/updates" className="text-accent underline">
             Google updates →
           </a>
+          <a href="/admin/outreach" className="text-accent underline">
+            Outreach →
+          </a>
           <a href="/admin/api" className="text-accent underline">
             API accounts & keys →
           </a>

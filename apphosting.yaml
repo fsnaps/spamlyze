@@ -165,3 +165,32 @@ env:
     value: "100"
     availability:
       - RUNTIME
+  # Cold outreach (/admin/outreach): one plain text email a day on weekdays, from an OVH
+  # mailbox (not Brevo: its terms forbid contacts who did not opt in).
+  # Set with: npx firebase-tools apphosting:secrets:set OUTREACH_SMTP_PASSWORD --project spamlyze
+  - variable: OUTREACH_SMTP_HOST
+    value: "ssl0.ovh.net"
+    availability:
+      - RUNTIME
+  - variable: OUTREACH_SMTP_PORT
+    value: "465"
+    availability:
+      - RUNTIME
+  - variable: OUTREACH_SMTP_USER
+    value: "mike@spamlyze.com"
+    availability:
+      - RUNTIME
+  - variable: OUTREACH_FROM_NAME
+    value: "Mike from Spamlyze"
+    availability:
+      - RUNTIME
+  - variable: OUTREACH_DAILY
+    value: "1"
+    availability:
+      - RUNTIME
+  - variable: OUTREACH_SMTP_PASSWORD
+    secret: OUTREACH_SMTP_PASSWORD
+    availability:
+      - RUNTIME
+  # Automatic discovery (DataForSEO) is off. To turn it on, create the secrets DATAFORSEO_LOGIN
+  # and DATAFORSEO_PASSWORD, then add them here like OUTREACH_SMTP_PASSWORD.

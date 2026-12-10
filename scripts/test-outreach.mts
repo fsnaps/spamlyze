@@ -1,0 +1,124 @@
+// Outreach queue against the Firestore emulator, with fake sites and a fake SMTP transport:
+//   npx firebase-tools emulators:start --only firestore --project demo-spamlyze
+//   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run test:outreach
+import assert from "node:assert/strict";
+import dns from "node:dns";
+import { syncBuiltinESMExports } from "node:module";
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) {
+  console.log("skipped: set FIRESTORE_EMULATOR_HOST to run the outreach test");
+  process.exit(0);
+}
+process.env.GOOGLE_CLOUD_PROJECT ??= "demo-spamlyze";
+await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${process.env.GOOGLE_CLOUD_PROJECT}/databases/(default)/documents`, { method: "DELETE" });
+const realFetch = globalThis.fetch;
+const dfsCalls: Record<string, unknown>[] = [];
+
+dns.promises.lookup = (async () => [{ address: "93.184.216.34", family: 4 }]) as never;
+syncBuiltinESMExports();
+
+const now = Date.now();
+const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString();
+const urls = (host: string, n: number) => Array.from({ length: n }, (_, i) => `<url><loc>https://${host}/best-${i}/</loc><lastmod>${iso(i % 60)}</lastmod></url>`).join("");
+const pages: Record<string, string> = {
+  "https://young-aff.com/sitemap.xml": `<urlset>${urls("young-aff.com", 1800)}</urlset>`,
+  "https://young-aff.com/": `<html lang="en"><body><a href="/contact/">Contact</a> As an Amazon Associate I earn from qualifying purchases.</body></html>`,
+  "https://young-aff.com/contact/": `<html><body><a href="mailto:contact@young-aff.com">Email us</a></body></html>`,
+  "https://no-email.com/sitemap.xml": `<urlset>${urls("no-email.com", 900)}</urlset>`,
+  "https://no-email.com/": `<html lang="en"><body><a href="https://amzn.to/x">Buy</a></body></html>`,
+  "https://busy-old.com/sitemap.xml": `<urlset>${urls("busy-old.com", 2500)}</urlset>`,
+  "https://busy-old.com/": `<html lang="en"><body>We may earn a commission. <a href="mailto:contact@busy-old.com">Mail</a></body></html>`,
+  "https://slow.com/sitemap.xml": `<urlset>${urls("slow.com", 400)}</urlset>`,
+  "https://nofollow-aff.com/sitemap.xml": `<urlset>${urls("nofollow-aff.com", 1000)}</urlset>`,
+  "https://nofollow-aff.com/": `<html lang="en"><body><a href="https://www.walmart.com/ip/123" rel="nofollow noopener">See price</a> <a href="mailto:hi@nofollow-aff.com">Mail</a></body></html>`,
+  "https://old-site.com/sitemap.xml": `<urlset>${urls("old-site.com", 900)}</urlset>`,
+};
+const rdap: Record<string, string> = { "nofollow-aff.com": iso(100), "young-aff.com": iso(90), "no-email.com": iso(40), "old-site.com": iso(4000), "slow.com": iso(170), "busy-old.com": iso(5000) };
+globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+  const url = input.toString();
+  if (url.startsWith("http://127.0.0.1") || url.includes("googleapis")) return realFetch(input, init);
+  if (url.startsWith("https://api.dataforseo.com/")) {
+    dfsCalls.push(JSON.parse(String(init?.body))[0]);
+    const offset = dfsCalls.at(-1)!.offset as number;
+    const all = ["young-aff2.com", "young-aff.com", "found-1.com"];
+    return Response.json({ cost: 0.18, tasks: [{ status_code: 20000, status_message: "Ok.", result: [{ items: all.slice(offset).map((domain) => ({ domain })) }] }] });
+  }
+  const r = /^https:\/\/rdap\.org\/domain\/(.+)$/.exec(url);
+  if (r) return Response.json({ events: [{ eventAction: "registration", eventDate: rdap[r[1]] }] });
+  const body = pages[url];
+  return body === undefined ? new Response("nf", { status: 404 }) : new Response(body, { status: 200 });
+}) as typeof fetch;
+
+const sent: { to: string; subject: string; text: string; from: unknown; headers: unknown }[] = [];
+const q = await import("../src/lib/outreach/queue");
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+q.smtp.create = (() => ({ sendMail: async (m: (typeof sent)[number]) => (sent.push(m), { messageId: `<m${sent.length}@test>` }) })) as any;
+
+// Not configured: nothing sent.
+delete process.env.OUTREACH_SMTP_PASSWORD;
+assert.match((await q.sendNext({ force: true })).note, /SMTP not configured/);
+process.env.OUTREACH_SMTP_USER = "mike@spamlyze.com";
+process.env.OUTREACH_SMTP_PASSWORD = "x";
+
+const added = await q.addCandidates(["young-aff.com", "https://www.no-email.com/", "old-site.com", "young-aff.com", "not a domain", "slow.com", "nofollow-aff.com", "busy-old.com"]);
+assert.deepEqual(added, { added: 6, existing: 0, invalid: 1 });
+assert.equal((await q.addCandidates(["young-aff.com"])).existing, 1);
+await q.markContacted(["already.com"]);
+
+const r = await q.inspectCandidates();
+assert.deepEqual(r, { inspected: 6, ready: 3 });
+const items = new Map((await q.listItems()).map((i) => [i.domain, i]));
+assert.equal(items.get("young-aff.com")!.status, "ready");
+assert.equal(items.get("young-aff.com")!.email, "contact@young-aff.com");
+assert.match(items.get("young-aff.com")!.body!, /about 1,800 pages since .+, so roughly 20 a day/);
+assert.equal(items.get("no-email.com")!.status, "skipped");
+assert.match(items.get("no-email.com")!.reason!, /no published email/);
+assert.match(items.get("old-site.com")!.reason!, /old domain, only 900 pages/);
+assert.equal(items.get("already.com")!.status, "sent");
+assert.match(items.get("slow.com")!.reason!, /only 2\.4 pages a day/);
+assert.equal(items.get("nofollow-aff.com")!.status, "ready");
+assert.equal(items.get("nofollow-aff.com")!.signals, "nofollow shop links");
+await q.removeItem("nofollow-aff.com");
+assert.equal(items.get("busy-old.com")!.status, "ready");
+assert.match(items.get("busy-old.com")!.body!, /It has about 2,500 pages, and about 1,2\d0 of them were published or updated in the last 30 days\./);
+await q.removeItem("busy-old.com");
+
+// Paused: nothing sent.
+await q.setPaused(true);
+assert.equal((await q.sendNext({ force: true })).note, "Paused.");
+await q.setPaused(false);
+
+const s = await q.sendNext({ force: true });
+assert.equal(s.sent, "young-aff.com", s.note);
+assert.equal(sent.length, 1);
+assert.equal(sent[0].to, "contact@young-aff.com");
+assert.equal(sent[0].subject, "young-aff.com and the December spam update");
+assert.match(sent[0].text, /^Hi,\n/);
+assert.match(sent[0].text, /utm_source=outreach/);
+assert.deepEqual(sent[0].from, { name: "Mike from Spamlyze", address: "mike@spamlyze.com" });
+
+// Daily limit (1): the next run sends nothing, even with another ready site.
+await q.addCandidates(["young-aff2.com"]);
+assert.match((await q.sendNext({ force: true })).note, /Daily limit reached/);
+assert.equal(sent.length, 1);
+
+// Removed items are never sent; sent items can't be removed.
+await q.removeItem("young-aff.com");
+assert.equal((await q.listItems()).find((i) => i.domain === "young-aff.com")!.status, "sent");
+
+// Discovery: off without credentials; then adds only new domains, pages on, once a day.
+assert.equal((await q.discoverCandidates()).note, "DataForSEO not configured.");
+process.env.DATAFORSEO_LOGIN = "a";
+process.env.DATAFORSEO_PASSWORD = "b";
+const d1 = await q.discoverCandidates();
+assert.equal(d1.added, 1, d1.note); // found-1.com (young-aff*.com already queued)
+assert.equal(dfsCalls[0].offset, 0);
+assert.deepEqual((dfsCalls[0].filters as unknown[])[4], ["tld", "in", ["com", "net", "org", "io", "co", "us", "ca", "au", "uk", "nz"]]);
+assert.equal((await q.discoverCandidates()).note, "Already ran today.");
+const d2 = await q.discoverCandidates({ force: true });
+assert.equal(dfsCalls.at(-1)!.offset, 0, "past the end: starts again from the newest");
+assert.equal(d2.added, 0);
+assert.ok(Math.abs(((await q.getSettings()).discoverCostUsd ?? 0) - 0.54) < 1e-9);
+
+console.log("outreach queue: ok");
+process.exit(0);

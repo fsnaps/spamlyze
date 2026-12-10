@@ -348,7 +348,7 @@ I came across ${p.domain} while looking at affiliate sites launched recently. It
 That pace is one of the things Google's spam updates look at. The December spam update started on December 8 and is still rolling out.
 
 You can check 15 of your pages against those signals for free, no sign-up needed:
-https://spamlyze.com/?ref=outreach
+https://spamlyze.com/?utm_source=outreach&utm_medium=email
 
 It takes about a minute. If something in the result looks off, just reply to this email.
 

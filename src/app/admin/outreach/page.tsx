@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { dataForSeoConfigured } from "@/lib/outreach/prospect";
 import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
-import { discoverNowAction, inspectNowAction, pauseAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
+import { discoverNowAction, inspectNowAction, pauseAction, recheckReadyAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
 import { AddDomainsForm, ContactedForm } from "./forms";
 import { SubmitButton } from "./submit-button";
 
@@ -98,6 +98,13 @@ async function Queue() {
 
       <h2 className="mt-10 text-lg font-semibold">Ready to send ({ready.length})</h2>
       <p className="mt-1 text-xs text-muted">Sent in this order. Remove one to never email it.</p>
+      {ready.length > 0 && (
+        <form action={recheckReadyAction} className="mt-3">
+          <SubmitButton pendingLabel="Queuing…" className="rounded-full border border-line px-4 py-1.5 text-sm hover:border-foreground/40">
+            Refresh these emails
+          </SubmitButton>
+        </form>
+      )}
       <div className="mt-3 space-y-2">
         {ready.map((i) => (
           <details key={i.domain} className="rounded-xl border border-line bg-surface p-3 text-sm">

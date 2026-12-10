@@ -54,13 +54,15 @@ export function QuickCheckForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url, token }),
       });
-      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { id?: string; cached?: boolean; error?: string };
       if (data.id) {
         setDone(true);
         trackEvent("quick_check_done");
-        router.prefetch(`/report/${data.id}`);
+        // A result served from the 24 h cache says so on the report page (?again=1).
+        const href = `/report/${data.id}${data.cached ? "?again=1" : ""}`;
+        router.prefetch(href);
         await new Promise((r) => setTimeout(r, 700));
-        router.push(`/report/${data.id}`);
+        router.push(href);
         return;
       }
       setError(data.error ?? "Something went wrong. Please try again.");

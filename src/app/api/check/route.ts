@@ -12,8 +12,8 @@ export async function POST(request: Request) {
   try {
     const url = normalizeInputUrl(typeof body?.url === "string" ? body.url : "");
     await verifyCaptcha(typeof body?.token === "string" ? body.token : undefined, ip);
-    const id = await runQuickCheck(url, ip);
-    return Response.json({ id });
+    const { id, cached } = await runQuickCheck(url, ip);
+    return Response.json({ id, cached });
   } catch (err) {
     if (
       err instanceof GuardError ||

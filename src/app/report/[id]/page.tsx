@@ -106,7 +106,10 @@ function DeepNextStep({
       ? "Your single page reviewed in depth"
       : `${total !== null && total <= deepPages ? `All ${fmt(total)} pages` : `Up to ${deepPages} pages`} reviewed one by one`;
   return (
-    <section className="sl-fade-up mt-10 rounded-2xl border border-line bg-surface p-6 shadow-sm [animation-delay:200ms] sm:p-8 print:hidden">
+    <section
+      id="next-step"
+      className="sl-fade-up mt-10 scroll-mt-8 rounded-2xl border border-line bg-surface p-6 shadow-sm [animation-delay:200ms] sm:p-8 print:hidden"
+    >
       <p className="text-xs font-semibold uppercase tracking-wide text-accent">Recommended next step</p>
       <h2 className="mt-2 text-2xl font-semibold tracking-tight">
         {c.complete ? "Find the pages losing traffic" : "Know exactly which pages to fix"}
@@ -177,6 +180,41 @@ function SiteWidePages({ total }: { total: number | null }) {
         Deep Report →
       </span>
     </a>
+  );
+}
+
+/** "2 hours ago" for a check made in the last 24 h (served again from the cache), else null. */
+function cachedAgo(at: FirebaseFirestore.Timestamp | undefined) {
+  if (!at?.toMillis) return null;
+  const ms = Date.now() - at.toMillis();
+  if (ms >= 24 * 3_600_000) return null;
+  const h = Math.floor(ms / 3_600_000);
+  if (h < 1) return "less than an hour ago";
+  return h === 1 ? "an hour ago" : `${h} hours ago`;
+}
+
+/**
+ * Shown when the form got this result from the 24 h cache: the visitor asked for a new check and
+ * got the earlier one, so say it plainly and point to what would actually tell them more.
+ */
+function AlreadyChecked({ ago, domain, deepPages }: { ago: string; domain: string; deepPages: number }) {
+  return (
+    <section className="sl-fade-up mt-6 flex flex-col gap-4 rounded-2xl border border-accent/40 bg-accent/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 print:hidden">
+      <div className="min-w-0">
+        <p className="font-semibold">You&apos;ve already run a Quick Check on {domain} ({ago}).</p>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          This is that same result: a new Quick Check would sample the same pages and say the same thing, so we keep
+          it for 24 hours. To go further, the Deep Report reviews up to {deepPages} pages one by one and uses your
+          Search Console.
+        </p>
+      </div>
+      <a
+        href="#next-step"
+        className="inline-flex shrink-0 items-center justify-center rounded-xl bg-accent px-5 py-2.5 font-semibold text-white transition hover:bg-accent-strong"
+      >
+        See the Deep Report ↓
+      </a>
+    </section>
   );
 }
 
@@ -322,6 +360,8 @@ async function Report({
   const flagged = a ? a.signals.filter((s) => s.level === "moderate" || s.level === "high").length : 0;
   const head = quickHeadline(sampled, c, flagged);
   const date = check.createdAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) ?? "";
+  // ?again=1: the form asked for a new check and got this one back from the 24 h cache.
+  const again = query.again === "1" ? cachedAgo(check.createdAt) : null;
   /** Search Console sits right under the score, merged with the traffic-drop question. */
   const gscOn = !!gsc || gscEnabled();
   // Signals, most serious first: the free preview shows the top half.
@@ -376,6 +416,9 @@ async function Report({
         · {date}
       </p>
       <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{check.domain}</h1>
+      {again && a && !check.robotsBlocked && (
+        <AlreadyChecked ago={again} domain={check.domain} deepPages={tierMaxPages(tier)} />
+      )}
 
       {check.robotsBlocked || !a ? (
         <p className="mt-8 rounded-2xl border border-line bg-surface p-6 text-muted">

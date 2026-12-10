@@ -38,6 +38,11 @@ const rdap: Record<string, string> = { "nofollow-aff.com": iso(300), "young-aff.
 globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = input.toString();
   if (url.startsWith("http://127.0.0.1") || url.includes("googleapis")) return realFetch(input, init);
+  if (url.startsWith("https://emailverifier.reoon.com/")) {
+    const email = new URL(url).searchParams.get("email")!;
+    checked.push(email);
+    return Response.json(email.startsWith("bounce@") ? { status: "invalid", is_deliverable: false } : { status: "role_account", is_deliverable: true });
+  }
   if (url.startsWith("https://api.dataforseo.com/")) {
     dfsCalls.push(JSON.parse(String(init?.body))[0]);
     const offset = dfsCalls.at(-1)!.offset as number;
@@ -53,6 +58,7 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   return body === undefined ? new Response("nf", { status: 404 }) : new Response(body, { status: 200 });
 }) as typeof fetch;
 
+const checked: string[] = [];
 const sent: { to: string; subject: string; text: string; from: unknown; headers: unknown }[] = [];
 const q = await import("../src/lib/outreach/queue");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -93,8 +99,17 @@ await q.setPaused(true);
 assert.equal((await q.sendNext({ force: true })).note, "Paused.");
 await q.setPaused(false);
 
+// Mailbox check: a ready address that doesn't exist is skipped, and the next one is sent.
+process.env.REOON_API_KEY = "k";
+const { db } = await import("../src/lib/firebase-admin");
+await db().collection("outreach").doc("bad-mail.com").set({ domain: "bad-mail.com", status: "ready", email: "bounce@bad-mail.com", subject: "s", body: "b", addedAt: "0", inspectedAt: "0" });
 const s = await q.sendNext({ force: true });
 assert.equal(s.sent, "young-aff.com", s.note);
+assert.match(s.note, /Skipped bad addresses: bounce@bad-mail\.com \(invalid\)/);
+assert.deepEqual(checked, ["bounce@bad-mail.com", "contact@young-aff.com"]);
+const bad = (await q.listItems()).find((i) => i.domain === "bad-mail.com")!;
+assert.equal(bad.status, "skipped");
+assert.equal(bad.emailCheck, "invalid");
 assert.equal(sent.length, 1);
 assert.equal(sent[0].to, "contact@young-aff.com");
 assert.equal(sent[0].subject, "young-aff.com and the December spam update");

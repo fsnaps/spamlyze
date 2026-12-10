@@ -28,6 +28,7 @@ const pages: Record<string, string> = {
   "https://no-email.com/": `<html lang="en"><body><a href="https://amzn.to/x">Buy</a></body></html>`,
   "https://busy-old.com/sitemap.xml": `<urlset>${urls("busy-old.com", 2500)}</urlset>`,
   "https://busy-old.com/": `<html lang="en"><body>We may earn a commission. <a href="mailto:contact@busy-old.com">Mail</a></body></html>`,
+  "https://no-rdap.com/sitemap.xml": `<urlset>${urls("no-rdap.com", 800)}</urlset>`,
   "https://slow.com/sitemap.xml": `<urlset>${urls("slow.com", 400)}</urlset>`,
   "https://nofollow-aff.com/sitemap.xml": `<urlset>${urls("nofollow-aff.com", 1000)}</urlset>`,
   "https://nofollow-aff.com/": `<html lang="en"><body><a href="https://www.walmart.com/ip/123" rel="nofollow noopener">See price</a> <a href="mailto:hi@nofollow-aff.com">Mail</a></body></html>`,
@@ -43,8 +44,11 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
     const all = ["young-aff2.com", "young-aff.com", "found-1.com"];
     return Response.json({ cost: 0.18, tasks: [{ status_code: 20000, status_message: "Ok.", result: [{ items: all.slice(offset).map((domain) => ({ domain })) }] }] });
   }
-  const r = /^https:\/\/rdap\.org\/domain\/(.+)$/.exec(url);
-  if (r) return Response.json({ events: [{ eventAction: "registration", eventDate: rdap[r[1]] }] });
+  // Registry RDAP found through IANA's bootstrap; rdap.org refuses cloud servers (as in production).
+  if (url === "https://data.iana.org/rdap/dns.json") return Response.json({ services: [[["com", "net"], ["https://rdap.verisign.com/com/v1/"]]] });
+  if (url.startsWith("https://rdap.org/")) return new Response("rate limited", { status: 429 });
+  const r = /^https:\/\/rdap\.verisign\.com\/com\/v1\/domain\/(.+)$/.exec(url);
+  if (r) return rdap[r[1]] ? Response.json({ events: [{ eventAction: "registration", eventDate: rdap[r[1]] }] }) : new Response("nf", { status: 404 });
   const body = pages[url];
   return body === undefined ? new Response("nf", { status: 404 }) : new Response(body, { status: 200 });
 }) as typeof fetch;
@@ -60,13 +64,13 @@ assert.match((await q.sendNext({ force: true })).note, /SMTP not configured/);
 process.env.OUTREACH_SMTP_USER = "mike@spamlyze.com";
 process.env.OUTREACH_SMTP_PASSWORD = "x";
 
-const added = await q.addCandidates(["young-aff.com", "https://www.no-email.com/", "old-site.com", "young-aff.com", "not a domain", "slow.com", "nofollow-aff.com", "busy-old.com"]);
-assert.deepEqual(added, { added: 6, existing: 0, invalid: 1 });
+const added = await q.addCandidates(["young-aff.com", "https://www.no-email.com/", "old-site.com", "young-aff.com", "not a domain", "slow.com", "nofollow-aff.com", "busy-old.com", "www.no-rdap.com"]);
+assert.deepEqual(added, { added: 7, existing: 0, invalid: 1 });
 assert.equal((await q.addCandidates(["young-aff.com"])).existing, 1);
 await q.markContacted(["already.com"]);
 
 const r = await q.inspectCandidates();
-assert.deepEqual(r, { inspected: 6, ready: 3 });
+assert.deepEqual(r, { inspected: 7, ready: 3 });
 const items = new Map((await q.listItems()).map((i) => [i.domain, i]));
 assert.equal(items.get("young-aff.com")!.status, "ready");
 assert.equal(items.get("young-aff.com")!.email, "contact@young-aff.com");
@@ -75,6 +79,7 @@ assert.equal(items.get("no-email.com")!.status, "skipped");
 assert.match(items.get("no-email.com")!.reason!, /no published email/);
 assert.match(items.get("old-site.com")!.reason!, /old domain, only 900 pages/);
 assert.equal(items.get("already.com")!.status, "sent");
+assert.match(items.get("no-rdap.com")!.reason!, /old domain, only 800 pages/);
 assert.match(items.get("slow.com")!.reason!, /only 2\.4 pages a day/);
 assert.equal(items.get("nofollow-aff.com")!.status, "ready");
 assert.equal(items.get("nofollow-aff.com")!.signals, "nofollow shop links");
@@ -119,6 +124,11 @@ const d2 = await q.discoverCandidates({ force: true });
 assert.equal(dfsCalls.at(-1)!.offset, 0, "past the end: starts again from the newest");
 assert.equal(d2.added, 0);
 assert.ok(Math.abs(((await q.getSettings()).discoverCostUsd ?? 0) - 0.54) < 1e-9);
+
+// Skipped domains can be checked again.
+const skippedBefore = (await q.listItems()).filter((i) => i.status === "skipped").length;
+assert.equal(await q.requeueSkipped(), skippedBefore);
+assert.equal((await q.listItems()).filter((i) => i.status === "skipped").length, 0);
 
 console.log("outreach queue: ok");
 process.exit(0);

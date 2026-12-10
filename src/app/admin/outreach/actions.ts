@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/require";
-import { addCandidates, discoverCandidates, inspectCandidates, markContacted, removeItem, sendNext, setPaused } from "@/lib/outreach/queue";
+import { addCandidates, discoverCandidates, inspectCandidates, markContacted, removeItem, requeueSkipped, sendNext, setPaused } from "@/lib/outreach/queue";
 
 const PATH = "/admin/outreach";
 const lines = (formData: FormData, key: string) => String(formData.get(key) ?? "").split(/[\s,;]+/);
@@ -50,5 +50,11 @@ export async function removeAction(formData: FormData): Promise<void> {
 export async function discoverNowAction(): Promise<void> {
   await requireAdmin();
   await discoverCandidates({ force: true });
+  revalidatePath(PATH);
+}
+
+export async function recheckSkippedAction(): Promise<void> {
+  await requireAdmin();
+  await requeueSkipped();
   revalidatePath(PATH);
 }

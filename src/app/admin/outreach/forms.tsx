@@ -23,7 +23,7 @@ export function AddDomainsForm() {
     <DomainsForm
       action={addDomainsAction}
       title="Add domains by hand (optional)"
-      help="Domains are found automatically. Add your own here, one per line: each is checked (domain age, pages, affiliate links, published email) before anything is sent. A domain already in the queue is never added twice."
+      help="One per line. Each is checked (domain age, pages, affiliate links, published email) before anything is sent. A domain already in the queue is never added twice."
       button="Add to the queue"
     />
   );

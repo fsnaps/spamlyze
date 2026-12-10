@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { dataForSeoConfigured } from "@/lib/outreach/prospect";
 import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
-import { discoverNowAction, inspectNowAction, pauseAction, removeAction, sendNowAction } from "./actions";
+import { discoverNowAction, inspectNowAction, pauseAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
 import { AddDomainsForm, ContactedForm } from "./forms";
+import { SubmitButton } from "./submit-button";
 
 export const metadata: Metadata = { title: "Admin · Outreach", robots: { index: false, follow: false } };
 
@@ -74,16 +75,18 @@ async function Queue() {
         <div className="mt-3 flex flex-wrap gap-2">
           <form action={pauseAction}>
             <input type="hidden" name="paused" value={settings.paused ? "false" : "true"} />
-            <button className="rounded-full border border-line px-4 py-1.5 font-semibold hover:border-foreground/40">{settings.paused ? "Resume" : "Pause"}</button>
+            <SubmitButton pendingLabel="Saving…" className="rounded-full border border-line px-4 py-1.5 font-semibold hover:border-foreground/40">
+              {settings.paused ? "Resume" : "Pause"}
+            </SubmitButton>
           </form>
           <form action={discoverNowAction}>
-            <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Find new domains now</button>
+            <SubmitButton pendingLabel="Finding domains…" className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Find new domains now</SubmitButton>
           </form>
           <form action={inspectNowAction}>
-            <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Check candidates now</button>
+            <SubmitButton pendingLabel="Checking (up to 40 s)…" className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Check candidates now</SubmitButton>
           </form>
           <form action={sendNowAction}>
-            <button className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Send the next one now</button>
+            <SubmitButton pendingLabel="Sending…" className="rounded-full border border-line px-4 py-1.5 hover:border-foreground/40">Send the next one now</SubmitButton>
           </form>
         </div>
       </div>
@@ -105,7 +108,7 @@ async function Queue() {
             <pre className="mt-2 whitespace-pre-wrap text-xs leading-relaxed">{i.body}</pre>
             <form action={removeAction} className="mt-2">
               <input type="hidden" name="domain" value={i.domain} />
-              <button className="text-xs text-red-700 underline dark:text-red-300">Remove (never email)</button>
+              <SubmitButton pendingLabel="Removing…" className="text-xs text-red-700 underline dark:text-red-300">Remove (never email)</SubmitButton>
             </form>
           </details>
         ))}
@@ -119,6 +122,13 @@ async function Queue() {
         <summary className="cursor-pointer text-lg font-semibold">
           Skipped ({skipped.length}) and waiting ({candidates.length})
         </summary>
+        {skipped.length > 0 && (
+          <form action={recheckSkippedAction} className="mt-3">
+            <SubmitButton pendingLabel="Queuing…" className="rounded-full border border-line px-4 py-1.5 text-sm hover:border-foreground/40">
+              Check skipped domains again
+            </SubmitButton>
+          </form>
+        )}
         <Table
           rows={[...candidates.map((i) => [i.domain, "waiting for check"]), ...skipped.map((i) => [i.domain, i.reason ?? ""])]}
           head={["Domain", "Reason"]}

@@ -172,7 +172,7 @@ export async function requeueSkipped(status: "skipped" | "ready" = "skipped"): P
 }
 
 /** Inspects candidates (oldest first) until the time budget runs out. */
-export async function inspectCandidates(budgetMs = 40_000): Promise<{ inspected: number; ready: number }> {
+export async function inspectCandidates(budgetMs = 40_000): Promise<{ inspected: number; ready: number; remaining: number }> {
   const started = Date.now();
   const snap = await col().where("status", "==", "candidate").limit(50).get();
   const queue = snap.docs.map((d) => d.data() as OutreachItem).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
@@ -199,13 +199,15 @@ export async function inspectCandidates(budgetMs = 40_000): Promise<{ inspected:
     );
   }
   await settingsDoc().set({ lastInspectAt: new Date().toISOString() }, { merge: true });
-  return { inspected, ready };
+  const remaining = (await col().where("status", "==", "candidate").count().get()).data().count;
+  return { inspected, ready, remaining };
 }
 
 export type SendResult = { sent: string | null; note: string };
 
 /**
- * Sends the oldest ready email, within the daily limit, on weekdays (Brussels) unless forced.
+ * Sends the oldest ready email, within the daily limit, on weekdays (Brussels).
+ * Forced (the admin button): no daily limit and no weekend pause. Manual sends still count for the day.
  * With nothing ready, inspects candidates first.
  */
 export async function sendNext({ force = false } = {}): Promise<SendResult> {
@@ -221,7 +223,7 @@ async function trySend(force: boolean): Promise<SendResult> {
   const { day, weekday } = brussels();
   if (!weekday && !force) return { sent: null, note: "Weekend: nothing sent." };
   const sentToday = (await col().where("sentDay", "==", day).get()).size;
-  if (sentToday >= dailyLimit()) return { sent: null, note: `Daily limit reached (${sentToday}/${dailyLimit()}).` };
+  if (!force && sentToday >= dailyLimit()) return { sent: null, note: `Daily limit reached (${sentToday}/${dailyLimit()}).` };
 
   let ready = await readyItems();
   if (!ready.length) {

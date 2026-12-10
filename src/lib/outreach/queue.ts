@@ -2,6 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { db } from "@/lib/firebase-admin";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
+import { checkEmail, emailCheckConfigured } from "./verify";
 import { cleanDomain, dataForSeoConfigured, DEFAULT_PROSPECT_OPTIONS, fromDataForSeo, inspectProspect, outreachBody, outreachSubject, type Prospect } from "./prospect";
 
 /**
@@ -25,6 +26,8 @@ export type OutreachItem = Partial<Prospect> & {
   inspectedAt?: string;
   subject?: string;
   body?: string;
+  /** Result of the mailbox check just before sending (Reoon status). */
+  emailCheck?: string;
   sentAt?: string;
   sentDay?: string;
   messageId?: string;
@@ -230,23 +233,47 @@ async function trySend(force: boolean): Promise<SendResult> {
     await inspectCandidates(30_000);
     ready = await readyItems();
   }
-  const next = ready[0];
-  if (!next) return { sent: null, note: "Nothing ready to send." };
+  if (!ready.length) return { sent: null, note: "Nothing ready to send." };
 
-  // Claim it, so two runs never send the same email.
+  // The first ready email whose mailbox exists (up to 5 tries, so one run never burns the check quota).
+  let next: OutreachItem | undefined;
+  const rejected: string[] = [];
+  for (const item of ready.slice(0, 5)) {
+    const ref = col().doc(item.domain);
+    // Claim it, so two runs never send the same email.
+    const claimed = await db().runTransaction(async (tx) => {
+      const cur = (await tx.get(ref)).data() as OutreachItem | undefined;
+      if (cur?.status !== "ready") return false;
+      tx.update(ref, { status: "sending" });
+      return true;
+    });
+    if (!claimed) continue;
+    if (emailCheckConfigured()) {
+      let check;
+      try {
+        check = await checkEmail(item.email!);
+      } catch (err) {
+        await ref.update({ status: "ready" });
+        return { sent: null, note: `Not sent: ${err instanceof Error ? err.message : err}. Will retry next run.` };
+      }
+      if (!check.ok) {
+        await ref.update({ status: "skipped", reason: `email rejected by the check (${check.status})`, emailCheck: check.status });
+        rejected.push(`${item.email} (${check.status})`);
+        continue;
+      }
+      await ref.update({ emailCheck: check.status });
+    }
+    next = item;
+    break;
+  }
+  const rejectedNote = rejected.length ? ` Skipped bad addresses: ${rejected.join(", ")}.` : "";
+  if (!next) return { sent: null, note: `Nothing sent.${rejectedNote}` };
   const ref = col().doc(next.domain);
-  const claimed = await db().runTransaction(async (tx) => {
-    const cur = (await tx.get(ref)).data() as OutreachItem | undefined;
-    if (cur?.status !== "ready") return false;
-    tx.update(ref, { status: "sending" });
-    return true;
-  });
-  if (!claimed) return { sent: null, note: "Already being sent by another run." };
 
   try {
     const messageId = await sendMail(next.email!, next.subject ?? outreachSubject(next), next.body!);
     await ref.update({ status: "sent", sentAt: new Date().toISOString(), sentDay: day, messageId });
-    return { sent: next.domain, note: `Sent to ${next.email} (${next.domain}).` };
+    return { sent: next.domain, note: `Sent to ${next.email} (${next.domain}).${rejectedNote}` };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     await ref.update({ status: "failed", error });

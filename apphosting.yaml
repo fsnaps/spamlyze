@@ -192,5 +192,11 @@ env:
     secret: OUTREACH_SMTP_PASSWORD
     availability:
       - RUNTIME
+  # Mailbox check before each send (Reoon Email Verifier, free plan: 20 checks a day).
+  # Set with: npx firebase-tools apphosting:secrets:set REOON_API_KEY --project spamlyze
+  - variable: REOON_API_KEY
+    secret: REOON_API_KEY
+    availability:
+      - RUNTIME
   # Automatic discovery (DataForSEO) is off. To turn it on, create the secrets DATAFORSEO_LOGIN
   # and DATAFORSEO_PASSWORD, then add them here like OUTREACH_SMTP_PASSWORD.

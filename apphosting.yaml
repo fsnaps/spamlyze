@@ -185,7 +185,7 @@ env:
     availability:
       - RUNTIME
   - variable: OUTREACH_DAILY
-    value: "1"
+    value: "3"
     availability:
       - RUNTIME
   - variable: OUTREACH_SMTP_PASSWORD

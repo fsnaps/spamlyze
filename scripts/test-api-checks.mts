@@ -131,6 +131,27 @@ assert.equal(stored.source, "api");
 assert.equal(stored.accountId, acct);
 assert.equal(stored.hitAnswer, "yes");
 assert.equal((await db().collection("hitAnswers").where("refId", "==", first.id).get()).docs[0]?.get("answer"), "yes");
+// The crawled pages are kept for score calibration, apart from the check itself.
+const input = (await db().collection("checkInputs").doc(first.id).get()).data()!;
+assert.equal(input.origin, stored.url);
+assert.equal(input.homepage.url.replace(/\/$/, ""), stored.url.replace(/\/$/, ""));
+assert.equal(input.pages.length + 1, stored.pagesAnalyzed);
+assert.ok(Array.isArray(input.sitemapSample));
+const { calibrationCounts, gscSummary } = await import("../src/lib/check/calibration.ts");
+assert.deepEqual(await calibrationCounts(), { sites: 1, answered: 1, withGsc: 0 });
+assert.deepEqual(
+  gscSummary({
+    property: "sc-domain:garden.test",
+    importedAt: "2026-12-12T00:00:00Z",
+    daily: [{ d: "2026-12-01", c: 10, i: 100 }],
+    updates: [{ name: "December 2026 spam update", kind: "spam", start: "2026-12-08", end: null, beforeClicks: 10, afterClicks: 6, clicksChange: -0.41234, impressionsChange: -0.2, verdict: "hit" }],
+    losers: { update: "December 2026 spam update", pages: [{ url: "https://garden.test/a", before: 5, after: 1 }] },
+  }),
+  {
+    importedAt: "2026-12-12T00:00:00Z",
+    updates: [{ name: "December 2026 spam update", kind: "spam", start: "2026-12-08", end: null, verdict: "hit", clicksChange: -0.412, impressionsChange: -0.2 }],
+  },
+);
 
 // Same domain within 24 h: served from cache, still charged, no new Claude call.
 r = await post({ url: "garden.test" });

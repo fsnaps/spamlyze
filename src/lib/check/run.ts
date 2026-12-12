@@ -11,6 +11,7 @@ import { notifyAdmin } from "@/lib/notify";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { recordRiskScore } from "./benchmark";
+import { saveCheckInput } from "./calibration";
 
 export type StoredCheck = {
   domain: string;
@@ -72,6 +73,7 @@ export async function executeQuickCheck(url: URL, api?: { accountId: string }): 
 
   const opus = ai?.model.includes("opus");
   await Promise.all([
+    saveCheckInput(id, result),
     api && ai ? recordApiClaudeCost(api.accountId, ai.model, ai.usage) : null,
     ai ? recordRiskScore(domain, ai.analysis.riskScore) : null,
     track({

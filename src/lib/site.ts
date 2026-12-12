@@ -9,5 +9,5 @@ export const site = {
     siret: "10623331500014",
     publisher: "Eva Gandoin",
   },
-  policyUpdated: "November 27, 2026",
+  policyUpdated: "December 12, 2026",
 };

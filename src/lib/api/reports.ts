@@ -16,7 +16,7 @@ import { notifyAdmin } from "@/lib/notify";
 import { site } from "@/lib/site";
 import { isHitAnswer, recordHitAnswer } from "@/lib/hit";
 import { track } from "@/lib/stats";
-import { API_PRICES } from "./config";
+import { API_DEEP_BASE_PAGES, API_DEEP_MAX_PAGES, apiDeepReportCents } from "./config";
 import { chargeCredits, CreditError, refundCharge } from "./credits";
 import { apiError, creditErrorResponse, type ApiContext } from "./http";
 
@@ -135,9 +135,10 @@ export async function createApiReport(
   } catch (err) {
     return apiError(400, "invalid_url", err instanceof Error ? err.message : "Invalid URL.");
   }
-  const maxPages = body.maxPages === undefined ? MAX_PAGES : Number(body.maxPages);
-  if (!Number.isInteger(maxPages) || maxPages < 10 || maxPages > MAX_PAGES) {
-    return apiError(400, "invalid_max_pages", `maxPages must be a whole number from 10 to ${MAX_PAGES}.`);
+  // Default 500 pages at the base price: integrations that don't send maxPages are unchanged.
+  const maxPages = body.maxPages === undefined ? API_DEEP_BASE_PAGES : Number(body.maxPages);
+  if (!Number.isInteger(maxPages) || maxPages < 10 || maxPages > API_DEEP_MAX_PAGES) {
+    return apiError(400, "invalid_max_pages", `maxPages must be a whole number from 10 to ${API_DEEP_MAX_PAGES}.`);
   }
   if (body.searchConsole != null && body.searchConsole !== "wait") {
     return apiError(400, "invalid_search_console", 'searchConsole must be "wait" when given.');
@@ -191,7 +192,7 @@ export async function createApiReport(
 
   const id = randomBytes(16).toString("base64url");
   const chargeRef = `rp_${id}`;
-  const price = API_PRICES.deepReport;
+  const price = apiDeepReportCents(maxPages);
   let balanceCents: number;
   try {
     balanceCents = (await chargeCredits(ctx.accountId, price, "deep_report", chargeRef)).balanceCents;
@@ -232,7 +233,7 @@ export async function createApiReport(
     // A waiting report gets one task at its deadline; connecting Search Console starts it earlier.
     enqueueDeepStep(id, wait ? GSC_WAIT_HOURS() * 3_600_000 + 1_000 : 0),
     track({ apiDeepReports: 1, apiChargedCents: price }),
-    notifyAdmin("deep", `API Deep Report: ${domain}`, [`Account: ${ctx.account.name} (${ctx.accountId})`, `Pages: up to ${maxPages}`], `${site.url}/deep/${id}`),
+    notifyAdmin("deep", `API Deep Report: ${domain}`, [`Account: ${ctx.account.name} (${ctx.accountId})`, `Pages: up to ${maxPages}`, `Charged: $${(price / 100).toFixed(2)}`], `${site.url}/deep/${id}`),
   ]);
   const report = (await getDeepReport(id))!;
   return Response.json(

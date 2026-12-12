@@ -2,9 +2,9 @@ import { Suspense } from "react";
 import { DeepCheckout } from "@/components/deep-checkout";
 import { PromoCountdown } from "@/components/promo-countdown";
 import { deepReportRegularPrice, deepTiersNow } from "@/lib/deep/config";
-import { formatUsd, LARGE_TIER_MAX_PAGES, promoLastDay, SMALL_TIER_MAX_PAGES, type DeepPricing } from "@/lib/pricing";
+import { formatPages, formatUsd, LARGE_TIER_MAX_PAGES, promoLastDay, SMALL_TIER_MAX_PAGES, XL_TIER_MAX_PAGES, type DeepPricing } from "@/lib/pricing";
 
-// The Deep Report price depends on the site's size (two tiers) and on the clock (time-boxed
+// The Deep Report price depends on the site's size (three tiers) and on the clock (time-boxed
 // promos), so each piece below is rendered at request time inside Suspense. The fallback is
 // the regular price, which the rest of the page can keep prerendered.
 
@@ -30,7 +30,7 @@ async function PriceText() {
 function TierRow({ pages, p }: { pages: number; p: DeepPricing }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span className="text-base text-muted">Up to {pages} pages</span>
+      <span className="text-base text-muted">Up to {formatPages(pages)} pages</span>
       <span className="flex items-baseline gap-2 whitespace-nowrap text-2xl font-semibold">
         {p.promo && <s className="text-base font-normal text-muted">{formatUsd(p.regularCents)}</s>}
         {formatUsd(p.cents)}
@@ -39,7 +39,7 @@ function TierRow({ pages, p }: { pages: number; p: DeepPricing }) {
   );
 }
 
-/** Prices of both tiers on the plan card, with the promo badge and its last day. */
+/** Prices of every tier on the plan card, with the promo badge and its last day. */
 export function DeepPriceLarge() {
   const fallback = (
     <div className="mt-2 space-y-1">
@@ -51,6 +51,10 @@ export function DeepPriceLarge() {
         <span className="text-base text-muted">Up to {LARGE_TIER_MAX_PAGES} pages</span>
         <span className="text-2xl font-semibold">{deepReportRegularPrice("large")}</span>
       </div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-base text-muted">Up to {formatPages(XL_TIER_MAX_PAGES)} pages</span>
+        <span className="text-2xl font-semibold">{deepReportRegularPrice("xl")}</span>
+      </div>
     </div>
   );
   return (
@@ -61,12 +65,13 @@ export function DeepPriceLarge() {
 }
 
 async function PriceLarge() {
-  const { small, large } = await deepTiersNow();
+  const { small, large, xl } = await deepTiersNow();
   return (
     <div className="mt-2">
       <div className="space-y-1">
         <TierRow pages={SMALL_TIER_MAX_PAGES} p={small} />
         <TierRow pages={LARGE_TIER_MAX_PAGES} p={large} />
+        <TierRow pages={XL_TIER_MAX_PAGES} p={xl} />
       </div>
       <p className="mt-2 text-sm text-muted">One-time payment. We count your pages before checkout.</p>
       {small.promo && (

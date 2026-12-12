@@ -104,7 +104,7 @@ function DeepNextStep({
   const deepCovers =
     total === 1
       ? "Your single page reviewed in depth"
-      : `${total !== null && total <= deepPages ? `All ${fmt(total)} pages` : `Up to ${deepPages} pages`} reviewed one by one`;
+      : `${total !== null && total <= deepPages ? `All ${fmt(total)} pages` : `Up to ${fmt(deepPages)} pages`} reviewed one by one`;
   return (
     <section
       id="next-step"
@@ -198,7 +198,7 @@ function AlreadyChecked({ domain, deepPages }: { domain: string; deepPages: numb
       <div className="min-w-0">
         <p className="font-semibold">You&apos;ve already run a Quick Check on {domain}.</p>
         <p className="mt-1 text-sm leading-relaxed text-muted">
-          Here is that result again. To go further, the Deep Report reviews up to {deepPages} pages one by one and
+          Here is that result again. To go further, the Deep Report reviews up to {fmt(deepPages)} pages one by one and
           uses your Search Console.
         </p>
       </div>
@@ -516,7 +516,7 @@ async function Report({
                 upsell={
                   <>
                     <p className="mt-2 text-muted">
-                      The Deep Report lists them one by one with their clicks before and after, reviews up to 500 pages
+                      The Deep Report lists them one by one with their clicks before and after, reviews up to 2,500 pages
                       and gives you a prioritized action plan.
                     </p>
                     <a
@@ -700,7 +700,7 @@ async function Report({
             : `This check estimated your risk from ${sampled} ${pagesWord(sampled)}. The Deep Report reviews ${
                 c.total !== null && c.total <= tierMaxPages(tier)
                   ? `all ${fmt(c.total)} pages of your site`
-                  : `up to ${tierMaxPages(tier)} pages`
+                  : `up to ${fmt(tierMaxPages(tier))} pages`
               } one by one and gives you a prioritized action plan with the exact pages to fix.`}{" "}
           It&apos;s a separate, in-depth report written from scratch, not an extension of this preview.
         </p>
@@ -716,10 +716,10 @@ async function Report({
             <>
               <p className="mb-3 text-sm text-muted">
                 {whole && c.total !== null
-                  ? `Your site has ${fmt(c.total)} ${pagesWord(c.total)}: this price covers up to ${tierMaxPages(tier)} pages.`
+                  ? `Your site has ${fmt(c.total)} ${pagesWord(c.total)}: this price covers up to ${fmt(tierMaxPages(tier))} pages.`
                   : sitemapCount === null
-                  ? `We found no sitemap, so this price covers up to ${tierMaxPages(tier)} pages.`
-                  : `Your sitemap lists ${sitemapCount.toLocaleString("en-US")} pages: this price covers up to ${tierMaxPages(tier)} pages.`}
+                  ? `We found no sitemap, so this price covers up to ${fmt(tierMaxPages(tier))} pages.`
+                  : `Your sitemap lists ${sitemapCount.toLocaleString("en-US")} pages: this price covers up to ${fmt(tierMaxPages(tier))} pages.`}
               </p>
               <DeepCheckout
                 url={check.url}

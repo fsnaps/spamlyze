@@ -25,7 +25,8 @@ export async function startTestDeepAction(_prev: TestDeepState, formData: FormDa
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Invalid URL." };
   }
-  const maxPages = formData.get("size") === "500" ? 500 : 100;
+  const size = formData.get("size");
+  const maxPages = size === "2500" ? 2500 : size === "500" ? 500 : 100;
 
   const counter = db().collection("rateLimits").doc(`admin_deep_tests_${today()}`);
   const allowed = await db().runTransaction(async (tx) => {

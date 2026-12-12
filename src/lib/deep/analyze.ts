@@ -291,7 +291,7 @@ export function buildSummaryInput(
   };
 }
 
-const OVERVIEW_SYSTEM = `You are Spamlyze, an SEO analyst. You get the results of a page-by-page review of up to 500 pages of a website, plus site-wide metrics. Estimate how exposed the site is to Google's spam updates.
+const OVERVIEW_SYSTEM = `You are Spamlyze, an SEO analyst. You get the results of a page-by-page review of up to 2,500 pages of a website, plus site-wide metrics. Estimate how exposed the site is to Google's spam updates.
 
 ${POLICIES}
 
@@ -311,7 +311,7 @@ Rules:
 - If ownerSaysHitBySpamUpdate is "yes", the owner told us their traffic dropped after a spam update. It is context, not evidence: never raise a score because of it. If the data shows little spam risk, say so plainly in the summary and explain that the drop may come from pages we didn't review, or from a core update, a technical issue or competition rather than spam; if searchConsole is present, compare the drop with the update dates; if it is absent, recommend connecting Search Console to see which pages lost clicks and when.
 ${UNTRUSTED}`;
 
-const PLAN_SYSTEM = `You are Spamlyze, an SEO consultant. You get the results of a page-by-page review of up to 500 pages of a website, plus site-wide metrics. Write a prioritized action plan that reduces the site's exposure to Google's spam updates.
+const PLAN_SYSTEM = `You are Spamlyze, an SEO consultant. You get the results of a page-by-page review of up to 2,500 pages of a website, plus site-wide metrics. Write a prioritized action plan that reduces the site's exposure to Google's spam updates.
 
 ${POLICIES}
 

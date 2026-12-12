@@ -13,9 +13,9 @@ export async function deepPricingNow(tier: DeepTier = "small") {
   return deepPricing(Date.now(), tier);
 }
 
-/** Both tiers at request time. */
+/** Every tier at request time. */
 export async function deepTiersNow() {
   await connection();
   const now = Date.now();
-  return { small: deepPricing(now, "small"), large: deepPricing(now, "large") };
+  return { small: deepPricing(now, "small"), large: deepPricing(now, "large"), xl: deepPricing(now, "xl") };
 }

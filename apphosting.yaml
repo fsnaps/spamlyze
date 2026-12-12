@@ -62,7 +62,7 @@ env:
     availability:
       - BUILD
       - RUNTIME
-  # Priced by site size: up to 100 pages (small) or up to 500 pages (large), counted
+  # Priced by site size: up to 100 pages (small), 500 pages (large) or 2,500 pages (xl), counted
   # from the sitemap at checkout.
   - variable: DEEP_REPORT_SMALL_PRICE_CENTS
     value: "1900"
@@ -71,6 +71,11 @@ env:
       - RUNTIME
   - variable: DEEP_REPORT_PRICE_CENTS
     value: "3900"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: DEEP_REPORT_XL_PRICE_CENTS
+    value: "7900"
     availability:
       - BUILD
       - RUNTIME

@@ -126,7 +126,7 @@ export default function McpDocsPage() {
           Good for screening many domains. The agent is told that the score only covers the pages checked.
         </li>
         <li>
-          <strong className="text-foreground">start_deep_report ($12)</strong>: every page (up to 500) judged against Google&apos;s
+          <strong className="text-foreground">start_deep_report ($12, +$2 per 100 pages over 500)</strong>: every page (up to 2,500) judged against Google&apos;s
           spam policies, plus the site&apos;s Search Console traffic: clicks, impressions, CTR and position before and after each
           spam and core update, the pages and queries that lost the most clicks, and a prioritised action plan. The agent gives you a link for the site owner to connect Search Console, and asks you before spending.
         </li>

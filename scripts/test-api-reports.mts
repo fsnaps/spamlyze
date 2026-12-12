@@ -142,6 +142,17 @@ r = await post({ url: "localhost" });
 assert.equal(await code(r), "invalid_url");
 r = await post({ url: "garden.test", maxPages: 5000 });
 assert.equal(await code(r), "invalid_max_pages");
+r = await post({ url: "garden.test", maxPages: 2501 });
+assert.equal(await code(r), "invalid_max_pages", "2,500 pages at most");
+
+// Price by size: $12 up to 500 pages, then $2 per started block of 100 pages.
+const { apiDeepReportCents } = await import("../src/lib/api/config");
+assert.equal(apiDeepReportCents(10), 1200);
+assert.equal(apiDeepReportCents(500), 1200);
+assert.equal(apiDeepReportCents(501), 1400);
+assert.equal(apiDeepReportCents(600), 1400);
+assert.equal(apiDeepReportCents(1000), 2200);
+assert.equal(apiDeepReportCents(2500), 5200);
 r = await post({ url: "garden.test" });
 assert.equal(r.status, 402);
 assert.equal(await code(r), "insufficient_credits");

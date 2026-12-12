@@ -135,7 +135,7 @@ async function AccountCard({ account: a }: { account: ApiAccount & { id: string 
           hint={`Daily cap ${usd(a.dailySpendCapCents)}`}
           warn={spent >= a.dailySpendCapCents * 0.8}
         />
-        <Tile label="Prices" value={`${usd(API_PRICES.quickCheck)} · ${usd(API_PRICES.deepReport)}`} hint="Quick Check · Deep Report" />
+        <Tile label="Prices" value={`${usd(API_PRICES.quickCheck)} · ${usd(API_PRICES.deepReport)}`} hint="Quick Check · Deep Report up to 500 pages (+$2 per extra 100)" />
       </div>
 
       {a.status === "active" && (

@@ -14,7 +14,7 @@ export type DeepReport = {
   inputUrl: string;
   domain: string;
   /** Size tier paid for, and the page cap it buys (homepage included). Absent on reports before tiers: 500 pages. */
-  tier?: "small" | "large";
+  tier?: "small" | "large" | "xl";
   maxPages?: number;
   /** What the buyer was charged, in cents, before any Stripe promotion code. */
   priceCents?: number;

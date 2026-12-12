@@ -51,7 +51,7 @@ export const MCP_TOOLS = [
     name: "start_deep_report",
     title: "Start a Deep Report",
     description:
-      "Starts a Deep Report: every page of the site (up to maxPages, default and maximum 500) is judged against Google's spam policies, " +
+      "Starts a Deep Report: every page of the site (up to maxPages, default 500, maximum 2,500; $12 up to 500 pages, then $2 per started 100 pages) is judged against Google's spam policies, " +
       "with a prioritised action plan. It can use the site's Google Search Console data (real clicks before and after each update, " +
       "pages that lost traffic reviewed first): the response has searchConsole.connectUrl, a link for the site owner to open. " +
       'With searchConsole "wait", the report only starts once the owner connects Search Console (up to 72 h, then it runs without it, ' +
@@ -63,7 +63,7 @@ export const MCP_TOOLS = [
       type: "object",
       properties: {
         url: { type: "string", description: "The site to analyse, e.g. example.com" },
-        maxPages: { type: "integer", minimum: 10, maximum: 500, description: "Optional page limit (default 500)." },
+        maxPages: { type: "integer", minimum: 10, maximum: 2500, description: "Optional page limit (default 500). Over 500, each started 100 pages adds $2." },
         searchConsole: { type: "string", enum: ["wait"], description: "Optional: wait for the owner to connect Search Console before starting." },
         onSearchConsoleTimeout: {
           type: "string",

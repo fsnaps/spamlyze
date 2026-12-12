@@ -59,7 +59,7 @@ export async function POST(request: Request) {
             currency: "usd",
             unit_amount: pricing.cents,
             product_data: {
-              name: `Spamlyze Deep Report, up to ${maxPages} pages${promo ? ` (${promo.label} -${promo.percentOff}%)` : ""}`,
+              name: `Spamlyze Deep Report, up to ${maxPages.toLocaleString("en-US")} pages${promo ? ` (${promo.label} -${promo.percentOff}%)` : ""}`,
               description: `Page-by-page spam risk analysis of ${url.hostname}. ${found}.`,
             },
           },

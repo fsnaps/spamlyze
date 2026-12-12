@@ -18,7 +18,11 @@ export type RankingUpdate = {
   status?: UpdateStatus;
   /** Incident id on the Status Dashboard. */
   id?: string;
+  /** Google's own messages on the Status Dashboard, oldest first (links stripped). Synced only. */
+  log?: UpdateLogEntry[];
 };
+
+export type UpdateLogEntry = { when: string; text: string };
 
 export const STATUS_DASHBOARD_URL = "https://status.search.google.com/products/rGHU1u87FJnkP6W2GwMi/history";
 export const STATUS_FEED_URL = "https://status.search.google.com/incidents.json";
@@ -77,6 +81,14 @@ const RELEASED = /^\s*(released|started|began|rolling out|the rollout (has )?(st
 const PREANNOUNCED = /pre-?announc|scheduled for/i;
 const utcDay = (iso: string) => new Date(iso).toISOString().slice(0, 10);
 
+/** "Released the update <https://…>." → "Released the update." Plain text only: it's rendered as is. */
+export const cleanLogText = (text: string) =>
+  text
+    .replace(/\s*<https?:\/\/[^>]*>/g, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /**
  * Turns the dashboard's incidents.json into ranking updates. A preannounced update has an
  * incident (its `begin` is the announcement) but no rollout yet: it stays "announced" until an
@@ -100,7 +112,10 @@ export function parseStatusFeed(feed: unknown): RankingUpdate[] {
     const status: UpdateStatus = ended ? "done" : announcedOnly ? "announced" : "rolling";
     const firstIsPreannouncement = updates.length > 0 && PREANNOUNCED.test(updates[0].text ?? "");
     const start = release && firstIsPreannouncement ? utcDay(release.when!) : utcDay(raw.begin);
-    out.push({ id: raw.id, name, kind: kindOf(name), start, end: ended, status });
+    const log = updates
+      .map((u) => ({ when: new Date(u.when!).toISOString(), text: cleanLogText(u.text ?? "") }))
+      .filter((u) => u.text);
+    out.push({ id: raw.id, name, kind: kindOf(name), start, end: ended, status, log });
   }
   return out.sort((a, b) => b.start.localeCompare(a.start));
 }

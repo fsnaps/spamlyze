@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DeepCheckoutNow, DeepPriceLarge, DeepPriceText, PromoBanner } from "@/components/deep-price";
 import { SpamUpdateBanner } from "@/components/update-banner";
 import { QuickCheckForm } from "@/components/quick-check-form";
@@ -215,6 +216,12 @@ export default function Home() {
         <h2 className="text-3xl font-semibold tracking-tight">Know when the next spam update hits</h2>
         <p className="mt-3 text-muted">
           One email when Google rolls out a spam update, with what changed and what to check. No spam, obviously.
+        </p>
+        <p className="mt-2 text-sm text-muted">
+          Dates and live status of every update:{" "}
+          <Link href="/google-updates" className="underline underline-offset-4 hover:text-foreground">
+            Google spam update tracker
+          </Link>
         </p>
         <div className="mt-8 text-left">
           <WaitlistForm source="footer" cta="Keep me posted" />

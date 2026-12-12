@@ -10,6 +10,10 @@ const BODY = `# ${site.name}
 - [Quick Check](${site.url}/): free on the website. A risk estimate in under a minute from about 15 sampled pages. On a large site it is an estimate, not a verdict.
 - [Deep Report](${site.url}/#deep-report): every page (up to 500) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
 
+## Google updates
+
+- [Google spam update tracker](${site.url}/google-updates): live status and dates of every Google spam and core update, from Google's Search Status Dashboard, with one page per update and the Search Console dates to compare.
+
 ## API and MCP server
 
 - [API documentation](${site.url}/docs/api): REST API at ${site.url}/v1, Bearer API key. POST /v1/checks (Quick Check, $0.15), POST /v1/reports (Deep Report, $12, Search Console included), GET /v1/reports/{id} to follow a report. Prepaid balance, no subscription, daily spending cap, failed requests not charged.

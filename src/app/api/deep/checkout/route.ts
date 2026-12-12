@@ -78,7 +78,18 @@ export async function POST(request: Request) {
       cancel_url: `${site.url}/?canceled=1#deep-report`,
     });
     await track({ deepCheckouts: 1 });
-    return Response.json({ url: session.url, cents: pricing.cents });
+    // The form shows this before sending the buyer to Stripe: the exact price for the size we found.
+    return Response.json({
+      url: session.url,
+      cents: pricing.cents,
+      regularCents: pricing.regularCents,
+      promo: promo ? { label: promo.label, percentOff: promo.percentOff } : null,
+      tier,
+      maxPages,
+      // null: no sitemap, 0: a sitemap we couldn't read. Either way we couldn't count.
+      sitemapUrlCount,
+      domain: url.hostname,
+    });
   } catch (err) {
     console.error("deep checkout failed", err instanceof Error ? err.message : err);
     return Response.json({ error: "Payments are temporarily unavailable. Please try again later." }, { status: 500 });

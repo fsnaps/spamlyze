@@ -83,32 +83,9 @@ async function PriceLarge() {
   );
 }
 
-/** Checkout form for a site we don't know yet: priced by size once we've counted its pages. */
+/** Checkout form for a site we don't know yet: we count its pages, then show the exact price. */
 export function DeepCheckoutNow({ url }: { url?: string }) {
-  return (
-    <Suspense
-      fallback={
-        <DeepCheckout
-          url={url}
-          price={`from ${deepReportRegularPrice("small")}`}
-          largeOption={{ pages: LARGE_TIER_MAX_PAGES, price: deepReportRegularPrice("large") }}
-        />
-      }
-    >
-      <CheckoutNow url={url} />
-    </Suspense>
-  );
-}
-
-async function CheckoutNow({ url }: { url?: string }) {
-  const { small, large } = await deepTiersNow();
-  return (
-    <DeepCheckout
-      url={url}
-      price={`from ${formatUsd(small.cents)}`}
-      largeOption={{ pages: LARGE_TIER_MAX_PAGES, price: formatUsd(large.cents) }}
-    />
-  );
+  return <DeepCheckout url={url} />;
 }
 
 /** Thin bar announcing the promo, rendered only while it runs. */

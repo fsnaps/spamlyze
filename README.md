@@ -45,7 +45,8 @@ Setup:
 1. Create reCAPTCHA v3 keys at https://www.google.com/recaptcha/admin for `spamlyze.com`; put the site key in `apphosting.yaml` (`NEXT_PUBLIC_RECAPTCHA_SITE_KEY`).
 2. `npx firebase-tools apphosting:secrets:set RECAPTCHA_SECRET_KEY --project spamlyze`
 3. `npx firebase-tools apphosting:secrets:set ANTHROPIC_API_KEY --project spamlyze`
-4. Optional: a Firestore TTL policy on `rateLimits.expiresAt` to clean up counters.
+4. Firestore TTL policies on `rateLimits.expiresAt` (the privacy policy promises IP hashes are gone after 48 h) and `gscImports.expiresAt` (it promises raw Search Console data is gone after 30 days). Without them the documents are only ignored, not deleted:
+   `gcloud firestore fields ttls update expiresAt --collection-group=rateLimits --enable-ttl --project spamlyze` (same with `--collection-group=gscImports`).
 
 Tests: `npm test` (offline: SSRF guards, robots.txt, sitemap sampling, metrics).
 
@@ -53,6 +54,9 @@ Tests: `npm test` (offline: SSRF guards, robots.txt, sitemap sampling, metrics).
 
 - `waitlist/{sha256(email)}`: `email`, `site` (optional domain), `source` (`hero` or `footer`), `createdAt`.
 - `checks/{id}`: `domain`, `url`, `createdAt`, `pagesAnalyzed`, `robotsBlocked`, `metrics`, `analysis`, `model`, `usage`.
+  Also `hitAnswer` (owner's latest "hit by a spam update?" answer) and `gscSummary` (verdict and relative click/impression change per Google update, kept after the 30-day import expires, for score calibration).
+- `checkInputs/{checkId}`: the pages the Quick Check crawled (`homepage`, `pages`, `sitemapSample`...), kept to replay a new scoring version on the site as it was. Never shown.
+- `hitAnswers/{auto}`: every "hit by a spam update?" answer (`kind`, `refId`, `domain`, `answer`, `createdAt`).
 - `checkCache/{domain}`: latest `checkId` and `createdAt` (24-hour reuse).
 - `rateLimits/{ip_<hash>_<day>|global_<day>}`: `count`, `expiresAt`.
 

@@ -10,6 +10,7 @@ import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { exchangeCode, GSC_SCOPE, NONCE_COOKIE, readState, revoke } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
+import { gscSummary } from "@/lib/check/calibration";
 
 const QUICK_IMPORT_DAYS = 30;
 
@@ -63,11 +64,12 @@ export async function GET(request: NextRequest) {
         gsc: { ...gsc, losers: gsc.losers ? { update: gsc.losers.update, pages: [] } : null },
         expiresAt: Timestamp.fromMillis(Date.now() + QUICK_IMPORT_DAYS * 86_400_000),
       });
-    // Admin only: shows which Quick Checks had Search Console connected.
+    // Admin only: shows which Quick Checks had Search Console connected. gscSummary (verdict and
+    // relative change per update, no figures) outlives the 30-day import, to calibrate the score.
     await db()
       .collection("checks")
       .doc(id)
-      .update({ gscConnectedAt: FieldValue.serverTimestamp() })
+      .update({ gscConnectedAt: FieldValue.serverTimestamp(), gscSummary: gscSummary(gsc) })
       .catch(() => {});
     return back("connected", `&g=${importId}`);
   } catch (err) {

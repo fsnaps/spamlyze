@@ -109,7 +109,11 @@ export default function PrivacyPage() {
         <p>
           Data is stored on Google Cloud. We don&apos;t store your Google OAuth token: it is used once to import your Search Console figures, then revoked. We keep reports while your
           account exists. Raw Search Console data is deleted 30 days after the report it was
-          used for; only the aggregated figures shown in your report are kept. Waitlist emails
+          used for; only the aggregated figures shown in your report are kept. For a free Quick Check,
+          we also keep a short summary of how the site&apos;s Google traffic changed after each Google
+          update (a change in percent and whether it looks like a drop, without clicks, pages or
+          queries). We use these summaries only in aggregate, to measure and improve the accuracy of
+          our risk score, and nobody reviews them site by site. Waitlist emails
           are deleted on request or 12 months after launch if you never create an account.
         </p>
 

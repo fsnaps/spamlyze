@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/firebase-admin";
 import { RerunDeepButton } from "./rerun-deep-button";
 import { TestDeepForm } from "./test-deep-form";
+import { calibrationCounts } from "@/lib/check/calibration";
 import { apiCostUsd, lastDays, STAT_KEYS, type DayStats, type StatKey } from "@/lib/stats";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
@@ -97,10 +98,11 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
 
 async function Dashboard() {
   await connection();
-  const [days, checks, deeps] = await Promise.all([
+  const [days, checks, deeps, calib] = await Promise.all([
     lastDays(30),
     db().collection("checks").orderBy("createdAt", "desc").limit(15).get(),
     db().collection("deepReports").orderBy("createdAt", "desc").limit(30).get(),
+    calibrationCounts(),
   ]);
   const t = sum(days);
   const t7 = sum(days.slice(0, 7));
@@ -143,6 +145,11 @@ async function Dashboard() {
           label="Hit by a spam update?"
           value={`${t.hitYes} yes`}
           hint={`${t.hitNo} no · ${t.hitUnsure} not sure · ${pct(t.hitYes + t.hitNo + t.hitUnsure, t.quickChecks)} of Quick Checks answered`}
+        />
+        <Tile
+          label="Sites analysed (all time)"
+          value={String(calib.sites)}
+          hint={`${calib.answered} with a "hit?" answer · ${calib.withGsc} with Search Console · score review at 250`}
         />
         <Tile label="Monitoring / API interest" value={`${t.signupsMonitoring} / ${t.signupsApi}`} />
         <Tile

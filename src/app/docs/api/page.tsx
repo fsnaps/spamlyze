@@ -21,7 +21,7 @@ const API_JSON_LD = {
   "@type": "WebAPI",
   name: "Spamlyze API",
   description:
-    "REST API that checks websites against Google's spam policies: a Quick Check risk estimate ($0.15) and a Deep Report built on the site's Search Console traffic ($12).",
+    "REST API that checks websites against Google's spam policies: a Quick Check risk estimate ($0.15) and a Deep Report built on the site's Search Console traffic ($12 up to 500 pages, up to 2,500 pages for $52).",
   url: `${site.url}/docs/api`,
   documentation: `${site.url}/openapi.json`,
   termsOfService: `${site.url}/terms#api`,
@@ -102,7 +102,7 @@ export default function ApiDocsPage() {
       <h1 className="mt-1 text-4xl font-semibold tracking-tight">Spamlyze API and MCP</h1>
       <P>
         Check websites against Google&apos;s spam policies from your code, your automations (Zapier, n8n, Make) or your AI agent. Every
-        request is paid from a prepaid balance in US dollars: a Quick Check costs $0.15 and a Deep Report $12. Reading results is free,
+        request is paid from a prepaid balance in US dollars: a Quick Check costs $0.15 and a Deep Report $12 for up to 500 pages, plus $2 per extra 100 pages up to 2,500 ($52). Reading results is free,
         and a request that fails is never charged.
       </P>
       <P>
@@ -257,7 +257,8 @@ print(check["riskScore"], check["coverage"]["message"])`}</Code>
       </ol>
       <P>
         <C>POST /v1/reports</C> answers <C>202</C> at once with the report id. The report then runs on our servers, even if your
-        connection closes. Either poll <C>GET /v1/reports/&#123;id&#125;</C> (every 30 s is plenty) until <C>status</C> is{" "}
+        connection closes. <C>maxPages</C> (10 to 2,500, default 500) sets how many pages are reviewed and the price: $12 up to 500,
+        then $2 for each started block of 100 pages (600 pages: $14, 2,500 pages: $52). Either poll <C>GET /v1/reports/&#123;id&#125;</C> (every 30 s is plenty) until <C>status</C> is{" "}
         <C>done</C> or <C>failed</C>, or set a webhook. A failed report is credited back to your balance automatically. The same domain can be reported
         once per hour.
       </P>

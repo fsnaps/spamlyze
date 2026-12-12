@@ -16,6 +16,7 @@ export async function accountSummary(ctx: ApiContext) {
     prices: {
       quickCheck: { cents: API_PRICES.quickCheck, currency: "usd" },
       deepReport: { cents: API_PRICES.deepReport, currency: "usd" },
+      deepReportPer100ExtraPages: { cents: API_PRICES.deepReportPer100ExtraPages, currency: "usd" },
     },
     key: { name: ctx.key.name, hint: ctx.key.hint },
   };

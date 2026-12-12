@@ -88,7 +88,7 @@ export const openApiSpec = {
         operationId: "createDeepReport",
         summary: "Start a Deep Report ($12), with the site's Search Console data",
         description:
-          "Judges every page of the site (up to maxPages, max 500) and writes an action plan. With the owner's Google Search Console, it also uses real clicks: " +
+          "Judges every page of the site (up to maxPages, max 2,500) and writes an action plan. Price: $12 up to 500 pages, then $2 per started 100 pages (2,500 pages: $52). With the owner's Google Search Console, it also uses real clicks: " +
           "whether each Google update cut traffic, and which pages lost clicks (reviewed first, at the top of the plan). " +
           "The response has searchConsole.connectUrl: send it to the site owner. " +
           'With searchConsole "wait", the report starts only once Search Console is connected, for up to 72 h; then it runs without it ("run", default) ' +
@@ -104,7 +104,7 @@ export const openApiSpec = {
                 type: "object",
                 properties: {
                   url: { type: "string", example: "example.com" },
-                  maxPages: { type: "integer", minimum: 10, maximum: 500, default: 500 },
+                  maxPages: { type: "integer", minimum: 10, maximum: 2500, default: 500 },
                   searchConsole: { type: "string", enum: ["wait"], description: "Wait for the owner to connect Search Console before starting." },
                   onSearchConsoleTimeout: { type: "string", enum: ["run", "cancel"], default: "run", description: 'With searchConsole "wait": after 72 h without Search Console.' },
                   hitBySpamUpdate: hit,
@@ -205,7 +205,7 @@ export const openApiSpec = {
           balance: money,
           dailySpendCap: money,
           spentToday: money,
-          prices: { type: "object", properties: { quickCheck: money, deepReport: money } },
+          prices: { type: "object", properties: { quickCheck: money, deepReport: money, deepReportPer100ExtraPages: money } },
           key: { type: "object", properties: { name: { type: "string" }, hint: { type: "string" } } },
         },
       },

@@ -8,11 +8,11 @@ const BODY = `# ${site.name}
 ## Products
 
 - [Quick Check](${site.url}/): free on the website. A risk estimate in under a minute from about 15 sampled pages. On a large site it is an estimate, not a verdict.
-- [Deep Report](${site.url}/#deep-report): every page (up to 2,500 on the website, 500 through the API) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
+- [Deep Report](${site.url}/#deep-report): every page (up to 2,500) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
 
 ## API and MCP server
 
-- [API documentation](${site.url}/docs/api): REST API at ${site.url}/v1, Bearer API key. POST /v1/checks (Quick Check, $0.15), POST /v1/reports (Deep Report, $12, Search Console included), GET /v1/reports/{id} to follow a report. Prepaid balance, no subscription, daily spending cap, failed requests not charged.
+- [API documentation](${site.url}/docs/api): REST API at ${site.url}/v1, Bearer API key. POST /v1/checks (Quick Check, $0.15), POST /v1/reports (Deep Report, $12 up to 500 pages then $2 per extra 100 up to 2,500, Search Console included), GET /v1/reports/{id} to follow a report. Prepaid balance, no subscription, daily spending cap, failed requests not charged.
 - [OpenAPI specification](${site.url}/openapi.json)
 - [MCP server](${site.url}/docs/mcp): hosted remote MCP server at ${site.url}/mcp (Streamable HTTP, Bearer API key) for Claude, Cursor and other AI agents. Tools: quick_check, start_deep_report, get_deep_report, get_balance.
 - [API keys and credits](${site.url}/account)

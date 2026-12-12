@@ -69,6 +69,7 @@ assert.equal(me.id, acct);
 assert.equal(me.email, "agency@example.com");
 assert.deepEqual(me.balance, { cents: 0, currency: "usd" });
 assert.deepEqual((me.prices as Record<string, unknown>).deepReport, { cents: 1200, currency: "usd" });
+assert.deepEqual((me.prices as Record<string, unknown>).deepReportPer100ExtraPages, { cents: 200, currency: "usd" });
 assert.equal(JSON.stringify(me).includes(key), false);
 
 // Once open, any active account works; lastUsed is recorded.

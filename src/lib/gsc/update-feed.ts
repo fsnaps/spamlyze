@@ -47,8 +47,10 @@ export async function syncRankingUpdates(): Promise<SyncResult> {
     for (const u of updates) {
       const before = existing.get(u.id!);
       const changed = !before || before.status !== u.status || before.start !== u.start || before.end !== u.end || before.name !== u.name;
-      if (!changed) continue;
-      if (!firstRun) {
+      // A new message from Google (or the first sync that stores them) is saved without an alert.
+      const logChanged = JSON.stringify(before?.log ?? null) !== JSON.stringify(u.log ?? null);
+      if (!changed && !logChanged) continue;
+      if (changed && !firstRun) {
         changes.push(
           !before
             ? `${u.name}: ${u.status === "announced" ? "announced" : `started ${u.start}`}`
@@ -97,8 +99,8 @@ export async function getRankingUpdates(): Promise<RankingUpdate[]> {
   try {
     const [snap, state] = await Promise.all([db().collection(COLLECTION).get(), getSyncState()]);
     const synced = snap.docs.map((d) => {
-      const { id, name, kind, start, end, status } = d.data() as RankingUpdate;
-      return { id: id ?? d.id, name, kind, start, end: end ?? null, status };
+      const { id, name, kind, start, end, status, log } = d.data() as RankingUpdate;
+      return { id: id ?? d.id, name, kind, start, end: end ?? null, status, ...(log?.length ? { log } : {}) };
     });
     updates = mergeUpdates(synced, SEED_UPDATES);
     const lastOk = state.lastOkAt ? Date.parse(state.lastOkAt) : 0;

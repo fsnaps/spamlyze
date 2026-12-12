@@ -38,6 +38,9 @@ export function Footer() {
           © 2026 {site.name}. Not affiliated with Google.
         </p>
         <nav className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link href="/google-updates" className="hover:text-foreground">
+            Google updates
+          </Link>
           <Link href="/privacy" className="hover:text-foreground">
             Privacy
           </Link>

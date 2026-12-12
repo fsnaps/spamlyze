@@ -33,6 +33,8 @@ function progressOf(s: DeepStatusView): number {
 export function DeepRunner({ id, host, initial, serverDriven = false }: { id: string; host: string; initial: DeepStatusView; serverDriven?: boolean }) {
   const router = useRouter();
   const [status, setStatus] = useState(initial);
+  // Over 500 pages (XL tier) the review takes longer.
+  const big = status.pagesPlanned > 500;
   const stopped = useRef(false);
 
   useEffect(() => {
@@ -132,8 +134,8 @@ export function DeepRunner({ id, host, initial, serverDriven = false }: { id: st
       </div>
       <p className="mt-6 text-sm text-muted">
         {serverDriven
-          ? "This takes 5 to 30 minutes and runs on our servers: you can close this page."
-          : <>This takes 5 to 15 minutes. Keep this tab open: the analysis runs while you&apos;re here, and resumes if you
+          ? `This takes ${big ? "30 to 60" : "5 to 30"} minutes and runs on our servers: you can close this page.`
+          : <>This takes {big ? "30 to 60" : "5 to 15"} minutes. Keep this tab open: the analysis runs while you&apos;re here, and resumes if you
         come back to this link later. Bookmark it to find your report again.</>}
       </p>
     </div>

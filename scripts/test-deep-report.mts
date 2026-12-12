@@ -122,6 +122,12 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (path === "/about" || path === "/contact") return new Response(html("About", 300), htmlHeaders);
     return challenge();
   }
+  // A big site: 3,000 pages in its sitemap, more than the XL tier reviews.
+  if (url === "https://big.test/") return new Response(html("Big shop", 600), htmlHeaders);
+  if (url === "https://big.test/robots.txt") return new Response("User-agent: *\nSitemap: https://big.test/sitemap.xml\n");
+  if (url === "https://big.test/sitemap.xml")
+    return new Response(`<urlset>${Array.from({ length: 3000 }, (_, i) => `<url><loc>https://big.test/p/${i}</loc></url>`).join("")}</urlset>`);
+  if (url.startsWith("https://big.test/p/")) return new Response(html("Product", 400), htmlHeaders);
   // www/apex mix: the site answers on the apex, its sitemap lists www URLs.
   if (url === "https://apex.test/") return new Response(html("Apex", 500), htmlHeaders);
   if (url === "https://apex.test/robots.txt") return new Response("User-agent: *\nSitemap: https://apex.test/sitemap.xml\n");
@@ -285,6 +291,24 @@ r = (await runStep(small))!; // discover
 assert.equal(r.urls!.length, 30, "capped at the tier's pages");
 assert.equal(r.priceCents, 1400);
 
+// XL tier: 2,500 pages reviewed on a 3,000-page site, four judge batches per step.
+const judgesBefore = claudeCalls.filter((c) => c === "judge").length;
+const xl = await startPaid("https://big.test/", { tier: "xl", maxPages: 2500, priceCents: 7900 });
+r = (await runStep(xl))!; // discover
+assert.equal(r.sitemapUrlCount, 3000);
+assert.equal(r.urls!.length, 2500, "capped at the XL tier's pages");
+let xlSteps = 1;
+while (r.status === "running" && xlSteps < 400) {
+  r = (await runStep(xl))!;
+  xlSteps++;
+}
+assert.equal(r.status, "done", `XL ended in ${r.status}: ${r.error}`);
+assert.equal(r.pagesCrawled, 2500);
+assert.equal(r.pagesAnalyzed, 2500);
+assert.equal(claudeCalls.filter((c) => c === "judge").length - judgesBefore, Math.ceil(2500 / 15));
+assert.ok(xlSteps <= 1 + Math.ceil(2499 / 30) + Math.ceil(2500 / 60) + 2, `XL took ${xlSteps} steps`);
+assert.equal((await getDeepPages(xl)).filter((p) => p.verdict).length, 2500);
+
 // Pricing tiers
 const { tierFor, deepPricing } = await import("../src/lib/pricing");
 assert.equal(tierFor(99), "small", "99 sitemap URLs + homepage = 100 pages");
@@ -292,6 +316,11 @@ assert.equal(tierFor(100), "large");
 assert.equal(tierFor(null), "small", "no sitemap: small by default");
 assert.equal(tierFor(null, true), "large", "the buyer can pick the large tier");
 assert.equal(tierFor(20, true), "large");
+assert.equal(tierFor(499), "large", "499 sitemap URLs + homepage = 500 pages");
+assert.equal(tierFor(500), "xl", "over 500 pages: the XL tier");
+assert.equal(tierFor(2497), "xl");
+assert.equal(tierFor(40_000), "xl", "bigger sites get a 2,500-page sample");
+assert.equal(tierFor(800, true), "xl", "the no-sitemap checkbox never downgrades a big site");
 Object.assign(process.env, {
   DEEP_REPORT_SMALL_PRICE_CENTS: "1900",
   DEEP_REPORT_PRICE_CENTS: "3900",
@@ -306,6 +335,8 @@ assert.equal(deepPricing(during, "large").cents, 2900, "$39 at -25% is $29");
 assert.equal(deepPricing(after, "small").cents, 1900);
 assert.equal(deepPricing(after, "large").cents, 3900);
 assert.equal(deepPricing(after, "large").promo, null);
+assert.equal(deepPricing(after, "xl").cents, 7900, "XL tier: $79 by default");
+assert.equal(deepPricing(during, "xl").cents, 5900, "$79 at -25% is $59");
 
 console.log("all deep report tests passed", { steps: claudeCalls.length });
 process.exit(0);

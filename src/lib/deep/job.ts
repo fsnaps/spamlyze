@@ -18,7 +18,7 @@ import { notifyAdmin } from "@/lib/notify";
 import { cancelFollowUp } from "@/lib/check/follow-up";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
-import { LARGE_TIER_MAX_PAGES } from "@/lib/pricing";
+import { LARGE_TIER_MAX_PAGES, tierOfMaxPages } from "@/lib/pricing";
 import type { DeepPage, DeepReport } from "./types";
 
 /** Pages analyzed, homepage included: set by the tier paid for (older reports: 500). */
@@ -35,6 +35,8 @@ const RETRY_TIMEOUT_MS = 15_000;
 const RETRYABLE = /^(timeout|network|http_429|http_5\d\d)$/;
 const JUDGE_BATCH = 15;
 const JUDGE_BATCHES_PER_STEP = 2;
+/** Big reports (XL tier) review more pages per step, in parallel: same time per step, half the steps. */
+const judgeBatchesPerStep = (r: DeepReport) => (maxPagesOf(r) > LARGE_TIER_MAX_PAGES ? 4 : JUDGE_BATCHES_PER_STEP);
 const LEASE_MS = 75_000;
 const MAX_FAILURES = 5;
 /** Losing pages from Search Console that may be added on top of the sitemap sample. */
@@ -80,7 +82,7 @@ export async function createDeepReport(
  * so nothing to refund if it fails. The caller checks the admin session and the daily cap.
  */
 export async function startTestDeepReport(url: URL, maxPages: number, email: string): Promise<string> {
-  const id = await createDeepReport(url, { tier: maxPages > 100 ? "large" : "small", maxPages, priceCents: 0 });
+  const id = await createDeepReport(url, { tier: tierOfMaxPages(maxPages), maxPages, priceCents: 0 });
   await reports().doc(id).update({ status: "running", test: true, email, paidAt: FieldValue.serverTimestamp(), failures: 0 });
   await enqueueDeepStep(id, 0);
   return id;
@@ -130,7 +132,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       notifyAdmin(
         "deep",
         `Deep Report sold: ${started.domain} · $${(amount / 100).toFixed(2)}`,
-        [`Site: ${started.domain}`, `Tier: up to ${started.maxPages} pages`, `Buyer: ${email ?? "unknown"}`, `Amount: $${(amount / 100).toFixed(2)} ${session.currency?.toUpperCase() ?? ""}`],
+        [`Site: ${started.domain}`, `Tier: up to ${started.maxPages.toLocaleString("en-US")} pages`, `Buyer: ${email ?? "unknown"}`, `Amount: $${(amount / 100).toFixed(2)} ${session.currency?.toUpperCase() ?? ""}`],
         `${site.url}/deep/${id}`,
       ),
     ]);
@@ -454,7 +456,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
 
   async analyze(id, r) {
     const cursor = r.analyzeCursor ?? 0;
-    const limit = JUDGE_BATCH * JUDGE_BATCHES_PER_STEP;
+    const limit = JUDGE_BATCH * judgeBatchesPerStep(r);
     const [homeSnap, snap] = await Promise.all([
       pagesOf(id).doc("0").get(),
       pagesOf(id).where("index", ">=", cursor).orderBy("index").limit(limit).get(),

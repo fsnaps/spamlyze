@@ -22,7 +22,7 @@ export default function CheckPage() {
         <Link href="/#deep-report" className="font-medium text-foreground underline decoration-accent underline-offset-4">
           Deep Report
         </Link>{" "}
-        reviews up to 500 pages and builds your Search Console data into the analysis, starting with the pages that
+        reviews up to 2,500 pages and builds your Search Console data into the analysis, starting with the pages that
         lost clicks.
       </p>
       <div className="mt-10">

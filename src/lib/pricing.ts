@@ -1,5 +1,5 @@
 // Deep Report pricing by site size, with an optional time-boxed promo (e.g. Black Friday).
-// Two tiers: "small" analyzes up to SMALL_TIER_MAX_PAGES pages, "large" up to 500.
+// Three tiers: "small" analyzes up to SMALL_TIER_MAX_PAGES pages, "large" up to 500, "xl" up to 2,500.
 // The promo is driven by dates: it switches on and off by itself, no redeploy needed.
 // No "server-only": the types and formatters are shared with client components.
 
@@ -17,28 +17,39 @@ export type DeepPricing = {
   promo: DeepPromo | null;
 };
 
-export type DeepTier = "small" | "large";
+export type DeepTier = "small" | "large" | "xl";
 
 /** Pages analyzed per tier, homepage included. */
 export const SMALL_TIER_MAX_PAGES = 100;
 export const LARGE_TIER_MAX_PAGES = 500;
-export const tierMaxPages = (tier: DeepTier) => (tier === "small" ? SMALL_TIER_MAX_PAGES : LARGE_TIER_MAX_PAGES);
+export const XL_TIER_MAX_PAGES = 2500;
+export const tierMaxPages = (tier: DeepTier) =>
+  tier === "small" ? SMALL_TIER_MAX_PAGES : tier === "large" ? LARGE_TIER_MAX_PAGES : XL_TIER_MAX_PAGES;
+/** Tier that buys `maxPages` (admin test reports). */
+export const tierOfMaxPages = (maxPages: number): DeepTier =>
+  maxPages > LARGE_TIER_MAX_PAGES ? "xl" : maxPages > SMALL_TIER_MAX_PAGES ? "large" : "small";
+/** "2,500" */
+export const formatPages = (n: number) => n.toLocaleString("en-US");
 
 /**
  * Picks the tier from the number of URLs in the sitemap (homepage counted on top).
  * Without a sitemap we can't count: the small tier, unless the buyer asked for the large one.
- * A buyer can always pick the large tier, never the small one for a site that is too big.
+ * A buyer can always pick the large tier, never a smaller tier than the sitemap calls for.
+ * Over 500 pages it's the XL tier, which reviews up to 2,500 (a sample of them on bigger sites).
  */
 export function tierFor(sitemapUrlCount: number | null | undefined, wantsLarge = false): DeepTier {
-  if (wantsLarge) return "large";
-  if (typeof sitemapUrlCount === "number" && sitemapUrlCount + 1 > SMALL_TIER_MAX_PAGES) return "large";
+  const pages = typeof sitemapUrlCount === "number" ? sitemapUrlCount + 1 : 0;
+  if (pages > LARGE_TIER_MAX_PAGES) return "xl";
+  if (wantsLarge || pages > SMALL_TIER_MAX_PAGES) return "large";
   return "small";
 }
 
 export const regularPriceCents = (tier: DeepTier = "large") =>
   tier === "small"
     ? Number(process.env.DEEP_REPORT_SMALL_PRICE_CENTS ?? 1900)
-    : Number(process.env.DEEP_REPORT_PRICE_CENTS ?? 3900);
+    : tier === "large"
+      ? Number(process.env.DEEP_REPORT_PRICE_CENTS ?? 3900)
+      : Number(process.env.DEEP_REPORT_XL_PRICE_CENTS ?? 7900);
 
 /** Promo settings from the environment, or null when none is configured. */
 export function promoSchedule() {

@@ -8,7 +8,7 @@ const BODY = `# ${site.name}
 ## Products
 
 - [Quick Check](${site.url}/): free on the website. A risk estimate in under a minute from about 15 sampled pages. On a large site it is an estimate, not a verdict.
-- [Deep Report](${site.url}/#deep-report): every page (up to 500) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
+- [Deep Report](${site.url}/#deep-report): every page (up to 2,500 on the website, 500 through the API) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
 
 ## API and MCP server
 

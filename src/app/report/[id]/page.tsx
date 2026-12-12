@@ -6,7 +6,7 @@ import { ScoreGauge } from "@/components/score-gauge";
 import { WaitlistForm } from "@/components/waitlist-form";
 import { DeepCheckout } from "@/components/deep-checkout";
 import { deepPricingNow, deepReportEnabled } from "@/lib/deep/config";
-import { formatUsd, LARGE_TIER_MAX_PAGES, tierFor, tierMaxPages } from "@/lib/pricing";
+import { formatUsd, tierFor, tierMaxPages } from "@/lib/pricing";
 import { GscSection } from "@/components/gsc-section";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { getQuickImport } from "@/lib/gsc/imports";
@@ -337,7 +337,6 @@ async function Report({
   const tier = tierFor(sitemapCount);
   const pricing = await deepPricingNow(tier);
   const deepPrice = formatUsd(pricing.cents);
-  const largePricing = sitemapCount === null && tier === "small" ? await deepPricingNow("large") : null;
   const deepCta = !deepReportEnabled()
     ? "Join the Deep Report waitlist"
     : pricing.promo
@@ -537,8 +536,8 @@ async function Report({
             c={c}
             deepPages={tierMaxPages(tier)}
             action={
-              deepReportEnabled() && !largePricing ? (
-                <DeepCheckout url={check.url} price={deepPrice} />
+              deepReportEnabled() ? (
+                <DeepCheckout url={check.url} price={deepPrice} expectedCents={sitemapCount ? pricing.cents : undefined} />
               ) : (
                 <a
                   href="#deep-report"
@@ -723,8 +722,8 @@ async function Report({
               </p>
               <DeepCheckout
                 url={check.url}
-                price={deepPrice}
-                largeOption={largePricing ? { pages: LARGE_TIER_MAX_PAGES, price: formatUsd(largePricing.cents) } : undefined}
+                price={sitemapCount ? deepPrice : undefined}
+                expectedCents={sitemapCount ? pricing.cents : undefined}
               />
             </>
           ) : (

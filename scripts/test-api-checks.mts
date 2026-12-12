@@ -137,7 +137,7 @@ assert.equal(input.origin, stored.url);
 assert.equal(input.homepage.url.replace(/\/$/, ""), stored.url.replace(/\/$/, ""));
 assert.equal(input.pages.length + 1, stored.pagesAnalyzed);
 assert.ok(Array.isArray(input.sitemapSample));
-const { calibrationCounts, gscSummary } = await import("../src/lib/check/calibration.ts");
+const { calibrationCounts, gscSummary } = await import("../src/lib/check/calibration");
 assert.deepEqual(await calibrationCounts(), { sites: 1, answered: 1, withGsc: 0 });
 assert.deepEqual(
   gscSummary({

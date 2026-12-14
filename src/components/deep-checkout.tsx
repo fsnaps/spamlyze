@@ -189,6 +189,13 @@ function QuoteCard({
         {pending ? "One moment…" : `Pay ${formatUsd(q.cents)} →`}
       </button>
       <p className="-mt-1 text-sm text-muted">One-time payment. Full refund if we can&apos;t analyze your site.</p>
+      <p className="rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm leading-relaxed">
+        <span className="font-semibold">Next step: connect Google Search Console.</span>{" "}
+        <span className="text-muted">
+          Right after payment, before the report starts. Your real clicks show whether an update actually hit you
+          and which pages to fix first. Optional, read-only, one minute.
+        </span>
+      </p>
       <p className="min-h-5 text-sm text-red-600 dark:text-red-400">{error}</p>
     </div>
   );

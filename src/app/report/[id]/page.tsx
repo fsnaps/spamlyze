@@ -555,8 +555,9 @@ async function Report({
                       {pricing.promo.label} −{pricing.promo.percentOff}%
                     </span>
                   )}
-                  One-time payment, no subscription. Read-only access to Search Console. Automatic refund if the
-                  report can&apos;t be produced.
+                  One-time payment, no subscription. Right after payment, connect Search Console (read-only) before
+                  the report starts: it&apos;s what shows whether you were actually hit. Automatic refund if the report
+                  can&apos;t be produced.
                 </>
               ) : (
                 "We'll email you once, the day it opens."

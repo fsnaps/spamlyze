@@ -135,6 +135,9 @@ async function DeepView({
               with this page&apos;s address.
             </p>
           </div>
+        ) : report.status === "waiting_for_search_console" && report.source !== "api" ? (
+          // Just paid on the site: Search Console first, or start without it (on its own at the deadline).
+          <DeepGscPitch id={id} stage="before" result={gscResult} startsAt={report.gscWait?.until ?? 0} />
         ) : report.status === "waiting_for_search_console" ? (
           <DeepGscPitch
             id={id}

@@ -1,12 +1,27 @@
 import { GSC_MESSAGES } from "@/components/gsc-section";
+import { DeepStartWithoutGsc } from "@/components/deep-start-without-gsc";
 
 /**
  * The Deep Report's case for connecting Search Console, shown while the job runs and at the top of a
  * finished report that has no traffic data. Without it the report can only estimate exposure from
  * public pages; with it, it can tell whether the site was actually hit and which pages lost clicks.
  */
-export function DeepGscPitch({ id, stage, result, until }: { id: string; stage: "running" | "done" | "waiting"; result?: string; until?: string }) {
+export function DeepGscPitch({
+  id,
+  stage,
+  result,
+  until,
+  startsAt,
+}: {
+  id: string;
+  /** "before": a paid site report, right after checkout, that waits a few minutes for Search Console. */
+  stage: "running" | "done" | "waiting" | "before";
+  result?: string;
+  until?: string;
+  startsAt?: number;
+}) {
   const message = result && result !== "connected" ? GSC_MESSAGES[result] : null;
+  const before = stage === "before";
   const running = stage !== "done";
   const waiting = stage === "waiting";
   return (
@@ -15,16 +30,22 @@ export function DeepGscPitch({ id, stage, result, until }: { id: string; stage: 
       className={`scroll-mt-8 rounded-2xl border-2 border-accent bg-surface p-6 sm:p-8 print:hidden ${running ? "mb-6" : "mt-6"}`}
     >
       {message && <p className="mb-5 rounded-xl border border-line px-4 py-3 text-sm" role="status">{message}</p>}
-      <p className="text-xs font-semibold uppercase tracking-wide text-accent">{waiting ? "One step to start" : "Strongly recommended"}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-accent">
+        {before ? "Payment confirmed · One step before we start" : waiting ? "One step to start" : "Strongly recommended"}
+      </p>
       <h2 className="mt-2 text-xl font-semibold tracking-tight">
-        {waiting
+        {before
+          ? "Connect Google Search Console for a much better report"
+          : waiting
           ? "Connect Google Search Console to start this report"
           : running
             ? "Connect Google Search Console while we work"
             : "Add your Search Console data to this report"}
       </h2>
       <p className="mt-2 leading-relaxed text-muted">
-        {waiting
+        {before
+          ? "Thanks for your order! Your report hasn't started yet: connect Search Console first and it starts right away, built on your real traffic. Public pages show how exposed your site is; only your own clicks show whether Google actually acted on it, and which pages to fix first."
+          : waiting
           ? `This Deep Report was ordered for your site and starts as soon as Search Console is connected, so it is built on your real traffic: which pages lost clicks, and after which Google update.${until ? ` The link works until ${until}.` : ""}`
           : running
           ? "This is what turns the report from an estimate into a diagnosis. Public pages show how exposed your site is; only your own traffic shows whether Google actually acted on it."
@@ -55,7 +76,7 @@ export function DeepGscPitch({ id, stage, result, until }: { id: string; stage: 
           href={`/api/gsc/connect?deep=${id}`}
           className="inline-flex items-center justify-center rounded-full bg-accent px-5 py-2.5 font-semibold text-white"
         >
-          Connect Search Console
+          {before ? "Connect Search Console and start" : "Connect Search Console"}
         </a>
         <p className="text-sm text-muted">Takes a minute with the Google account that manages this site.</p>
       </div>
@@ -65,10 +86,11 @@ export function DeepGscPitch({ id, stage, result, until }: { id: string; stage: 
         away and never keep a token.{" "}
         {waiting
           ? ""
-          : running
+          : running && !before
             ? "You can skip it: the analysis keeps running, and you can still connect from the finished report."
             : ""}
       </p>
+      {before && <DeepStartWithoutGsc id={id} until={startsAt ?? 0} />}
     </section>
   );
 }

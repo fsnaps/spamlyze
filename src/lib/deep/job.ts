@@ -11,6 +11,7 @@ import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, DEEP_MODEL, judgePages, synthesize, type PageVerdict } from "./analyze";
 import { sendDeepReady, sendDeepStarted } from "./emails";
 import { enqueueDeepStep } from "./tasks";
+import { gscEnabled } from "@/lib/gsc/oauth";
 import { refundCharge } from "@/lib/api/credits";
 import { queueReportEvent } from "@/lib/api/webhook-events";
 import { recordApiClaudeCost } from "@/lib/api/costs";
@@ -100,20 +101,33 @@ export async function getDeepPages(id: string): Promise<DeepPage[]> {
 }
 
 /**
- * Confirms payment with Stripe and starts the job. Safe to call many times
- * (from the success redirect and from the webhook).
+ * Minutes a paid site report waits for Search Console before it starts on its own. The buyer lands on a
+ * "connect Search Console before we start" step; connecting starts it at once, and so does "Start without it".
+ * 0 starts the report right away, as before.
+ */
+export const siteGscWaitMs = () => {
+  const minutes = Number(process.env.DEEP_GSC_WAIT_MINUTES ?? "10");
+  return gscEnabled() && Number.isFinite(minutes) && minutes > 0 ? minutes * 60_000 : 0;
+};
+
+/**
+ * Confirms payment with Stripe and opens the job. Safe to call many times
+ * (from the success redirect and from the webhook). With Search Console available, the report
+ * first waits a few minutes for it (see siteGscWaitMs), then runs with or without it.
  */
 export async function confirmPayment(id: string, sessionId: string): Promise<boolean> {
   const session = await stripe().checkout.sessions.retrieve(sessionId);
   if (session.metadata?.deepId !== id || session.payment_status !== "paid") return false;
   const email = session.customer_details?.email ?? null;
+  const waitMs = siteGscWaitMs();
   const started = await db().runTransaction(async (tx) => {
     const ref = reports().doc(id);
     const snap = await tx.get(ref);
     if (!snap.exists || snap.get("status") !== "awaiting_payment") return null;
     tx.update(ref, {
-      status: "running",
+      status: waitMs ? "waiting_for_search_console" : "running",
       phase: "discover",
+      ...(waitMs ? { gscWait: { until: Date.now() + waitMs, onTimeout: "run" } } : {}),
       paidAt: FieldValue.serverTimestamp(),
       stripeSessionId: session.id,
       email,
@@ -125,8 +139,9 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
   if (started) {
     const amount = session.amount_total ?? 0;
     await Promise.all([
-      enqueueDeepStep(id, 0),
-      email ? sendDeepStarted(email, id, started.domain, started.maxPages) : null,
+      // Waiting: one task at the deadline starts it if the buyer did nothing (closed tab included).
+      enqueueDeepStep(id, waitMs ? waitMs + 1_000 : 0),
+      email ? sendDeepStarted(email, id, started.domain, started.maxPages, false, waitMs > 0) : null,
       email ? cancelFollowUp(email) : null,
       track({ deepPaid: 1, revenueCents: amount }),
       notifyAdmin(
@@ -251,6 +266,20 @@ async function acquireLease(id: string): Promise<DeepReport | null> {
     tx.update(ref, { leaseUntil: Date.now() + LEASE_MS });
     return data;
   });
+}
+
+/** "Start without Search Console" on a paid site report that waits for it. Returns true when it started the job. */
+export async function startWithoutGsc(id: string): Promise<boolean> {
+  const ref = reports().doc(id);
+  const started = await db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data() as DeepReport | undefined;
+    // API reports keep the integrator's own choice: only the deadline or a connection starts them.
+    if (!r || r.status !== "waiting_for_search_console" || r.source === "api") return false;
+    tx.update(ref, { status: "running", phase: "discover", failures: 0, leaseUntil: 0, startedAt: FieldValue.serverTimestamp() });
+    return true;
+  });
+  if (started) await enqueueDeepStep(id, 0);
+  return started;
 }
 
 export const GSC_TIMEOUT_ERROR = "Search Console was not connected in time.";

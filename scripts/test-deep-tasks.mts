@@ -147,6 +147,32 @@ t0 = (await getDeepReport(testId))!;
 assert.equal(t0.status, "done");
 assert.equal(t0.refunded, undefined);
 
+// Paid on the site: the report first waits for Search Console, then starts on "Start without it" or at the deadline.
+const { runStep, siteGscWaitMs, startWithoutGsc } = await import("../src/lib/deep/job");
+assert.equal(siteGscWaitMs(), 0, "no Search Console wait without the OAuth client");
+process.env.GOOGLE_OAUTH_CLIENT_ID = "x";
+process.env.GOOGLE_OAUTH_CLIENT_SECRET = "y";
+assert.equal(siteGscWaitMs(), 10 * 60_000);
+process.env.DEEP_GSC_WAIT_MINUTES = "0";
+assert.equal(siteGscWaitMs(), 0, "0 minutes turns the wait off");
+delete process.env.DEEP_GSC_WAIT_MINUTES;
+const waitSite = await createDeepReport(new URL("https://tasks.test/"));
+await db().collection("deepReports").doc(waitSite).update({ status: "waiting_for_search_console", gscWait: { until: Date.now() + 600_000, onTimeout: "run" } });
+assert.equal((await runStep(waitSite))!.status, "waiting_for_search_console", "a step before the deadline does nothing");
+queued.length = 0;
+names.clear();
+assert.equal(await startWithoutGsc(waitSite), true);
+assert.equal((await getDeepReport(waitSite))!.status, "running");
+assert.equal(queued.length, 1, "starting queues the first step");
+assert.equal(await startWithoutGsc(waitSite), false, "only once");
+const waitLate = await createDeepReport(new URL("https://tasks.test/"));
+await db().collection("deepReports").doc(waitLate).update({ status: "waiting_for_search_console", gscWait: { until: Date.now() - 1, onTimeout: "run" } });
+assert.notEqual((await runStep(waitLate))!.status, "waiting_for_search_console", "past the deadline it starts on its own");
+const waitApi = await createDeepReport(new URL("https://tasks.test/"));
+await db().collection("deepReports").doc(waitApi).update({ status: "waiting_for_search_console", source: "api", gscWait: { until: Date.now() + 600_000, onTimeout: "cancel" } });
+assert.equal(await startWithoutGsc(waitApi), false, "API reports keep the integrator's choice");
+assert.equal((await getDeepReport(waitApi))!.status, "waiting_for_search_console");
+
 // If Cloud Tasks is down, enqueue says so without throwing (the page still drives the report).
 tasksApiStatus = 503;
 assert.equal(await tasks.enqueueDeepStep(id, 0), false);

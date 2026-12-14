@@ -36,8 +36,22 @@ function gscBlock(id: string, intro: string) {
 </div>`;
 }
 
-export function sendDeepStarted(to: string, id: string, domain: string, maxPages = 500, hasGsc = false) {
+export function sendDeepStarted(to: string, id: string, domain: string, maxPages = 500, hasGsc = false, waitsForGsc = false) {
   const d = escape(domain);
+  if (waitsForGsc && !hasGsc && gscEnabled()) {
+    return sendEmail(
+      to,
+      `Your Deep Report for ${domain}: one step before we start`,
+      layout(
+        `Thanks! Connect Search Console before we start`,
+        `<p style="margin:0 0 12px;line-height:1.6;color:#57534e">Your payment for the Deep Report of ${d} is confirmed. Before we review up to ${maxPages.toLocaleString("en-US")} pages, connect Google Search Console: the report starts as soon as it's connected, and is built on your real traffic.</p>
+<p style="margin:0;line-height:1.6;color:#57534e">You can also start it without Search Console from the report page. If you do nothing, it starts on its own within a few minutes, and you can still add Search Console later. Keep this email to find your report again.</p>
+${gscBlock(id, "It takes a minute.")}`,
+        reportLink(id),
+        "Open my report",
+      ),
+    );
+  }
   return sendEmail(
     to,
     `Your Deep Report for ${domain} is on its way`,

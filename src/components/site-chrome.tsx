@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { CookieSettingsLink } from "./analytics";
+import { HeaderAction, HeaderLink } from "./header-action";
 import { site } from "@/lib/site";
 
 export function Logo() {
@@ -23,12 +25,10 @@ export function Header() {
   return (
     <header className={`mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5 sm:px-6 ${WIDE}`}>
       <Logo />
-      <Link
-        href="/#deep-report"
-        className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:border-accent"
-      >
-        Deep Report
-      </Link>
+      {/* The address is only known at request time on some routes. */}
+      <Suspense fallback={<HeaderLink href="/#deep-report" label="Deep Report" />}>
+        <HeaderAction />
+      </Suspense>
     </header>
   );
 }

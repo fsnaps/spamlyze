@@ -55,15 +55,10 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 text-sm text-muted">
-        <p>
-          Monitoring
-          {subscription.sites > 1 && ` · ${active.length} of ${subscription.sites} sites`}
-        </p>
-        <Link href="/monitoring/subscribe" className="underline underline-offset-4 hover:text-foreground">
-          Subscription
-        </Link>
-      </div>
+      <p className="text-sm text-muted">
+        Monitoring
+        {subscription.sites > 1 && ` · ${active.length} of ${subscription.sites} sites`}
+      </p>
       {subscription.status === "past_due" && (
         <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm">
           Your last payment failed. Please{" "}

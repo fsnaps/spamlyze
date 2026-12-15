@@ -208,7 +208,7 @@ function GscResults({
                 <th className="p-3 text-right font-medium">Clicks/day before</th>
                 <th className="p-3 text-right font-medium">After</th>
                 <th className="p-3 text-right font-medium">Change</th>
-                <th className="p-3 font-medium">Verdict</th>
+                <th className="hidden p-3 font-medium sm:table-cell">Verdict</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -222,11 +222,15 @@ function GscResults({
                     {u.overlapsWith && u.overlapsWith.length > 0 && (
                       <span className="block text-xs text-muted">Close to the {u.overlapsWith.join(" and the ")}</span>
                     )}
+                    {/* On phones the verdict sits here: its own column would be cut off. */}
+                    <span className={`mt-1.5 inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold sm:hidden ${VERDICT[u.verdict].cls}`}>
+                      {VERDICT[u.verdict].label}
+                    </span>
                   </td>
                   <td className="p-3 text-right tabular-nums">{Math.round(u.beforeClicks)}</td>
                   <td className="p-3 text-right tabular-nums">{Math.round(u.afterClicks)}</td>
                   <td className="p-3 text-right tabular-nums">{pct(u.clicksChange)}</td>
-                  <td className="p-3">
+                  <td className="hidden p-3 sm:table-cell">
                     <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${VERDICT[u.verdict].cls}`}>
                       {VERDICT[u.verdict].label}
                     </span>
@@ -246,8 +250,8 @@ function GscResults({
           <h3 className="text-lg font-semibold">Pages that lost the most clicks after the {gsc.losers.update}</h3>
           <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
             {gsc.losers.pages.map((p) => (
-              <li key={p.url} className="flex items-center justify-between gap-3 p-3 text-sm">
-                <a href={p.url} rel="nofollow noopener" target="_blank" className="min-w-0 truncate text-accent underline">
+              <li key={p.url} className="flex flex-col gap-1.5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <a href={p.url} rel="nofollow noopener" target="_blank" className="min-w-0 max-w-full [overflow-wrap:anywhere] sm:truncate text-accent underline">
                   {p.url.replace(/^https?:\/\//, "")}
                 </a>
                 <span className="flex shrink-0 items-center gap-2">

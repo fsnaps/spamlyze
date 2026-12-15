@@ -5,7 +5,10 @@ import { connection } from "next/server";
 import { DeepRunner } from "@/components/deep-runner";
 import { DeepGscPitch } from "@/components/deep-gsc-pitch";
 import { GscSection } from "@/components/gsc-section";
-import { humanize } from "@/lib/check/labels";
+import { Badge, ExamplePages, type ExamplePage } from "@/components/deep-report-parts";
+import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
+import { PagesToReview } from "@/components/deep-pages";
+import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { PrintButton } from "@/components/print-button";
 import { PurchaseTracker } from "@/components/purchase-tracker";
@@ -24,54 +27,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const SIGNAL_LABELS: Record<string, string> = {
-  scaled_content: "Scaled content",
-  thin_doorway: "Thin and doorway pages",
-  site_reputation_abuse: "Site reputation abuse",
-  link_schemes: "Link schemes",
-  expired_domain: "Expired domain signals",
-  general: "General",
-};
-
-const LEVEL_STYLES: Record<string, string> = {
-  low: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  good: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  ok: "bg-stone-500/10 text-muted",
-  moderate: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  weak: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  high: "bg-red-500/10 text-red-700 dark:text-red-300",
-  spammy: "bg-red-500/10 text-red-700 dark:text-red-300",
-  now: "bg-red-500/10 text-red-700 dark:text-red-300",
-  next: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  later: "bg-stone-500/10 text-muted",
-  unknown: "bg-stone-500/10 text-muted",
-};
-
-function Badge({ value, prefix = "" }: { value: string; prefix?: string }) {
-  return (
-    <span
-      className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${LEVEL_STYLES[value] ?? LEVEL_STYLES.unknown}`}
-    >
-      {prefix}
-      {value}
-    </span>
-  );
-}
-
-function UrlList({ urls }: { urls: string[] }) {
-  if (!urls.length) return null;
-  return (
-    <ul className="mt-3 space-y-1 text-sm">
-      {urls.map((u) => (
-        <li key={u} className="truncate">
-          <a href={u} rel="nofollow noopener" target="_blank" className="text-accent underline">
-            {u.replace(/^https?:\/\//, "")}
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
-}
+const PRIORITY_LABELS: Record<string, string> = { now: "Do first", next: "Do next", later: "Later" };
 
 export default function DeepReportPage({ params, searchParams }: PageProps<"/deep/[id]">) {
   return (
@@ -116,14 +72,31 @@ async function DeepView({
     );
   }
 
+  const finishedOn =
+    report.status === "done" ? report.finishedAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) : undefined;
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6">
-      <p className="text-sm text-muted">Deep Report{report.maxPages ? ` · up to ${report.maxPages} pages` : ""}</p>
-      <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{report.domain}</h1>
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm text-muted">
+            Deep Report
+            {finishedOn ? ` · ${finishedOn}` : report.maxPages ? ` · up to ${report.maxPages} pages` : ""}
+          </p>
+          <h1 className="mt-1 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{report.domain}</h1>
+        </div>
+        {report.status === "done" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {privateModeAvailable(report) && (
+              <DeepPrivacyToggle id={id} isPrivate={Boolean(report.private)} masked={maskEmail(report.email!)} />
+            )}
+            {report.analysis && <PrintButton />}
+          </div>
+        )}
+      </div>
       {report.status !== "awaiting_payment" && typeof sessionId === "string" && (
         <PurchaseTracker id={id} value={(report.priceCents ?? deepPricing().cents) / 100} />
       )}
-      <div className="mt-8">
+      <div className={report.status === "done" ? "mt-3" : "mt-8"}>
         {report.status === "awaiting_payment" ? (
           <div className="rounded-3xl border border-line bg-surface p-6 sm:p-8">
             <h2 className="text-xl font-semibold">Waiting for payment confirmation</h2>
@@ -150,12 +123,7 @@ async function DeepView({
             }
           />
         ) : report.status === "done" ? (
-          <>
-            {privateModeAvailable(report) && (
-              <DeepPrivacyToggle id={id} isPrivate={Boolean(report.private)} masked={maskEmail(report.email!)} />
-            )}
-            <FinishedReport id={id} report={report} gscResult={gscResult} />
-          </>
+          <FinishedReport id={id} report={report} gscResult={gscResult} />
         ) : (
           <>
             {report.status === "running" && <GscWhileRunning id={id} report={report} result={gscResult} />}
@@ -217,15 +185,16 @@ function HitContext({ report, score, reviewed }: { report: DeepReport; score: nu
   const gsc = report.gsc;
   const low = score < 40;
   return (
-    <div className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-amber-900 dark:text-amber-200">
-      <p className="font-semibold">
-        {low
-          ? "You told us your traffic dropped after a spam update, yet the spam risk here is low"
-          : "You told us your traffic dropped after a spam update"}
-      </p>
-      <p className="mt-2 text-sm leading-relaxed text-amber-900/80 dark:text-amber-200/80">
+    <div className="flex gap-3 border-t border-line bg-amber-500/10 px-5 py-4 text-sm leading-relaxed sm:px-6">
+      <span aria-hidden className="mt-2 size-2 shrink-0 rounded-full bg-amber-500" />
+      <p>
+        <span className="font-semibold">
+          {low
+            ? "You told us your traffic dropped after a spam update, yet the spam risk here is low."
+            : "You told us your traffic dropped after a spam update."}
+        </span>{" "}
         {gsc?.losers
-          ? `Your Search Console shows the biggest drop after the ${gsc.losers.update}: ${gsc.lostPages ?? 0} pages lost clicks. ${
+          ? `Search Console shows the biggest drop after the ${gsc.losers.update}: ${(gsc.lostPages ?? 0).toLocaleString("en-US")} pages lost clicks. ${
               low
                 ? "The pages we reviewed mostly look fine, which points to another cause: a core update, a technical issue or competition."
                 : "The action plan starts with them."
@@ -275,47 +244,49 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   const flagged = pages
     .filter((p): p is DeepPage & { verdict: NonNullable<DeepPage["verdict"]> } =>
       Boolean(p.verdict && (p.verdict.quality === "weak" || p.verdict.quality === "spammy")),
-    )
-    .sort((x, y) => (x.verdict.quality === y.verdict.quality ? 0 : x.verdict.quality === "spammy" ? -1 : 1));
-  const date = report.finishedAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) ?? "";
+    );
   const losses = new Map((report.gscLosses ?? []).map((l) => [pageKey(l.url), l]));
   const verdicts = new Map(pages.filter((p) => p.verdict).map((p) => [pageKey(p.url), p.verdict!.quality]));
-  // Pages that lost clicks come first among the ones to review.
-  flagged.sort((x, y) => Number(losses.has(pageKey(y.url))) - Number(losses.has(pageKey(x.url))));
+  const lossOf = (url: string) => {
+    const l = losses.get(pageKey(url));
+    return l ? { before: l.before, after: l.after } : undefined;
+  };
+  // Biggest click losses first, then spammy before weak.
+  const drop = (url: string) => (lossOf(url) ? lossOf(url)!.before - lossOf(url)!.after : 0);
+  flagged.sort(
+    (x, y) => drop(y.url) - drop(x.url) || Number(y.verdict.quality === "spammy") - Number(x.verdict.quality === "spammy"),
+  );
+  const flaggedWith = (signal: string) => flagged.filter((p) => p.verdict.signals.some((s) => s === signal)).length;
+  const examples = (urls: string[]): ExamplePage[] =>
+    urls.map((url) => ({ url, quality: verdicts.get(pageKey(url)), loss: lossOf(url) }));
+  const update = report.gsc?.losers?.update;
+  const lossNote = update ? `Clicks are per 28 days, before and after the ${update}.` : undefined;
+  const signals = [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score));
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
-          {pages.length} pages reviewed
-          {report.sitemapUrlCount ? ` of ${report.sitemapUrlCount.toLocaleString("en-US")} in your sitemap` : ""} · {date}
-        </p>
-        <PrintButton />
-      </div>
-      <Coverage report={report} losingReviewed={pages.filter((p) => losses.has(pageKey(p.url))).length} />
+      <OpenDetailsOnPrint />
+      <Coverage report={report} reviewed={pages.length} losingReviewed={pages.filter((p) => losses.has(pageKey(p.url))).length} />
 
-      <section className="sl-fade-up mt-6 flex flex-col gap-6 rounded-2xl border border-line bg-surface p-6 sm:flex-row sm:items-center">
-        <div className="shrink-0 text-center sm:w-40">
-          <ScoreGauge score={a.riskScore} level={a.riskLevel} />
-          <p className="-mt-3 text-sm text-muted">risk score</p>
-          <div className="mt-2">
-            <Badge value={a.riskLevel} />
-          </div>
-        </div>
-        <div>
-          <p className="leading-relaxed">{humanize(a.summary)}</p>
-          <dl className="mt-5 grid grid-cols-4 gap-2 text-center text-sm">
-            {(["good", "ok", "weak", "spammy"] as const).map((q) => (
-              <div key={q} className="rounded-xl border border-line p-2">
-                <dt className="capitalize text-muted">{q}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{counts[q] ?? 0}</dd>
+      <section className="sl-fade-up mt-6 overflow-hidden rounded-2xl border border-line bg-surface">
+        <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
+          <div className="flex shrink-0 items-center gap-5 sm:block sm:w-40 sm:text-center">
+            <div className="sm:mx-auto">
+              <ScoreGauge score={a.riskScore} level={a.riskLevel} small />
+            </div>
+            <div>
+              <p className="text-sm text-muted sm:-mt-3">risk score</p>
+              <div className="mt-1.5 sm:mt-2">
+                <Badge value={a.riskLevel} />
               </div>
-            ))}
-          </dl>
+            </div>
+          </div>
+          <p className="leading-relaxed">{humanize(a.summary)}</p>
         </div>
+        <QualityBar counts={counts} total={pages.length} />
+        <HitContext report={report} score={a.riskScore} reviewed={Math.max(pages.length, report.pagesAnalyzed ?? 0)} />
       </section>
 
-      <HitContext report={report} score={a.riskScore} reviewed={Math.max(pages.length, report.pagesAnalyzed ?? 0)} />
       {!report.hitAnswer && (
         <div className="mt-6">
           <DeepHitQuestion id={id} report={report} low={a.riskScore < 40} />
@@ -323,86 +294,97 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
       )}
       {/* Right under the score: the action plan below gets much sharper with real traffic losses. */}
       {!report.gsc && gscEnabled() && <DeepGscPitch id={id} stage="done" result={gscResult} />}
-      <section className="mt-12">
-        <h2 className="text-2xl font-semibold tracking-tight">Action plan</h2>
-        <ol className="mt-6 space-y-4">
+
+      <nav
+        aria-label="Report sections"
+        className="sticky top-0 z-10 -mx-4 mt-6 flex overflow-x-auto border-b border-line bg-background/90 px-2 py-2 text-sm backdrop-blur [scrollbar-width:none] sm:mx-0 sm:gap-1 sm:px-0 print:hidden"
+      >
+        {[
+          { href: "#action-plan", label: "Action plan", count: a.actions.length },
+          { href: "#signals", label: "Signals", count: a.signals.length },
+          ...(report.gsc ? [{ href: "#search-console", label: "Traffic" }] : []),
+          ...(flagged.length ? [{ href: "#pages", label: "Pages", count: flagged.length }] : []),
+        ].map((l: { href: string; label: string; count?: number }) => (
+          <a key={l.href} href={l.href} className="whitespace-nowrap rounded-full px-2.5 py-1.5 font-medium hover:bg-surface sm:px-3">
+            {l.label} {l.count !== undefined && <span className="tabular-nums text-muted">{l.count}</span>}
+          </a>
+        ))}
+      </nav>
+
+      <section id="action-plan" className="mt-8 scroll-mt-16">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold tracking-tight">Action plan</h2>
+          <ExpandAll target="action-plan" />
+        </div>
+        <ol className="mt-4 space-y-3">
           {a.actions.map((t, i) => (
-            <li
-              key={t.title}
-              className="sl-fade-up break-inside-avoid rounded-2xl border border-line bg-surface p-6"
-              style={{ animationDelay: `${300 + i * 100}ms` }}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <h3 className="font-semibold">
-                  {i + 1}. {t.title}
-                </h3>
-                <div className="flex gap-2">
-                  <Badge value={t.priority} />
-                  <Badge value={t.effort} prefix="effort: " />
+            <li key={t.title}>
+              <details open={i === 0} className="group rounded-2xl border border-line bg-surface">
+                <summary className="flex cursor-pointer list-none items-start gap-3 p-4 sm:gap-4 sm:p-5 [&::-webkit-details-marker]:hidden">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line text-sm font-semibold tabular-nums">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
+                    <h3 className="font-semibold leading-snug sm:pt-0.5">{t.title}</h3>
+                    <span className="mt-2 flex shrink-0 items-center gap-2 sm:mt-0.5">
+                      <Badge value={t.priority} label={PRIORITY_LABELS[t.priority]} />
+                      <span className="whitespace-nowrap text-xs text-muted first-letter:uppercase inline-block">{t.effort} effort</span>
+                    </span>
+                  </span>
+                  <Chevron />
+                </summary>
+                <div className="space-y-6 px-4 pb-5 sm:pb-6 sm:pl-16 sm:pr-6">
+                  <div>
+                    <Label>What to do</Label>
+                    <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
+                      {t.steps.map((s) => (
+                        <li key={s} className="pl-1 [overflow-wrap:anywhere]">
+                          {s}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                  <div>
+                    <Label>Why</Label>
+                    <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{humanize(t.why)}</p>
+                  </div>
+                  <div>
+                    <Label>Pages concerned</Label>
+                    <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{t.affectedPattern}</p>
+                    {t.affectedUrls.length > 0 && <ExamplePages pages={examples(t.affectedUrls)} lossNote={lossNote} />}
+                    <FlaggedLink signal={t.signal} count={flaggedWith(t.signal)} />
+                  </div>
                 </div>
-              </div>
-              <p className="mt-1 text-xs uppercase tracking-wide text-muted">
-                {SIGNAL_LABELS[t.signal] ?? t.signal} · {t.affectedPattern}
-              </p>
-              <p className="mt-3 text-muted">{t.why}</p>
-              <ul className="mt-3 list-disc space-y-1 pl-5">
-                {t.steps.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ul>
-              <UrlList urls={t.affectedUrls} />
+              </details>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="mt-12">
+      <section id="signals" className="mt-12 scroll-mt-16">
         <h2 className="text-2xl font-semibold tracking-tight">Spam signals</h2>
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {a.signals.map((s) => (
-            <div key={s.id} className="break-inside-avoid rounded-2xl border border-line bg-surface p-6">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
+        <div className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
+          {signals.map((s) => (
+            <details key={s.id} open={s.level === "high" || s.level === "moderate"} className="group">
+              <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+                <h3 className="min-w-0 flex-1 font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
                 <Badge value={s.level} />
+                <Chevron />
+              </summary>
+              <div className="px-4 pb-5 sm:px-5">
+                <p className="text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{humanize(s.finding)}</p>
+                {s.exampleUrls.length > 0 && (
+                  <div className="mt-4">
+                    <Label>Example pages</Label>
+                    <ExamplePages pages={examples(s.exampleUrls)} lossNote={lossNote} />
+                  </div>
+                )}
+                <FlaggedLink signal={s.id} count={flaggedWith(s.id)} />
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
-              <UrlList urls={s.exampleUrls} />
-            </div>
+            </details>
           ))}
         </div>
       </section>
-
-      {flagged.length > 0 && (
-        <section className="mt-12">
-          <h2 className="text-2xl font-semibold tracking-tight">Pages to review ({flagged.length})</h2>
-          <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-surface">
-            {flagged.map((p) => (
-              <li key={p.url} className="break-inside-avoid p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <a
-                    href={p.url}
-                    rel="nofollow noopener"
-                    target="_blank"
-                    className="min-w-0 truncate text-sm text-accent underline"
-                  >
-                    {p.url.replace(/^https?:\/\//, "")}
-                  </a>
-                  <Badge value={p.verdict.quality} />
-                </div>
-                <p className="mt-1 text-sm text-muted">
-                  {p.wordCount} words · {p.verdict.note}
-                </p>
-                {losses.has(pageKey(p.url)) && (
-                  <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
-                    Lost clicks after the {report.gsc?.losers?.update ?? "last update"}:{" "}
-                    {losses.get(pageKey(p.url))!.before} → {losses.get(pageKey(p.url))!.after} per 28 days
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {/* Without Search Console data, the pitch at the top of the report is the way to connect. */}
       {report.gsc && (
@@ -415,6 +397,28 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         />
       )}
 
+      {/* The longest list comes last, so nothing sits out of reach below it. */}
+      {flagged.length > 0 && (
+        <section id="pages" className="mt-12 scroll-mt-16">
+          <h2 className="text-2xl font-semibold tracking-tight">Pages to review</h2>
+          <p className="mt-2 text-sm text-muted">
+            The {flagged.length} pages we rated weak or spammy
+            {flagged.some((p) => lossOf(p.url)) ? ", biggest click losses first" : ""}.
+          </p>
+          <PagesToReview
+            update={update}
+            pages={flagged.map((p) => ({
+              url: p.url,
+              quality: p.verdict.quality,
+              words: p.wordCount,
+              note: humanize(p.verdict.note),
+              signals: p.verdict.signals,
+              loss: lossOf(p.url),
+            }))}
+          />
+        </section>
+      )}
+
       <p className="mt-8 text-xs text-muted">
         {report.gsc
           ? "This report is based on your public pages and your Search Console data."
@@ -423,6 +427,69 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         Google.
       </p>
     </>
+  );
+}
+
+function Label({ children }: { children: React.ReactNode }) {
+  return <h4 className="text-sm font-semibold">{children}</h4>;
+}
+
+function Chevron() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="mt-1 size-4 shrink-0 text-muted transition-transform group-open:rotate-180 print:hidden"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="m4 6 4 4 4-4" />
+    </svg>
+  );
+}
+
+/** From an action or a signal (5 example pages at most) to every page we flagged for the same signal. */
+function FlaggedLink({ signal, count }: { signal: string; count: number }) {
+  if (!count || !SIGNAL_LABELS[signal]) return null;
+  return (
+    <p className="mt-3 text-sm print:hidden">
+      <a href={`#pages-${signal}`} className="font-medium underline underline-offset-4">
+        {count === 1 ? "See the page" : `See all ${count} pages`} flagged for {SIGNAL_LABELS[signal].toLowerCase()}
+      </a>
+    </p>
+  );
+}
+
+const QUALITY_BARS = [
+  { id: "good", label: "good", cls: "bg-emerald-500" },
+  { id: "ok", label: "OK", cls: "bg-stone-400 dark:bg-stone-500" },
+  { id: "weak", label: "weak", cls: "bg-amber-500" },
+  { id: "spammy", label: "spammy", cls: "bg-red-500" },
+];
+
+/** How the reviewed pages split by quality. */
+function QualityBar({ counts, total }: { counts: Record<string, number>; total: number }) {
+  return (
+    <div className="border-t border-line px-5 py-4 sm:px-6">
+      <p className="text-sm font-semibold">Quality of the {total.toLocaleString("en-US")} pages we reviewed</p>
+      <div aria-hidden className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
+        {QUALITY_BARS.filter((q) => counts[q.id]).map((q) => (
+          <span key={q.id} className={q.cls} style={{ flexGrow: counts[q.id], flexBasis: 0, minWidth: 4 }} />
+        ))}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {QUALITY_BARS.map((q) => (
+          <li key={q.id} className="flex items-center gap-1.5">
+            <span aria-hidden className={`size-2 rounded-full ${q.cls}`} />
+            <span className="font-semibold tabular-nums">{counts[q.id] ?? 0}</span>
+            <span className="text-muted">{q.label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -437,33 +504,30 @@ const ERROR_LABELS: Record<string, string> = {
   blocked: "not reachable",
 };
 
-/** What the report is built on: pages read, pages we couldn't load and why, Search Console pages covered. */
-function Coverage({ report, losingReviewed }: { report: DeepReport; losingReviewed: number }) {
+/** What the report is built on, under the title: pages read, Search Console pages covered, pages we couldn't load and why. */
+function Coverage({ report, reviewed, losingReviewed }: { report: DeepReport; reviewed: number; losingReviewed: number }) {
   const notLoaded = Object.entries(report.crawlErrors ?? {}).filter(([, n]) => n > 0);
   const missing = notLoaded.reduce((sum, [, n]) => sum + n, 0);
   const losing = report.gscLosses?.length ?? 0;
-  const unreadable = report.sitemapStatus === "unreadable";
-  if (!missing && !losing && !unreadable) return null;
   return (
-    <ul className="mt-4 space-y-1 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
-      {losing > 0 && (
-        <li>
-          Search Console: {losingReviewed} of the {losing} pages that lost the most clicks were reviewed
-          {report.gsc?.losers?.update ? ` (after the ${report.gsc.losers.update})` : ""}.
-        </li>
-      )}
+    <div className="space-y-1 text-sm leading-relaxed text-muted">
+      <p>
+        {reviewed.toLocaleString("en-US")} pages reviewed
+        {report.sitemapUrlCount ? ` of ${report.sitemapUrlCount.toLocaleString("en-US")} in your sitemap` : ""}
+        {losing > 0 ? `, including ${losingReviewed} of the ${losing} that lost the most clicks` : ""}.
+      </p>
       {missing > 0 && (
-        <li>
+        <p>
           {missing} page{missing === 1 ? "" : "s"} couldn&apos;t be loaded:{" "}
           {notLoaded.map(([code, n]) => `${n} ${ERROR_LABELS[code] ?? code}`).join(", ")}.
-        </li>
+        </p>
       )}
-      {unreadable && (
-        <li>
+      {report.sitemapStatus === "unreadable" && (
+        <p>
           Your sitemap exists but we couldn&apos;t read it{report.sitemapChallenged ? " (an anti-bot firewall answered instead)" : ""}
           . Pages were picked from your site&apos;s links instead.
-        </li>
+        </p>
       )}
-    </ul>
+    </div>
   );
 }

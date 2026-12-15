@@ -205,10 +205,10 @@ function GscResults({
             <thead className="text-left text-muted">
               <tr>
                 <th className="p-3 font-medium">Update</th>
-                <th className="p-3 text-right font-medium">Clicks/day before</th>
-                <th className="p-3 text-right font-medium">After</th>
-                <th className="p-3 text-right font-medium">Change</th>
-                <th className="p-3 font-medium">Verdict</th>
+                <th className="px-2 py-3 text-right sm:px-3 font-medium">Clicks/day before</th>
+                <th className="px-2 py-3 text-right sm:px-3 font-medium">After</th>
+                <th className="px-2 py-3 text-right sm:px-3 font-medium">Change</th>
+                <th className="hidden p-3 font-medium sm:table-cell">Verdict</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -222,11 +222,15 @@ function GscResults({
                     {u.overlapsWith && u.overlapsWith.length > 0 && (
                       <span className="block text-xs text-muted">Close to the {u.overlapsWith.join(" and the ")}</span>
                     )}
+                    {/* On phones the verdict sits here: its own column would be cut off. */}
+                    <span className={`mt-1.5 inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold sm:hidden ${VERDICT[u.verdict].cls}`}>
+                      {VERDICT[u.verdict].label}
+                    </span>
                   </td>
-                  <td className="p-3 text-right tabular-nums">{Math.round(u.beforeClicks)}</td>
-                  <td className="p-3 text-right tabular-nums">{Math.round(u.afterClicks)}</td>
-                  <td className="p-3 text-right tabular-nums">{pct(u.clicksChange)}</td>
-                  <td className="p-3">
+                  <td className="px-2 py-3 text-right sm:px-3 tabular-nums">{Math.round(u.beforeClicks)}</td>
+                  <td className="px-2 py-3 text-right sm:px-3 tabular-nums">{Math.round(u.afterClicks)}</td>
+                  <td className="px-2 py-3 text-right sm:px-3 tabular-nums">{pct(u.clicksChange)}</td>
+                  <td className="hidden p-3 sm:table-cell">
                     <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${VERDICT[u.verdict].cls}`}>
                       {VERDICT[u.verdict].label}
                     </span>
@@ -246,8 +250,8 @@ function GscResults({
           <h3 className="text-lg font-semibold">Pages that lost the most clicks after the {gsc.losers.update}</h3>
           <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
             {gsc.losers.pages.map((p) => (
-              <li key={p.url} className="flex items-center justify-between gap-3 p-3 text-sm">
-                <a href={p.url} rel="nofollow noopener" target="_blank" className="min-w-0 truncate text-accent underline">
+              <li key={p.url} className="flex flex-col gap-1.5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <a href={p.url} rel="nofollow noopener" target="_blank" className="min-w-0 max-w-full [overflow-wrap:anywhere] sm:truncate text-accent underline">
                   {p.url.replace(/^https?:\/\//, "")}
                 </a>
                 <span className="flex shrink-0 items-center gap-2">
@@ -291,84 +295,12 @@ function GscResults({
 function TrafficChart({ daily: raw, updates }: { daily: GscData["daily"]; updates: RankingUpdate[] }) {
   const daily = fillGaps(raw);
   if (daily.length < 2) return null;
-  const W = 800;
-  const H = 236;
-  const pad = { l: 44, r: 8, t: 26, b: 24 };
-  const lastDay = daily[daily.length - 1].d;
-  const t0 = Date.parse(`${daily[0].d}T00:00:00Z`);
-  const t1 = Date.parse(`${lastDay}T00:00:00Z`);
-  const max = Math.max(1, ...daily.map((p) => p.c));
-  const xt = (t: number) => pad.l + ((t - t0) / (t1 - t0)) * (W - pad.l - pad.r);
-  const x = (d: string) => xt(Date.parse(`${d}T00:00:00Z`));
-  const y = (v: number) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
-  const path = daily.map((p, i) => `${i ? "L" : "M"}${x(p.d).toFixed(1)},${y(p.c).toFixed(1)}`).join("");
-  const placed = updates
-    .filter(isSearchUpdate)
-    .map((u) => {
-      const rolling = statusOf(u) === "rolling";
-      const s = Math.max(Date.parse(`${u.start}T00:00:00Z`), t0);
-      const e = Math.min(Date.parse(`${u.end ?? lastDay}T00:00:00Z`), t1);
-      return e >= s ? { ...u, rolling, x1: xt(s), x2: xt(e) } : null;
-    })
-    .filter((b) => b !== null)
-    .sort((a, b) => a.x1 - b.x1);
-  // Short label over each band, skipped when it would collide with the previous label.
-  const bands = placed.reduce<((typeof placed)[number] & { showLabel: boolean })[]>((acc, b) => {
-    const prev = acc.findLast((a) => a.showLabel);
-    return [...acc, { ...b, showLabel: !prev || b.x1 - prev.x1 >= 34 }];
-  }, []);
-  const anyRolling = bands.some((b) => b.rolling);
-  const months = daily.filter((p) => p.d.endsWith("-01"));
+  const anyRolling = updates.some((u) => isSearchUpdate(u) && statusOf(u) === "rolling");
   return (
     <figure className="mt-6 rounded-2xl border border-line bg-surface p-4">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Daily clicks from Google Search, with Google's spam and core updates">
-        <defs>
-          <pattern id="rolling-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" className="stroke-amber-500/40" strokeWidth={3} />
-          </pattern>
-        </defs>
-        {bands.map((b) => (
-          <g key={b.name}>
-            <rect
-              x={b.x1}
-              y={pad.t}
-              width={Math.max(2, b.x2 - b.x1)}
-              height={H - pad.t - pad.b}
-              className={b.kind === "spam" ? "fill-red-500/15" : "fill-stone-500/15"}
-            >
-              <title>{`${b.name} (${fmtDay(b.start)} – ${b.end ? fmtDay(b.end) : "rolling out"})`}</title>
-            </rect>
-            {b.rolling && (
-              <rect x={b.x1} y={pad.t} width={Math.max(2, b.x2 - b.x1)} height={H - pad.t - pad.b} fill="url(#rolling-hatch)">
-                <title>{`${b.name}: still rolling out`}</title>
-              </rect>
-            )}
-            {b.showLabel && (
-              <text
-                x={b.x1 + 1}
-                y={pad.t - 8}
-                className={`text-[10px] font-semibold ${b.kind === "spam" ? "fill-red-600 dark:fill-red-400" : "fill-stone-500"}`}
-              >
-                {b.kind === "spam" ? "Spam" : "Core"}
-              </text>
-            )}
-          </g>
-        ))}
-        {(max >= 2 ? [0, Math.round(max / 2), max] : [0, max]).map((v) => (
-          <g key={v}>
-            <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className="stroke-line" strokeWidth={1} />
-            <text x={pad.l - 6} y={y(v) + 4} textAnchor="end" className="fill-current text-[11px] opacity-60">
-              {v}
-            </text>
-          </g>
-        ))}
-        {months.map((m) => (
-          <text key={m.d} x={x(m.d)} y={H - 6} textAnchor="middle" className="fill-current text-[11px] opacity-60">
-            {new Date(`${m.d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}
-          </text>
-        ))}
-        <path d={path} fill="none" className="stroke-foreground" strokeWidth={1.5} strokeLinejoin="round" />
-      </svg>
+      {/* Two drawings rather than one scaled down: on a phone the labels would be unreadable. */}
+      <ChartDrawing daily={daily} updates={updates} width={320} height={240} className="sm:hidden" />
+      <ChartDrawing daily={daily} updates={updates} width={800} height={236} className="hidden sm:block" />
       <figcaption className="mt-2 flex flex-wrap gap-4 text-xs text-muted">
         <span>Daily clicks</span>
         <span className="flex items-center gap-1.5">
@@ -391,5 +323,101 @@ function TrafficChart({ daily: raw, updates }: { daily: GscData["daily"]; update
         </span>
       </figcaption>
     </figure>
+  );
+}
+
+function ChartDrawing({
+  daily,
+  updates,
+  width: W,
+  height: H,
+  className,
+}: {
+  daily: GscData["daily"];
+  updates: RankingUpdate[];
+  width: number;
+  height: number;
+  className: string;
+}) {
+  const pad = { l: W < 500 ? 30 : 44, r: 8, t: 26, b: 24 };
+  const hatch = `rolling-hatch-${W}`;
+  const lastDay = daily[daily.length - 1].d;
+  const t0 = Date.parse(`${daily[0].d}T00:00:00Z`);
+  const t1 = Date.parse(`${lastDay}T00:00:00Z`);
+  const max = Math.max(1, ...daily.map((p) => p.c));
+  const xt = (t: number) => pad.l + ((t - t0) / (t1 - t0)) * (W - pad.l - pad.r);
+  const x = (d: string) => xt(Date.parse(`${d}T00:00:00Z`));
+  const y = (v: number) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
+  const path = daily.map((p, i) => `${i ? "L" : "M"}${x(p.d).toFixed(1)},${y(p.c).toFixed(1)}`).join("");
+  const placed = updates
+    .filter(isSearchUpdate)
+    .map((u) => {
+      const rolling = statusOf(u) === "rolling";
+      const s = Math.max(Date.parse(`${u.start}T00:00:00Z`), t0);
+      const e = Math.min(Date.parse(`${u.end ?? lastDay}T00:00:00Z`), t1);
+      return e >= s ? { ...u, rolling, x1: xt(s), x2: xt(e) } : null;
+    })
+    .filter((b) => b !== null)
+    .sort((a, b) => a.x1 - b.x1);
+  // Short label over each band, skipped when it would collide with the previous label.
+  // The last one is kept inside the drawing.
+  const bands = placed.reduce<((typeof placed)[number] & { labelX: number; showLabel: boolean })[]>((acc, b) => {
+    const prev = acc.findLast((a) => a.showLabel);
+    const labelX = Math.min(b.x1 + 1, W - pad.r - 26);
+    return [...acc, { ...b, labelX, showLabel: !prev || labelX - prev.labelX >= 32 }];
+  }, []);
+  // Month names need about 30 units each: skip some where the chart is narrow.
+  const allMonths = daily.filter((p) => p.d.endsWith("-01"));
+  const every = Math.max(1, Math.ceil((allMonths.length * 30) / (W - pad.l - pad.r)));
+  const months = allMonths.filter((_, i) => i % every === 0);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className={`h-auto w-full ${className}`} role="img" aria-label="Daily clicks from Google Search, with Google's spam and core updates">
+      <defs>
+        <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" className="stroke-amber-500/40" strokeWidth={3} />
+        </pattern>
+      </defs>
+      {bands.map((b) => (
+        <g key={b.name}>
+          <rect
+            x={b.x1}
+            y={pad.t}
+            width={Math.max(2, b.x2 - b.x1)}
+            height={H - pad.t - pad.b}
+            className={b.kind === "spam" ? "fill-red-500/15" : "fill-stone-500/15"}
+          >
+            <title>{`${b.name} (${fmtDay(b.start)} – ${b.end ? fmtDay(b.end) : "rolling out"})`}</title>
+          </rect>
+          {b.rolling && (
+            <rect x={b.x1} y={pad.t} width={Math.max(2, b.x2 - b.x1)} height={H - pad.t - pad.b} fill={`url(#${hatch})`}>
+              <title>{`${b.name}: still rolling out`}</title>
+            </rect>
+          )}
+          {b.showLabel && (
+            <text
+              x={b.labelX}
+              y={pad.t - 8}
+              className={`text-[10px] font-semibold ${b.kind === "spam" ? "fill-red-600 dark:fill-red-400" : "fill-stone-500"}`}
+            >
+              {b.kind === "spam" ? "Spam" : "Core"}
+            </text>
+          )}
+        </g>
+      ))}
+      {(max >= 2 ? [0, Math.round(max / 2), max] : [0, max]).map((v) => (
+        <g key={v}>
+          <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className="stroke-line" strokeWidth={1} />
+          <text x={pad.l - 6} y={y(v) + 4} textAnchor="end" className="fill-current text-[11px] opacity-60">
+            {v}
+          </text>
+        </g>
+      ))}
+      {months.map((m) => (
+        <text key={m.d} x={x(m.d)} y={H - 6} textAnchor="middle" className="fill-current text-[11px] opacity-60">
+          {new Date(`${m.d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}
+        </text>
+      ))}
+      <path d={path} fill="none" className="stroke-foreground" strokeWidth={1.5} strokeLinejoin="round" />
+    </svg>
   );
 }

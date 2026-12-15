@@ -85,6 +85,20 @@ function robotsAllows(rules: RobotsRules, path: string): boolean {
   return longest(rules.allow) >= longest(rules.disallow);
 }
 
+async function readRobots(origin: string): Promise<RobotsRules> {
+  try {
+    const robots = await safeFetch(`${origin}/robots.txt`, 5000);
+    if (robots.status === 200) return parseRobots(robots.body);
+  } catch {}
+  return { disallow: [], allow: [], sitemaps: [] };
+}
+
+/** Says which addresses of a site its robots.txt lets us load, to re-read a few pages without a full discovery. */
+export async function robotsFilter(origin: string): Promise<(url: string) => boolean> {
+  const rules = await readRobots(origin);
+  return (url) => robotsAllows(rules, new URL(url).pathname);
+}
+
 // --- sitemaps ---------------------------------------------------------------
 
 function locs(xml: string): string[] {
@@ -297,11 +311,7 @@ export async function discoverSite(start: URL, limits: SitemapLimits = QUICK_LIM
 
   const origin = new URL(home.url).origin;
 
-  let rules: RobotsRules = { disallow: [], allow: [], sitemaps: [] };
-  try {
-    const robots = await safeFetch(`${origin}/robots.txt`, 5000);
-    if (robots.status === 200) rules = parseRobots(robots.body);
-  } catch {}
+  const rules = await readRobots(origin);
   const robotsBlocked = !robotsAllows(rules, "/");
 
   const homepage = extract(home.url, home.status, home.body, origin);

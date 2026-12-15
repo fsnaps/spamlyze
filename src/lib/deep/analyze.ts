@@ -418,3 +418,52 @@ export async function matchPages(
   const byPage = new Map(data.matches.map((m) => [m.page, m.action]));
   return { actionIds: pages.map((_, i) => ids[(byPage.get(i + 1) ?? 0) - 1] ?? null), usage };
 }
+
+// --- Checking a fix --------------------------------------------------------------------
+
+const FixSchema = z.object({
+  pages: z.array(z.object({ page: z.number().int(), result: z.enum(["fixed", "not_fixed", "unclear"]), note: z.string() })),
+});
+
+const FIX_SYSTEM = `You are Spamlyze, an SEO consultant. A site owner says they finished one action of their plan. You get the action and its pages, before (when the action was written) and now. Say for each page whether the action is done.
+
+Rules:
+- Return exactly one entry per page: its number, a result and a note.
+- "fixed": what changed on the page does what the action asks, or removes the problem it describes. "not_fixed": the problem is still there. "unclear": the data can't show it either way.
+- Judge this action only, not the rest of the page. A change that has nothing to do with the action doesn't fix it.
+- now.removed (the page is gone) or now.redirectedTo counts as fixed when the action asks to remove, merge, consolidate or redirect pages. now.noindex counts as fixed when the action asks to noindex. Otherwise, a page that is gone can't show the problem any more: "fixed" only if losing it fits the action.
+- When the action merges pages into one, the page that is kept is fixed once it carries more than it did.
+- Be strict: the owner is told the action is confirmed on your word. Excerpts are cut at 500 characters, so rely on the word count, title, robots and links for the rest of the page, and answer "unclear" rather than guess.
+- note: one short sentence for the owner in plain English: what changed, or what is still missing.
+${UNTRUSTED}`;
+
+export type PageNow = PageData | { removed: true } | { redirectedTo: string };
+export type FixVerdict = { result: "fixed" | "not_fixed" | "unclear"; note: string };
+
+/** Whether an action the owner ticked is done on each page, in the order given. */
+export async function judgeFixes(
+  action: Pick<DeepAnalysis["actions"][number], "title" | "why" | "affectedPattern" | "steps">,
+  pages: { before: PageData; problem: string; now: PageNow }[],
+): Promise<{ verdicts: FixVerdict[]; usage: Usage }> {
+  const { title, why, affectedPattern, steps } = action;
+  const list = pages.map((p, i) => ({
+    page: i + 1,
+    problem: p.problem,
+    before: compactPage(p.before),
+    now: "wordCount" in p.now ? compactPage(p.now) : p.now,
+  }));
+  const { data, usage } = await call(
+    FixSchema,
+    FIX_SYSTEM,
+    `<action>\n${JSON.stringify({ title, why, affectedPattern, steps }, null, 1)}\n</action>\n<pages>\n${JSON.stringify(list)}\n</pages>`,
+    { effort: "low", maxTokens: 6000, timeoutMs: 50_000 },
+  );
+  const byPage = new Map(data.pages.map((v) => [v.page, v]));
+  return {
+    verdicts: pages.map((_, i) => {
+      const v = byPage.get(i + 1);
+      return v ? { result: v.result, note: humanize(v.note) } : { result: "unclear", note: "No verdict returned for this page." };
+    }),
+    usage,
+  };
+}

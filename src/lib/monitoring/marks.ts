@@ -13,7 +13,7 @@ import { MAX_REASON, type MarkInput, type MarkKind, type Marks, type MarkStatus 
 // An action is identified by its stable id, a page by its address: marks outlive the report they
 // were made on, so the next analysis of the site finds them.
 
-type MarkDoc = {
+export type MarkDoc = {
   kind: MarkKind;
   /** Action id, or page key (host and path, no www). */
   ref: string;

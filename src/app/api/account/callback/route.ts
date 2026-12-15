@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_COOKIE, ACCOUNT_NONCE, ACCOUNT_SESSION_DAYS, accountRedirect, makeAccountSession } from "@/lib/account/session";
+import { ACCOUNT_COOKIE, ACCOUNT_NEXT, ACCOUNT_NONCE, ACCOUNT_SESSION_DAYS, accountRedirect, makeAccountSession, safeNext } from "@/lib/account/session";
 import { exchangeCode, readState, revoke } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
 
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   const email = claims.email?.toLowerCase();
   if (claims.aud !== process.env.GOOGLE_OAUTH_CLIENT_ID || !claims.email_verified || !email) return back("failed");
 
-  const res = NextResponse.redirect(`${site.url}/account`);
+  const res = NextResponse.redirect(`${site.url}${safeNext(request.cookies.get(ACCOUNT_NEXT)?.value) ?? "/account"}`);
   res.cookies.set(ACCOUNT_COOKIE, makeAccountSession(email), {
     httpOnly: true,
     secure: true,
@@ -32,5 +32,6 @@ export async function GET(request: NextRequest) {
     path: "/",
   });
   res.cookies.delete({ name: ACCOUNT_NONCE, path: "/api/account" });
+  res.cookies.delete({ name: ACCOUNT_NEXT, path: "/api/account" });
   return res;
 }

@@ -8,6 +8,10 @@ import { site } from "@/lib/site";
 export const ACCOUNT_COOKIE = "sl_account";
 export const ACCOUNT_NONCE = "sl_account_nonce";
 export const ACCOUNT_SESSION_DAYS = 14;
+/** Page to return to after sign-in (the Monitoring subscribe page), when not /account. */
+export const ACCOUNT_NEXT = "sl_account_next";
+export const safeNext = (v: string | null | undefined) =>
+  v && /^\/monitoring\/subscribe(\?[A-Za-z0-9=&_-]{0,80})?$/.test(v) ? v : null;
 export const accountRedirect = () => `${site.url}/api/account/callback`;
 
 const key = () => `account-session:${process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? ""}`;

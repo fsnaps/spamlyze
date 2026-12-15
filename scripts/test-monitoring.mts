@@ -1,0 +1,187 @@
+// Tests the Monitoring subscription (checkout, webhooks, sites) against the Firestore emulator,
+// with a fake Stripe. Run with the emulator up:
+//   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run test:monitoring
+import assert from "node:assert/strict";
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) {
+  console.log("skipped: set FIRESTORE_EMULATOR_HOST to run the monitoring test");
+  process.exit(0);
+}
+process.env.GOOGLE_CLOUD_PROJECT ??= "demo-spamlyze";
+await fetch(
+  `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${process.env.GOOGLE_CLOUD_PROJECT}/databases/(default)/documents`,
+  { method: "DELETE" },
+);
+process.env.STRIPE_SECRET_KEY = "sk_test_fake";
+process.env.BREVO_API_KEY = "test-brevo";
+process.env.MONITORING_STRIPE_PRICE_SOLO = "price_solo";
+process.env.MONITORING_STRIPE_PRICE_TRIO = "price_trio";
+process.env.MONITORING_STRIPE_PRICE_XL = "price_xl";
+process.env.MONITORING_STRIPE_COUPON_FIRST_MONTH = "first40";
+
+// Fake Stripe: prices, a coupon, Checkout sessions and the subscriptions they create.
+type Sub = {
+  id: string;
+  customer: string;
+  status: string;
+  cancel_at_period_end: boolean;
+  metadata: Record<string, string>;
+  items: { data: { price: { id: string }; current_period_end: number }[] };
+};
+const prices: Record<string, { unit_amount: number; currency: string; recurring: { interval: string }; active: boolean }> = {
+  price_solo: { unit_amount: 3900, currency: "usd", recurring: { interval: "month" }, active: true },
+  price_trio: { unit_amount: 8900, currency: "usd", recurring: { interval: "month" }, active: true },
+  price_xl: { unit_amount: 7900, currency: "usd", recurring: { interval: "month" }, active: true },
+};
+const subs = new Map<string, Sub>();
+const sessions = new Map<string, { id: string; metadata: Record<string, string>; subscription: string; args: Record<string, unknown> }>();
+let n = 0;
+const fakeStripe = {
+  customers: { create: async () => ({ id: `cus_${++n}` }) },
+  prices: { retrieve: async (id: string) => prices[id] },
+  coupons: { retrieve: async () => ({ percent_off: 40, duration: "once", valid: true }) },
+  checkout: {
+    sessions: {
+      create: async (args: { mode: string; customer: string; line_items: { price: string }[]; metadata: Record<string, string> }) => {
+        assert.equal(args.mode, "subscription");
+        const id = `cs_test_${++n}`;
+        const sub: Sub = {
+          id: `sub_${n}`,
+          customer: args.customer,
+          status: "incomplete",
+          cancel_at_period_end: false,
+          metadata: args.metadata,
+          items: { data: [{ price: { id: args.line_items[0].price }, current_period_end: 1_900_000_000 }] },
+        };
+        subs.set(sub.id, sub);
+        sessions.set(id, { id, metadata: args.metadata, subscription: sub.id, args });
+        return { id, url: `https://stripe.test/pay/${id}` };
+      },
+      retrieve: async (id: string) => sessions.get(id)!,
+    },
+  },
+  subscriptions: { retrieve: async (id: string) => structuredClone(subs.get(id)!) },
+  billingPortal: { sessions: { create: async (a: { customer: string }) => ({ url: `https://stripe.test/portal/${a.customer}` }) } },
+};
+const emails: string[] = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = input instanceof Request ? input.url : input.toString();
+  if (url === "https://api.brevo.com/v3/smtp/email") {
+    emails.push((JSON.parse(String(init?.body)) as { subject: string }).subject);
+    return Response.json({ messageId: "x" }, { status: 201 });
+  }
+  return realFetch(input, init);
+}) as typeof fetch;
+
+const billing = await import("../src/lib/monitoring/billing");
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+billing.billingDeps.stripe = () => fakeStripe as any;
+const { createMonitoringCheckout, handleMonitoringEvent, fulfillFromRedirect, offerFromDeep, createPortalSession, MonitoringError } = billing;
+const store = await import("../src/lib/monitoring/store");
+const { db } = await import("../src/lib/firebase-admin");
+const { Timestamp } = await import("firebase-admin/firestore");
+
+const rejects = async (p: Promise<unknown>, status: number) => {
+  await assert.rejects(p, (e) => e instanceof MonitoringError && e.status === status);
+};
+const sidOf = (url: string) => url.split("/").pop()!;
+const event = (type: string, object: unknown) => ({ type, data: { object } }) as never;
+const payAndFire = async (sid: string) => {
+  const sub = subs.get(sessions.get(sid)!.subscription)!;
+  sub.status = "active";
+  return handleMonitoringEvent(event("checkout.session.completed", { metadata: sessions.get(sid)!.metadata, subscription: sub.id }));
+};
+
+// Off by default: nothing is sold.
+await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "solo", acceptedNoGuarantee: true }), 404);
+process.env.MONITORING_ENABLED = "true";
+
+// The "no guarantee" box is mandatory, the plan must exist, the Stripe price must match.
+await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "solo", acceptedNoGuarantee: false }), 400);
+await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "gold", acceptedNoGuarantee: true }), 400);
+process.env.MONITORING_SOLO_PRICE_CENTS = "4900";
+await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "solo", acceptedNoGuarantee: true }), 503);
+delete process.env.MONITORING_SOLO_PRICE_CENTS;
+
+// A plain subscription: nothing stored before payment, then mirrored once paid.
+const url = await createMonitoringCheckout({ email: "A@Example.com", planId: "solo", acceptedNoGuarantee: true });
+const sid = sidOf(url);
+assert.equal(sessions.get(sid)!.metadata.email, "a@example.com", "email is normalized");
+assert.equal(sessions.get(sid)!.args.allow_promotion_codes, true, "no offer: promotion codes allowed");
+const subId = sessions.get(sid)!.subscription;
+assert.equal(await handleMonitoringEvent(event("customer.subscription.created", subs.get(subId))), true);
+let doc = (await store.subscriptionsCol().doc(subId).get()).data()!;
+assert.equal(doc.status, "incomplete");
+assert.equal(doc.startedAt, undefined, "not started before payment");
+assert.equal(emails.length, 0);
+assert.equal(await payAndFire(sid), true);
+doc = (await store.subscriptionsCol().doc(subId).get()).data()!;
+assert.equal(doc.status, "active");
+assert.equal(doc.plan, "solo");
+assert.equal(doc.sites, 1);
+assert.equal(doc.pagesPerSite, 500);
+assert.equal(doc.noGuarantee.version, "2026-12-15");
+assert.ok(doc.startedAt, "started");
+assert.equal(emails.length, 1, "admin told once");
+// Replays (webhook + redirect) change nothing.
+assert.equal(await payAndFire(sid), true);
+assert.equal(await fulfillFromRedirect("a@example.com", sid), true);
+assert.equal(await fulfillFromRedirect("someone@else.com", sid), false, "not their session");
+assert.equal(emails.length, 1, "still once");
+// One live subscription per email: changes go through the portal.
+await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "trio", acceptedNoGuarantee: true }), 409);
+assert.match(await createPortalSession("a@example.com"), /^https:\/\/stripe\.test\/portal\/cus_/);
+
+// Sites: room set by the plan, same domain counted once.
+const s1 = await store.addSite(subId, "https://www.Example.com/blog");
+assert.equal(await store.addSite(subId, "example.com"), s1, "same domain");
+await assert.rejects(store.addSite(subId, "other.com"), store.SiteLimitReached);
+// Upgrade to 3 sites in the portal: the price changes, room follows.
+subs.get(subId)!.items.data[0].price.id = "price_trio";
+await handleMonitoringEvent(event("customer.subscription.updated", subs.get(subId)));
+const s2 = await store.addSite(subId, "other.com");
+const s3 = await store.addSite(subId, "third.org");
+assert.equal((await store.subscriptionsCol().doc(subId).get()).get("plan"), "trio");
+// Back to 1 site: the oldest stays, the others pause.
+subs.get(subId)!.items.data[0].price.id = "price_solo";
+await handleMonitoringEvent(event("customer.subscription.updated", subs.get(subId)));
+const statusOf = async (id: string) => (await store.sitesCol().doc(id).get()).data()!;
+assert.equal((await statusOf(s1)).status, "active");
+assert.equal((await statusOf(s2)).pausedReason, "plan_limit");
+assert.equal((await statusOf(s3)).status, "paused");
+// Canceled: every site pauses.
+subs.get(subId)!.status = "canceled";
+await handleMonitoringEvent(event("customer.subscription.deleted", subs.get(subId)));
+assert.equal((await statusOf(s1)).pausedReason, "subscription_ended");
+await assert.rejects(store.addSite(subId, "fourth.net"), store.SiteLimitReached);
+
+// First month -40% after a Deep Report: once, within the offer window, the report's site first.
+const deeps = db().collection("deepReports");
+await deeps.doc("deepFresh1").set({ domain: "shop.example", paidAt: Timestamp.now(), status: "done" });
+await deeps.doc("deepOld001").set({ domain: "old.example", paidAt: Timestamp.fromMillis(Date.now() - 6 * 86_400_000), status: "done" });
+assert.equal(await offerFromDeep("deepOld001"), null, "expired after 5 days");
+assert.equal(await offerFromDeep("nope"), null);
+assert.equal((await offerFromDeep("deepFresh1"))?.percentOff, 40);
+const url2 = await createMonitoringCheckout({ email: "b@example.com", planId: "xl", acceptedNoGuarantee: true, fromDeepId: "deepFresh1" });
+const sess2 = sessions.get(sidOf(url2))!;
+assert.deepEqual(sess2.args.discounts, [{ coupon: "first40" }]);
+assert.equal(sess2.metadata.firstMonthPercentOff, "40");
+await payAndFire(sess2.id);
+const sub2 = (await store.subscriptionsFor("b@example.com"))[0];
+assert.equal(sub2.pagesPerSite, 2500);
+assert.equal(sub2.fromDeepId, "deepFresh1");
+const sites2 = await store.sitesFor(sub2.id);
+assert.deepEqual(sites2.map((s) => [s.domain, s.startDeepId, s.maxPages]), [["shop.example", "deepFresh1", 2500]]);
+assert.equal(await offerFromDeep("deepFresh1"), null, "offer used");
+
+// A failed renewal emails the admin; unrelated invoices are ignored.
+const before = emails.length;
+assert.equal(await handleMonitoringEvent(event("invoice.payment_failed", { amount_due: 7900, parent: { subscription_details: { subscription: sub2.id } } })), true);
+assert.equal(emails.length, before + 1);
+assert.equal(await handleMonitoringEvent(event("invoice.payment_failed", { parent: null })), false);
+// Deep Report checkouts still go to the existing handler.
+assert.equal(await handleMonitoringEvent(event("checkout.session.completed", { metadata: { deepId: "x" } })), false);
+
+console.log("monitoring: all tests passed");
+process.exit(0);

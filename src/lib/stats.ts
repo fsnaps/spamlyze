@@ -17,6 +17,7 @@ export const STAT_KEYS = [
   "signupsWaitlist",
   "signupsReport",
   "signupsMonitoring",
+  "monitoringSubscribed",
   "signupsApi",
   "reportEmails",
   "gscConnected",

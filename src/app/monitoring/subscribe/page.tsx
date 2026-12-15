@@ -1,0 +1,97 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { notFound } from "next/navigation";
+import { accountEmail } from "@/lib/account/session";
+import { fulfillFromRedirect, monitoringEnabled, offerFromDeep } from "@/lib/monitoring/billing";
+import { monitoringPlans } from "@/lib/monitoring/plans";
+import { isLive, sitesFor, subscriptionsFor } from "@/lib/monitoring/store";
+import { ManageBillingButton, SubscribeForm } from "./forms";
+
+// Subscribe to Monitoring, and manage billing once subscribed. Hidden (404) until
+// MONITORING_ENABLED is "true". The dashboard (/monitor) comes in a later step.
+// Public copy rule: no re-check frequency and no guarantee anywhere on this page.
+
+export const metadata: Metadata = { title: "Monitoring", robots: { index: false, follow: false } };
+
+export default function SubscribePage({ searchParams }: PageProps<"/monitoring/subscribe">) {
+  return (
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6">
+      <Suspense fallback={<p className="text-muted">Loading…</p>}>
+        <Subscribe searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitoring/subscribe">["searchParams"] }) {
+  await connection();
+  if (!monitoringEnabled()) notFound();
+  const params = await searchParams;
+  const deepParam = typeof params.deep === "string" ? params.deep : null;
+  const email = await accountEmail();
+  if (!email) {
+    const next = `/monitoring/subscribe${deepParam ? `?deep=${encodeURIComponent(deepParam)}` : ""}`;
+    return (
+      <div className="mx-auto max-w-md text-center">
+        <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
+        <p className="mt-3 text-muted">Sign in to subscribe. Your sites and their follow-up will be on this account.</p>
+        <a href={`/api/account/login?next=${encodeURIComponent(next)}`} className="mt-6 inline-block rounded-full bg-accent px-5 py-2.5 font-medium text-white">
+          Sign in with Google
+        </a>
+        <p className="mt-3 text-xs text-muted">We only read your email address.</p>
+      </div>
+    );
+  }
+
+  // Backup for the Stripe webhook: the buyer just came back from Checkout.
+  if (typeof params.session === "string") await fulfillFromRedirect(email, params.session);
+  const live = (await subscriptionsFor(email)).find((s) => isLive(s.status));
+  if (live) {
+    const plan = monitoringPlans().find((p) => p.id === live.plan);
+    const sites = await sitesFor(live.id);
+    return (
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Your Monitoring subscription</h1>
+        {typeof params.session === "string" && <p className="mt-3 text-green-700 dark:text-green-300">Thank you, your subscription is active.</p>}
+        <p className="mt-3 text-muted">
+          {plan?.name ?? live.plan} · {email}
+          {live.status === "past_due" && " · your last payment failed, please update your card"}
+          {live.cancelAtPeriodEnd && live.currentPeriodEnd && ` · ends on ${live.currentPeriodEnd.toDate().toISOString().slice(0, 10)}`}
+        </p>
+        <h2 className="mt-8 font-semibold">Sites</h2>
+        {sites.length ? (
+          <ul className="mt-2 list-disc pl-5 text-sm">
+            {sites.map((s) => (
+              <li key={s.id}>
+                {s.domain}
+                {s.status === "paused" && <span className="text-muted"> (paused)</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted">No site yet. We&apos;ll be in touch to set up your first site.</p>
+        )}
+        <div className="mt-8">
+          <ManageBillingButton />
+        </div>
+      </div>
+    );
+  }
+
+  const offer = deepParam ? await offerFromDeep(deepParam) : null;
+  return (
+    <div>
+      <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
+      <p className="mt-3 max-w-2xl text-muted">
+        {offer
+          ? `Keep ${offer.domain} under watch, starting from the Deep Report you just bought. `
+          : "We start with a Deep Report of your site. "}
+        Spamlyze then re-checks the actions you mark as done and runs new analyses of your site, including when Google
+        rolls out an update. Cancel anytime.
+      </p>
+      {typeof params.canceled === "string" && <p className="mt-3 text-sm text-muted">Payment canceled. You can try again below.</p>}
+      <SubscribeForm plans={monitoringPlans()} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? 0} />
+    </div>
+  );
+}

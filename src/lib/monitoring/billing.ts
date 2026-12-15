@@ -1,0 +1,254 @@
+import "server-only";
+import type Stripe from "stripe";
+import { FieldValue } from "firebase-admin/firestore";
+import { db } from "@/lib/firebase-admin";
+import { stripe } from "@/lib/stripe";
+import { site } from "@/lib/site";
+import { notifyAdmin } from "@/lib/notify";
+import { track } from "@/lib/stats";
+import {
+  discountedCents,
+  firstMonthPercentOff,
+  getMonitoringPlan,
+  monitoringPlans,
+  NO_GUARANTEE_VERSION,
+  offerDays,
+  type MonitoringPlan,
+  type MonitoringPlanId,
+} from "./plans";
+import { addSite, customersCol, emailKey, isLive, subscriptionsFor, syncSubscription, type SubscriptionSnapshot } from "./store";
+
+// Stripe side of the Monitoring subscription: Checkout (mode subscription), the customer portal
+// (card, invoices, cancellation) and the webhooks that mirror the subscription in Firestore.
+// Everything is off until MONITORING_ENABLED is "true". Prices and the first month coupon are
+// created by hand in Stripe and referenced here by id; checkout refuses them if their amount
+// differs from the price we display.
+
+/** Swappable in tests (fake Stripe). */
+export const billingDeps = { stripe };
+
+import { monitoringEnabled } from "./config";
+export { monitoringEnabled };
+
+const PRICE_ENV: Record<MonitoringPlanId, string> = {
+  solo: "MONITORING_STRIPE_PRICE_SOLO",
+  trio: "MONITORING_STRIPE_PRICE_TRIO",
+  xl: "MONITORING_STRIPE_PRICE_XL",
+};
+const stripePriceId = (plan: MonitoringPlanId) => process.env[PRICE_ENV[plan]] || null;
+/** The plan a Stripe price belongs to (a plan change in the portal swaps the price). */
+export const planOfPrice = (priceId: string | null | undefined): MonitoringPlanId | null =>
+  monitoringPlans().find((p) => priceId && stripePriceId(p.id) === priceId)?.id ?? null;
+
+export class MonitoringError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** The Stripe customer of this email, created once. */
+async function customerFor(email: string): Promise<string> {
+  const ref = customersCol().doc(emailKey(email));
+  const existing = (await ref.get()).get("stripeCustomerId") as string | undefined;
+  if (existing) return existing;
+  const c = await billingDeps.stripe().customers.create(
+    { email, metadata: { kind: "monitoring" } },
+    { idempotencyKey: `monitoring_customer_${emailKey(email)}` },
+  );
+  await ref.set({ email, stripeCustomerId: c.id, createdAt: FieldValue.serverTimestamp() });
+  return c.id;
+}
+
+/** Refuses a Stripe price that doesn't match the plan (wrong amount, currency or interval). */
+async function checkedPrice(plan: MonitoringPlan): Promise<string> {
+  const id = stripePriceId(plan.id);
+  if (!id) throw new MonitoringError("This plan is not available yet.", 503);
+  const price = await billingDeps.stripe().prices.retrieve(id);
+  if (price.unit_amount !== plan.priceCents || price.currency !== "usd" || price.recurring?.interval !== "month" || !price.active) {
+    console.error("monitoring price mismatch", plan.id, id, price.unit_amount, price.currency, price.recurring?.interval);
+    throw new MonitoringError("This plan is not available right now. Please try again later.", 503);
+  }
+  return id;
+}
+
+/**
+ * The first month discount a Deep Report gives: its buyer (whoever holds the report link) can
+ * use it once, within MONITORING_OFFER_DAYS of paying. Returns the coupon id, or null.
+ */
+export async function offerFromDeep(deepId: unknown): Promise<{ deepId: string; domain: string; couponId: string; percentOff: number } | null> {
+  const percentOff = firstMonthPercentOff();
+  const couponId = process.env.MONITORING_STRIPE_COUPON_FIRST_MONTH;
+  if (!percentOff || !couponId || typeof deepId !== "string" || !/^[A-Za-z0-9_-]{6,40}$/.test(deepId)) return null;
+  const deep = (await db().collection("deepReports").doc(deepId).get()).data();
+  const paidAt = deep?.paidAt?.toMillis?.() as number | undefined;
+  if (!deep || !paidAt || deep.monitoringOfferUsedAt || Date.now() - paidAt > offerDays() * 86_400_000) return null;
+  return { deepId, domain: deep.domain as string, couponId, percentOff };
+}
+
+/**
+ * Starts a Stripe Checkout for a Monitoring plan. The "no guarantee" box must have been ticked:
+ * its acceptance travels in the subscription's metadata and is stored with it.
+ */
+export async function createMonitoringCheckout(input: {
+  email: string;
+  planId: unknown;
+  acceptedNoGuarantee: unknown;
+  fromDeepId?: unknown;
+}): Promise<string> {
+  if (!monitoringEnabled()) throw new MonitoringError("Not found.", 404);
+  const plan = getMonitoringPlan(input.planId);
+  if (!plan) throw new MonitoringError("Unknown plan.", 400);
+  if (input.acceptedNoGuarantee !== true) throw new MonitoringError("Please tick the box to continue.", 400);
+  const email = input.email.trim().toLowerCase();
+  if ((await subscriptionsFor(email)).some((s) => isLive(s.status))) {
+    throw new MonitoringError("You already have a Monitoring subscription. Change your plan from “Manage billing”.", 409);
+  }
+  const price = await checkedPrice(plan);
+  const offer = input.fromDeepId ? await offerFromDeep(input.fromDeepId) : null;
+  if (offer) {
+    const coupon = await billingDeps.stripe().coupons.retrieve(offer.couponId);
+    // Only the first month: "once" (shown as "One invoice only" in the dashboard), or repeating for 1 month.
+    const firstMonthOnly = coupon.duration === "once" || (coupon.duration === "repeating" && coupon.duration_in_months === 1);
+    if (coupon.percent_off !== offer.percentOff || !firstMonthOnly || !coupon.valid) {
+      console.error("monitoring coupon mismatch", offer.couponId, coupon.percent_off, coupon.duration);
+      throw new MonitoringError("This offer is not available right now. Please try again later.", 503);
+    }
+  }
+  const metadata = {
+    kind: "monitoring",
+    email,
+    plan: plan.id,
+    noGuaranteeVersion: NO_GUARANTEE_VERSION,
+    noGuaranteeAcceptedAt: String(Date.now()),
+    fromDeepId: offer?.deepId ?? "",
+    firstMonthPercentOff: String(offer?.percentOff ?? 0),
+  };
+  const session = await billingDeps.stripe().checkout.sessions.create({
+    mode: "subscription",
+    customer: await customerFor(email),
+    line_items: [{ price, quantity: 1 }],
+    ...(offer ? { discounts: [{ coupon: offer.couponId }] } : { allow_promotion_codes: true }),
+    metadata,
+    subscription_data: { metadata },
+    success_url: `${site.url}/monitoring/subscribe?session={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${site.url}/monitoring/subscribe?canceled=1${offer ? `&deep=${offer.deepId}` : ""}`,
+  });
+  if (!session.url) throw new Error("Stripe returned no checkout URL");
+  return session.url;
+}
+
+/** Stripe's customer portal (card, invoices, plan change, cancellation) for the signed-in email. */
+export async function createPortalSession(email: string): Promise<string> {
+  if (!monitoringEnabled()) throw new MonitoringError("Not found.", 404);
+  const sub = (await subscriptionsFor(email))[0];
+  if (!sub) throw new MonitoringError("No subscription found for this account.", 404);
+  const session = await billingDeps.stripe().billingPortal.sessions.create({
+    customer: sub.stripeCustomerId,
+    return_url: `${site.url}/monitoring/subscribe`,
+  });
+  return session.url;
+}
+
+/** Reads what we mirror from a Stripe subscription. Null when it isn't a Monitoring one. */
+export function snapshotOf(sub: Stripe.Subscription): SubscriptionSnapshot | null {
+  const item = sub.items.data[0];
+  const plan = planOfPrice(item?.price?.id) ?? (getMonitoringPlan(sub.metadata?.plan)?.id ?? null);
+  if (sub.metadata?.kind !== "monitoring" || !plan) return null;
+  return {
+    id: sub.id,
+    customerId: typeof sub.customer === "string" ? sub.customer : sub.customer.id,
+    status: sub.status,
+    plan,
+    currentPeriodEnd: item?.current_period_end ?? null,
+    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    metadata: sub.metadata,
+  };
+}
+
+/** Mirrors a subscription, and on its first start: the Deep Report's site, the offer used, an admin email. */
+export async function applySubscription(sub: Stripe.Subscription): Promise<boolean> {
+  const snap = snapshotOf(sub);
+  if (!snap) return false;
+  const firstStart = await syncSubscription(snap);
+  if (firstStart) {
+    const plan = getMonitoringPlan(snap.plan)!;
+    const deepId = snap.metadata.fromDeepId;
+    let domain: string | null = null;
+    if (deepId) {
+      const ref = db().collection("deepReports").doc(deepId);
+      domain = ((await ref.get()).get("domain") as string | undefined) ?? null;
+      await ref.update({ monitoringOfferUsedAt: FieldValue.serverTimestamp(), monitoringSubscriptionId: snap.id });
+      if (domain) await addSite(snap.id, domain, deepId).catch((err) => console.error("monitoring first site failed", err));
+    }
+    const pct = Number(snap.metadata.firstMonthPercentOff) || 0;
+    const first = pct ? discountedCents(plan.priceCents, pct) : plan.priceCents;
+    await Promise.all([
+      track({ monitoringSubscribed: 1, revenueCents: first }),
+      notifyAdmin(
+        "deep",
+        `Monitoring subscription: ${snap.metadata.email} · ${plan.name}`,
+        [
+          `Customer: ${snap.metadata.email}`,
+          `Plan: ${plan.name} ($${(plan.priceCents / 100).toFixed(2)}/month)`,
+          pct ? `First month: -${pct}% from Deep Report ${deepId}` : "First month: full price",
+          domain ? `First site: ${domain}` : "No site yet",
+        ],
+        `${site.url}/admin`,
+      ),
+    ]);
+  }
+  return true;
+}
+
+/** Webhook events about Monitoring. Returns false for events that aren't ours. */
+export async function handleMonitoringEvent(event: Stripe.Event): Promise<boolean> {
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object;
+      if (session.metadata?.kind !== "monitoring" || !session.subscription) return false;
+      const id = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
+      return applySubscription(await billingDeps.stripe().subscriptions.retrieve(id));
+    }
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      return applySubscription(event.data.object);
+    case "invoice.payment_failed": {
+      const invoice = event.data.object;
+      const subId = invoice.parent?.subscription_details?.subscription;
+      if (!subId) return false;
+      const id = typeof subId === "string" ? subId : subId.id;
+      const doc = await db().collection("monitoringSubscriptions").doc(id).get();
+      if (!doc.exists) return false;
+      await notifyAdmin(
+        "deep",
+        `Monitoring payment failed: ${doc.get("email")}`,
+        [`Customer: ${doc.get("email")}`, `Amount: $${((invoice.amount_due ?? 0) / 100).toFixed(2)}`, "Stripe retries the card and emails the customer."],
+        `${site.url}/admin`,
+      );
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Backup for the webhook when the buyer lands back from Checkout: applies the session's
+ * subscription if it belongs to the signed-in email.
+ */
+export async function fulfillFromRedirect(email: string, sessionId: unknown): Promise<boolean> {
+  if (typeof sessionId !== "string" || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return false;
+  try {
+    const session = await billingDeps.stripe().checkout.sessions.retrieve(sessionId);
+    if (session.metadata?.kind !== "monitoring" || session.metadata.email !== email.trim().toLowerCase() || !session.subscription) return false;
+    const id = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
+    return applySubscription(await billingDeps.stripe().subscriptions.retrieve(id));
+  } catch (err) {
+    console.error("monitoring redirect fulfill failed", err instanceof Error ? err.message : err);
+    return false;
+  }
+}

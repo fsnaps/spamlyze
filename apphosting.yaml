@@ -101,6 +101,53 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Monitoring subscription. Hidden (pages 404, no checkout, no terms section) until "true".
+  - variable: MONITORING_ENABLED
+    value: "false"
+    availability:
+      - BUILD
+      - RUNTIME
+  # Monthly prices in cents. They must equal the Stripe prices below: checkout refuses a mismatch.
+  - variable: MONITORING_SOLO_PRICE_CENTS
+    value: "3900"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_TRIO_PRICE_CENTS
+    value: "8900"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_XL_PRICE_CENTS
+    value: "7900"
+    availability:
+      - RUNTIME
+  # First month discount after a Deep Report (percent, "0" = off) and how many days it stays valid.
+  - variable: MONITORING_FIRST_MONTH_PERCENT_OFF
+    value: "40"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_OFFER_DAYS
+    value: "5"
+    availability:
+      - RUNTIME
+  # Stripe ids created by hand in the dashboard (recurring monthly USD prices, and a coupon
+  # "40% off, duration once"). Created by fs on 2026-12-15 (coupon limited to the 3
+  # Monitoring products).
+  - variable: MONITORING_STRIPE_PRICE_SOLO
+    value: "price_1UmwS1Lmfqg0mpaPVdRtyD6w"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_STRIPE_PRICE_TRIO
+    value: "price_1UmwSNLmfqg0mpaP1RlSLYra"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_STRIPE_PRICE_XL
+    value: "price_1UmwSkLmfqg0mpaPGeNT8DRj"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_STRIPE_COUPON_FIRST_MONTH
+    value: "BoYqOoRR"
+    availability:
+      - RUNTIME
   - variable: DEEP_REPORT_MODEL
     value: "claude-opus-5-5"
     availability:

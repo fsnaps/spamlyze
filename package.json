@@ -14,6 +14,7 @@
     "api": "tsx --conditions=react-server scripts/api-admin.mts",
     "prospects": "tsx --conditions=react-server scripts/outreach/find-prospects.mts",
     "test:prospects": "tsx --conditions=react-server scripts/outreach/fixture-test.mts",
+    "test:monitoring": "tsx --conditions=react-server scripts/test-monitoring.mts",
     "test:outreach": "tsx --conditions=react-server scripts/test-outreach.mts"
   },
   "dependencies": {

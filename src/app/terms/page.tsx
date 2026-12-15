@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { site } from "@/lib/site";
+import { monitoringEnabled } from "@/lib/monitoring/config";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -85,6 +86,46 @@ export default function TermsPage() {
             requests made after the change: your balance keeps its value in US dollars.
           </li>
         </ul>
+
+        {monitoringEnabled() && (
+          <>
+            <h2 id="monitoring">Monitoring subscription</h2>
+            <ul>
+              <li>
+                Monitoring is a monthly subscription in US dollars, charged through Stripe at the start of
+                each monthly period. It renews automatically until you cancel it. Each plan covers a number
+                of sites and of pages per site, shown when you subscribe.
+              </li>
+              <li>
+                While your subscription is active, we re-check the actions you mark as done and run new
+                analyses of your sites, at times we choose (for example when Google rolls out an update).
+              </li>
+              <li>
+                <strong>No guarantee.</strong> Monitoring suggests preventive actions. It cannot guarantee that
+                your site won&apos;t be affected by a Google update, nor that it will keep or recover its
+                rankings or traffic. You confirm this by ticking the box before paying.
+              </li>
+              <li>
+                You can cancel at any time from &ldquo;Manage billing&rdquo;. The cancellation takes effect at the
+                end of the period already paid, which is not refunded. Plan changes are prorated by Stripe.
+              </li>
+              <li>
+                If you subscribe as a consumer in the European Union, you have 14 days to withdraw. By ticking
+                the box before paying, you ask for the service to start right away: if you withdraw within
+                the 14 days, we refund the price minus the share of the period already used.
+              </li>
+              <li>
+                A first month discount may be offered after a Deep Report. It applies once, to the first
+                month of a new subscription, within the time shown with the offer.
+              </li>
+              <li>
+                If a renewal payment fails, Stripe retries it and we may pause the follow-up of your sites
+                until it is paid. We may change prices with 30 days&apos; notice by email; a new price applies
+                from your next period after that notice.
+              </li>
+            </ul>
+          </>
+        )}
 
         <h2>Liability</h2>
         <p>

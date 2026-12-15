@@ -3,6 +3,7 @@ import { confirmPayment } from "@/lib/deep/job";
 import { fulfillCreditPurchase } from "@/lib/api/purchase";
 import { fulfillTopUpIntent } from "@/lib/api/topup";
 import { stripe } from "@/lib/stripe";
+import { handleMonitoringEvent } from "@/lib/monitoring/billing";
 
 // Backup for the success redirect: starts the report, or credits an API account, even if the
 // buyer closes the tab.
@@ -15,6 +16,8 @@ export async function POST(request: Request) {
   } catch {
     return new Response("Bad signature", { status: 400 });
   }
+  // Monitoring subscriptions (checkout, subscription changes, failed renewals).
+  if (await handleMonitoringEvent(event)) return new Response("ok");
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     const session = event.data.object;
     if (session.metadata?.kind === "api_credits") {

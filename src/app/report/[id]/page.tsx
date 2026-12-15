@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getCheck } from "@/lib/check/run";
+import { ScoreReason } from "@/components/score-reason";
 import { ScoreGauge } from "@/components/score-gauge";
 import { WaitlistForm } from "@/components/waitlist-form";
 import { DeepCheckout } from "@/components/deep-checkout";
@@ -10,7 +11,7 @@ import { formatUsd, LARGE_TIER_MAX_PAGES, tierFor, tierMaxPages } from "@/lib/pr
 import { GscSection } from "@/components/gsc-section";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { getQuickImport } from "@/lib/gsc/imports";
-import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
+import { humanize, SIGNAL_HELP, SIGNAL_LABELS } from "@/lib/check/labels";
 import { coverage, pagesWord, quickHeadline } from "@/lib/check/coverage";
 import { cookies } from "next/headers";
 import { LockedBadge, LockedLines, ReportEmailForm } from "@/components/report-email-form";
@@ -441,6 +442,7 @@ async function Report({
                   </div>
                 )}
                 <p className="leading-relaxed">{humanize(a.summary)}</p>
+                <ScoreReason analysis={a} />
                 <div className="mt-5">
                   <CoverageNote sampled={sampled} c={c} lowScore={a.riskScore < 30} />
                 </div>
@@ -481,6 +483,7 @@ async function Report({
                   </a>
                 </p>
                 <p className="mt-4 leading-relaxed">{humanize(a.summary)}</p>
+                <ScoreReason analysis={a} />
                 <p className="mt-3 text-sm leading-relaxed text-muted">
                   {flagged > 0
                     ? `The sample score rates the ${sampled} ${pagesWord(sampled)} we saw, not your whole site.`
@@ -647,11 +650,20 @@ async function Report({
                 <li key={s.id} className="sl-fade-up px-6 py-5 sm:px-8 sm:py-6" style={{ animationDelay: `${900 + i * 90}ms` }}>
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
-                    {open ? <LevelBadge level={s.level} /> : <LockedBadge />}
+                    {open ? (
+                      <span className="flex shrink-0 items-center gap-3">
+                        {a.scoreVersion && s.level !== "unknown" && <span className="text-sm tabular-nums text-muted">{s.score}/100</span>}
+                        <LevelBadge level={s.level} />
+                      </span>
+                    ) : (
+                      <LockedBadge />
+                    )}
                   </div>
+                  {SIGNAL_HELP[s.id] && <p className="mt-1 text-sm leading-relaxed text-muted">{SIGNAL_HELP[s.id]}</p>}
                   {open ? (
                     <>
-                      <p className="mt-2 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
+                      <h4 className="mt-4 text-sm font-semibold">What we found</h4>
+                      <p className="mt-1 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
                       <UrlList urls={s.exampleUrls} />
                       <SiteWidePages total={c.total} />
                     </>

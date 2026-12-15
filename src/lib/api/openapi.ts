@@ -292,7 +292,7 @@ export const openApiSpec = {
           },
           statusUrl: { type: "string", description: "GET it with your key for progress, then the results (free)." },
           reportUrl: { type: "string", description: "The report as a web page, to share with your client." },
-          analysis: { type: ["object", "null"], description: "Risk score, signals and the action plan (status done only)." },
+          analysis: { type: ["object", "null"], description: "Risk score, signals and the action plan (status done only). Each action has an id that stays the same when the report is updated." },
           metrics: { type: ["object", "null"] },
           pages: { type: "array", items: { type: "object", properties: { url: { type: "string" }, title: { type: "string" }, words: { type: "integer" }, verdict: { type: ["object", "null"] } } } },
           charged: money,

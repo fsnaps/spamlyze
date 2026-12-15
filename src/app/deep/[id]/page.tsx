@@ -8,11 +8,13 @@ import { GscSection } from "@/components/gsc-section";
 import { Badge, ExamplePages, type ExamplePage } from "@/components/deep-report-parts";
 import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
 import { PagesToReview } from "@/components/deep-pages";
-import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
+import { humanize, SIGNAL_HELP, SIGNAL_LABELS } from "@/lib/check/labels";
+import { actionId } from "@/lib/deep/actions";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { PrintButton } from "@/components/print-button";
 import { PurchaseTracker } from "@/components/purchase-tracker";
 import { deepPricing } from "@/lib/pricing";
+import { ScoreReason } from "@/components/score-reason";
 import { ScoreGauge } from "@/components/score-gauge";
 import { confirmPayment, getDeepPages, getDeepReport, isDeepId } from "@/lib/deep/job";
 import { publicStatus } from "@/lib/deep/status";
@@ -281,7 +283,10 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
               </div>
             </div>
           </div>
-          <p className="leading-relaxed">{humanize(a.summary)}</p>
+          <div>
+            <p className="leading-relaxed">{humanize(a.summary)}</p>
+            <ScoreReason analysis={a} />
+          </div>
         </div>
         <QualityBar counts={counts} total={pages.length} />
         <HitContext report={report} score={a.riskScore} reviewed={Math.max(pages.length, report.pagesAnalyzed ?? 0)} />
@@ -318,7 +323,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         </div>
         <ol className="mt-4 space-y-3">
           {a.actions.map((t, i) => (
-            <li key={t.title}>
+            <li key={actionId(t, i)}>
               <details open={i === 0} className="group rounded-2xl border border-line bg-surface">
                 <summary className="break-after-avoid flex cursor-pointer list-none items-start gap-3 p-4 sm:gap-4 sm:p-5 [&::-webkit-details-marker]:hidden">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line text-sm font-semibold tabular-nums">
@@ -366,13 +371,16 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         <div className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
           {signals.map((s) => (
             <details key={s.id} open={s.level === "high" || s.level === "moderate"} className="group">
-              <summary className="break-after-avoid flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+              <summary className="break-after-avoid flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
                 <h3 className="min-w-0 flex-1 font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
+                {a.scoreVersion && s.level !== "unknown" && <span className="text-sm tabular-nums text-muted">{s.score}/100</span>}
                 <Badge value={s.level} />
                 <Chevron />
+                {SIGNAL_HELP[s.id] && <p className="w-full text-sm leading-relaxed text-muted">{SIGNAL_HELP[s.id]}</p>}
               </summary>
               <div className="px-4 pb-5 sm:px-5">
-                <p className="text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{humanize(s.finding)}</p>
+                <Label>What we found</Label>
+                <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{humanize(s.finding)}</p>
                 {s.exampleUrls.length > 0 && (
                   <div className="mt-4 break-inside-avoid">
                     <Label>Example pages</Label>

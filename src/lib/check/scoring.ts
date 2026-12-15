@@ -53,6 +53,16 @@ export function overallScore(signals: { score: number; level: SignalLevel }[]): 
   return clamp(worst + bonus);
 }
 
+/**
+ * The signal behind an overall score that lands in a higher level than any single signal, e.g. 58 (moderate)
+ * raised to 64 (high). Null when the levels agree or the score isn't the one computed above (first reports).
+ */
+export function raisedFrom<T extends { score: number; level: SignalLevel }>(total: number, signals: T[]): T | null {
+  const worst = signals.filter((s) => s.level !== "unknown").sort((a, b) => b.score - a.score)[0];
+  if (!worst || overallScore(signals) !== total || levelFor(worst.score) === levelFor(total)) return null;
+  return worst;
+}
+
 /** Makes signal levels agree with their scores (the model sometimes says "low" for a 45). */
 export function normalizeSignal<T extends { score: number; level: SignalLevel }>(s: T): T {
   if (s.level === "unknown") return { ...s, score: 0 };

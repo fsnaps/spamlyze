@@ -240,6 +240,7 @@ export const deepReportExample = {
     ],
     actions: [
       {
+        id: "5d0c7a91e2b4",
         title: "Consolidate the \"best recipes for\" pages",
         priority: "now",
         effort: "medium",
@@ -254,6 +255,7 @@ export const deepReportExample = {
         affectedUrls: ["https://example.com/best-air-fryer-recipes-for-beginners", "https://example.com/best-slow-cooker-recipes-for-students"],
       },
       {
+        id: "b81f46c03a7d",
         title: "Turn thin \"ideas\" and tag pages into real guides or noindex them",
         priority: "next",
         effort: "low",

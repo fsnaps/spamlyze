@@ -6,6 +6,15 @@ export const SIGNAL_LABELS: Record<string, string> = {
   expired_domain: "Expired domain signals",
 };
 
+/** What each signal means, for someone who doesn't work in SEO. Shown under its name. */
+export const SIGNAL_HELP: Record<string, string> = {
+  scaled_content: "Many similar pages made in bulk, with little that is unique on each one.",
+  thin_doorway: "Pages with very little useful content, or made only to catch a search and send visitors elsewhere.",
+  site_reputation_abuse: "Content from others, unrelated to your site, published to benefit from its good standing with Google.",
+  link_schemes: "Links that are bought, sold or exchanged to rank higher, or paid links not marked as such.",
+  expired_domain: "An old domain name bought and reused for a different topic, to benefit from its past reputation.",
+};
+
 /** How a signal reads inside a sentence ("The worst issue is thin or doorway pages"). */
 const IN_TEXT: Record<string, string> = {
   scaled_content: "scaled content",

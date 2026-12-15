@@ -547,7 +547,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       r.hitAnswer,
       await getRankingUpdates(),
     );
-    const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)));
+    const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions);
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);
     return {
       status: "done",

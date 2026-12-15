@@ -38,7 +38,7 @@ function claudeReply(body: { system: string; messages: { content: string }[] }) 
     const urls = [...input.matchAll(/"url": "([^"]+)"/g)].map((m) => m[1]).slice(1);
     out = { pages: urls.map((url) => ({ url, quality: "good", signals: [], note: "Useful guide." })) };
   } else if (body.system.includes("action plan")) {
-    out = { actions: [{ title: "Keep going", priority: "later", effort: "low", signal: "scaled_content", why: "Fine.", steps: ["Nothing"], affectedPattern: "", affectedUrls: [] }] };
+    out = { actions: [{ title: "Keep going", priority: "later", effort: "low", signal: "scaled_content", why: "Fine.", steps: ["Nothing"], previousId: null, affectedPattern: "", affectedUrls: [] }] };
   } else if (body.system.includes("estimates how exposed")) {
     out = {
       riskScore: 22,

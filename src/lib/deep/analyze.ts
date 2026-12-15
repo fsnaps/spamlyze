@@ -10,6 +10,7 @@ import type { Metrics } from "@/lib/check/metrics";
 import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { statusOf, type RankingUpdate } from "@/lib/gsc/updates";
 import { track } from "@/lib/stats";
+import { actionId, withActionIds } from "./actions";
 
 export const DEEP_MODEL = () => process.env.DEEP_REPORT_MODEL || "claude-opus-5-5";
 
@@ -144,6 +145,8 @@ const ActionSchema = z.object({
   steps: z.array(z.string()),
   affectedPattern: z.string(),
   affectedUrls: z.array(z.string()),
+  /** The id of the previousPlan action this one continues, null for a new one. */
+  previousId: z.string().nullable(),
 });
 const PlanSchema = z.object({ actions: z.array(ActionSchema) });
 
@@ -152,7 +155,8 @@ export type DeepAnalysis = z.infer<typeof OverviewSchema> & {
   riskLevel: "low" | "moderate" | "high";
   /** Scoring version (absent = v1: one free AI number, before 2026-11-25). */
   scoreVersion?: number;
-  actions: z.infer<typeof ActionSchema>[];
+  /** `id` stays the same from one analysis to the next (see actions.ts). Absent on plans before 2026-12-15. */
+  actions: (Omit<z.infer<typeof ActionSchema>, "previousId"> & { id?: string })[];
 };
 
 export type SiteSummaryInput = {
@@ -327,15 +331,30 @@ Rules:
 - Only cite URLs and numbers from the input. Plain English, short sentences.
 - If searchConsole is present, pages that both lost clicks after an update and were rated weak or spammy come first ("now"): list them in affectedUrls and name the update in "why" (e.g. "Most of these pages lost nearly all their clicks after the March 2024 spam update"). Flagged pages without a traffic loss come after.
 - Use googleUpdates for dates: if the clicks lost line up with a core update rather than a spam update, the plan targets overall quality and usefulness, not spam clean-up. If an update is still "rolling", advise waiting until Google says it's finished before big changes made only because of a recent drop.
+- previousPlan, when present, is the plan the owner is already working from: update it, don't rewrite it. Keep an action that still applies, with its title and steps unless the data calls for a change, and set previousId to its id. Two actions are the same when they fix the same problem on the same group of pages, even if you would word them differently. Never use one id twice. Drop an action only when the data shows its problem is gone, and add an action (previousId null) only for a problem the previous plan doesn't cover. Keep the previous order unless the impact has changed. Without previousPlan, previousId is always null.
 - If ownerSaysHitBySpamUpdate is "yes" and the review shows little spam risk, the first action is to find where the drop comes from: compare the drop dates with Google's update dates in Search Console (connect it if searchConsole is absent) and review the pages that lost the most clicks. Don't invent spam problems to explain the drop.
 ${UNTRUSTED}`;
 
-export async function synthesize(input: SiteSummaryInput, knownUrls: Set<string>): Promise<{ analysis: DeepAnalysis; usage: Usage }> {
+/** `previous` is the plan of the last analysis of this site: its actions keep their ids when they still apply. */
+export async function synthesize(
+  input: SiteSummaryInput,
+  knownUrls: Set<string>,
+  previous: DeepAnalysis["actions"] = [],
+): Promise<{ analysis: DeepAnalysis; usage: Usage }> {
   const text = `<review>\n${JSON.stringify(input, null, 1)}\n</review>`;
+  const previousPlan = previous.map((a, i) => ({
+    id: actionId(a, i),
+    title: a.title,
+    priority: a.priority,
+    signal: a.signal,
+    affectedPattern: a.affectedPattern,
+    steps: a.steps,
+  }));
+  const planText = previousPlan.length ? `${text}\n<previousPlan>\n${JSON.stringify(previousPlan, null, 1)}\n</previousPlan>` : text;
   const opts = { effort: "medium" as const, maxTokens: 16000, timeoutMs: 55_000 };
   const [overview, plan] = await Promise.all([
     call(OverviewSchema, OVERVIEW_SYSTEM, text, opts),
-    call(PlanSchema, PLAN_SYSTEM, text, opts),
+    call(PlanSchema, PLAN_SYSTEM, planText, opts),
   ]);
   const urls = (list: string[]) => list.filter((u) => knownUrls.has(u)).slice(0, 5);
   const o = overview.data;
@@ -352,7 +371,11 @@ export async function synthesize(input: SiteSummaryInput, knownUrls: Set<string>
     scoreVersion: SCORE_VERSION,
     summary: humanize(o.summary),
     signals,
-    actions: plan.data.actions.slice(0, 8).map((a) => ({ ...a, affectedUrls: urls(a.affectedUrls), steps: a.steps.slice(0, 4) })),
+    actions: withActionIds(plan.data.actions.slice(0, 8), previousPlan.map((a) => a.id)).map((a) => ({
+      ...a,
+      affectedUrls: urls(a.affectedUrls),
+      steps: a.steps.slice(0, 4),
+    })),
   };
   return {
     analysis,

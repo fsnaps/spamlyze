@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { setMarkAction } from "@/app/monitor/actions";
 import { MAX_REASON, type Mark, type MarkInput, type Marks } from "@/lib/monitoring/mark-types";
 import { PageItem, PagesToReview, type ReviewPage } from "./deep-pages";
@@ -65,6 +65,13 @@ export function MonitorBoard({
   }
 
   const handled = actions.filter((a) => marks.actions[a.id]).length;
+  const rows: ActionProps[] = actions.map((a) => ({
+    action: a,
+    mark: marks.actions[a.id],
+    pageMarks: marks.pages,
+    lossNote,
+    onMark: mark,
+  }));
   const reviewed = otherPages.filter((p) => marks.pages[p.url]).length;
   return (
     <>
@@ -90,9 +97,10 @@ export function MonitorBoard({
 
       <section id="action-plan" className="mt-5 scroll-mt-4">
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>
-        <ol className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
-          {actions.map((a) => (
-            <ActionRow key={a.id} action={a} mark={marks.actions[a.id]} pageMarks={marks.pages} lossNote={lossNote} onMark={mark} />
+        <ActionPanes rows={rows} />
+        <ol className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface lg:hidden print:block">
+          {rows.map((r) => (
+            <ActionRow key={r.action.id} {...r} />
           ))}
         </ol>
       </section>
@@ -130,113 +138,172 @@ export function MonitorBoard({
   );
 }
 
-function ActionRow({
-  action: a,
-  mark,
-  pageMarks,
-  lossNote,
-  onMark,
-}: {
+type ActionProps = {
   action: BoardAction;
   mark?: Mark;
   pageMarks: Marks;
   lossNote?: string;
   onMark: (input: MarkInput) => void;
-}) {
-  const [asking, setAsking] = useState(false);
-  const set = (status: MarkInput["status"], reason?: string) => {
-    setAsking(false);
-    onMark({ kind: "action", ref: a.id, status, reason });
-  };
-  const total = a.pages.length;
-  const ticked = a.pages.filter((p) => pageMarks[p.url]).length;
+};
+
+/** Phones and tablets: one row per action, its details unfold below. */
+function ActionRow(props: ActionProps) {
+  const { action: a, mark, onMark } = props;
   return (
     <li className="flex items-start gap-1 pl-2 sm:pl-3">
-      <MarkButton mark={mark} label={a.title} onClick={() => set(mark ? null : "done")} />
+      <MarkButton mark={mark} label={a.title} onClick={() => onMark({ kind: "action", ref: a.id, status: mark ? null : "done" })} />
       <details className="group min-w-0 flex-1">
         <summary className="flex cursor-pointer list-none items-start gap-3 py-2.5 pr-4 sm:py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
             <h3 className={`text-[15px] font-medium leading-snug sm:text-base ${mark ? "text-muted" : ""}`}>{a.title}</h3>
             <span className="mt-1 flex shrink-0 items-center gap-2 sm:mt-0">
-              {mark ? (
-                <span className="text-xs text-muted">{mark.status === "done" ? "You marked it done" : "You said it doesn't apply"}</span>
-              ) : (
-                <>
-                  <Badge value={a.priority} label={PRIORITY_LABELS[a.priority]} />
-                  {total > 0 && (
-                    <span className="whitespace-nowrap text-xs tabular-nums text-muted">
-                      {ticked ? `${ticked} of ${total}` : total} page{total === 1 ? "" : "s"}
-                    </span>
-                  )}
-                  <span className="inline-block whitespace-nowrap text-xs text-muted first-letter:uppercase">{a.effort} effort</span>
-                </>
-              )}
+              <ActionMeta {...props} />
             </span>
           </span>
           <Chevron />
         </summary>
-        <div className="space-y-5 pb-5 pr-4 sm:pr-6">
-          <div className="pt-1">
-            <MarkChoice
-              mark={mark}
-              label={a.title}
-              // "Doesn't apply" asks why before it is saved.
-              onPick={(status) => (status === "not_applicable" ? setAsking(true) : set(status))}
-            />
-            {mark?.reason && !asking && <p className="mt-2 text-sm text-muted">Your reason: “{mark.reason}”</p>}
-            {asking && (
-              <form
-                className="mt-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const reason = String(new FormData(e.currentTarget).get("reason") ?? "").trim();
-                  if (reason) set("not_applicable", reason);
-                }}
-              >
-                <label htmlFor={`reason-${a.id}`} className="text-sm font-semibold">
-                  Why doesn&apos;t it apply to your site?
-                </label>
-                <p className="mt-1 text-sm text-muted">Your answer is kept with the action, so it can be taken into account.</p>
-                <input
-                  id={`reason-${a.id}`}
-                  name="reason"
-                  required
-                  autoFocus
-                  maxLength={MAX_REASON}
-                  placeholder="For example: these pages are short on purpose"
-                  className="mt-2 w-full rounded-xl border border-line bg-background px-3.5 py-2.5"
-                />
-                <div className="mt-3 flex items-center gap-4">
-                  <button className="rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background">Save</button>
-                  <button type="button" onClick={() => setAsking(false)} className="text-sm underline underline-offset-4">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-          <div>
-            <Label>What to do</Label>
-            <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
-              {a.steps.map((s) => (
-                <li key={s} className="pl-1 [overflow-wrap:anywhere]">
-                  {s}
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div>
-            <Label>Why</Label>
-            <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
-          </div>
-          <div>
-            <Label>Pages concerned</Label>
-            <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{a.affectedPattern}</p>
-            {total > 0 && <ActionPages pages={a.pages} actionMark={mark} marks={pageMarks} onMark={onMark} lossNote={lossNote} />}
-          </div>
+        <div className="pb-5 pr-4 pt-1 sm:pr-6">
+          <ActionDetail {...props} />
         </div>
       </details>
     </li>
+  );
+}
+
+/** Wide screens: every action stays in view on the left, the chosen one opens on the right. */
+function ActionPanes({ rows }: { rows: ActionProps[] }) {
+  // Opens on the first action still to do.
+  const [openId, setOpenId] = useState(() => (rows.find((r) => !r.mark) ?? rows[0])?.action.id);
+  const open = rows.find((r) => r.action.id === openId) ?? rows[0];
+  const panes = useRef<HTMLDivElement>(null);
+  const pick = (id: string) => {
+    setOpenId(id);
+    // Picked from far down a long action: the next one starts at its top.
+    if ((panes.current?.getBoundingClientRect().top ?? 0) < 0) panes.current?.scrollIntoView();
+  };
+  if (!open) return null;
+  return (
+    <div ref={panes} className="mt-3 hidden scroll-mt-4 grid-cols-[21rem_minmax(0,1fr)] items-start gap-5 lg:grid print:hidden">
+      <ol className="sticky top-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        {rows.map((r) => {
+          const { action: a, mark, onMark } = r;
+          const selected = r === open;
+          return (
+            <li key={a.id} className={`flex items-start pl-1.5 ${selected ? "bg-foreground/[0.06] shadow-[inset_3px_0_0_var(--foreground)]" : ""}`}>
+              <MarkButton mark={mark} label={a.title} onClick={() => onMark({ kind: "action", ref: a.id, status: mark ? null : "done" })} />
+              <button
+                type="button"
+                aria-current={selected || undefined}
+                onClick={() => pick(a.id)}
+                className="min-w-0 flex-1 py-2.5 pr-3 text-left"
+              >
+                <span className={`block text-sm font-medium leading-snug ${mark ? "text-muted" : ""}`}>{a.title}</span>
+                <span className="mt-1 flex items-center gap-2">
+                  <ActionMeta {...r} short />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <article key={open.action.id} className="min-w-0 rounded-2xl border border-line bg-surface p-6">
+        <h3 className="text-lg font-semibold leading-snug">{open.action.title}</h3>
+        <p className="mb-4 mt-2 flex items-center gap-2">
+          <ActionMeta {...open} />
+        </p>
+        <ActionDetail {...open} />
+      </article>
+    </div>
+  );
+}
+
+/** Priority, pages and effort, or what the owner answered. */
+function ActionMeta({ action: a, mark, pageMarks, short }: ActionProps & { short?: boolean }) {
+  if (mark) return <span className="text-xs text-muted">{mark.status === "done" ? "You marked it done" : "You said it doesn't apply"}</span>;
+  const total = a.pages.length;
+  const ticked = a.pages.filter((p) => pageMarks[p.url]).length;
+  return (
+    <>
+      <Badge value={a.priority} label={PRIORITY_LABELS[a.priority]} />
+      {total > 0 && (
+        <span className="whitespace-nowrap text-xs tabular-nums text-muted">
+          {ticked ? `${ticked} of ${total}` : total} page{total === 1 ? "" : "s"}
+        </span>
+      )}
+      {!short && <span className="inline-block whitespace-nowrap text-xs text-muted first-letter:uppercase">{a.effort} effort</span>}
+    </>
+  );
+}
+
+/** The owner's answer, then what to do, why, and the pages. */
+function ActionDetail({ action: a, mark, pageMarks, lossNote, onMark }: ActionProps) {
+  const [asking, setAsking] = useState(false);
+  const fieldId = useId();
+  const set = (status: MarkInput["status"], reason?: string) => {
+    setAsking(false);
+    onMark({ kind: "action", ref: a.id, status, reason });
+  };
+  return (
+    <div className="space-y-5">
+      <div>
+        <MarkChoice
+          mark={mark}
+          label={a.title}
+          // "Doesn't apply" asks why before it is saved.
+          onPick={(status) => (status === "not_applicable" ? setAsking(true) : set(status))}
+        />
+        {mark?.reason && !asking && <p className="mt-2 text-sm text-muted">Your reason: “{mark.reason}”</p>}
+        {asking && (
+          <form
+            className="mt-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const reason = String(new FormData(e.currentTarget).get("reason") ?? "").trim();
+              if (reason) set("not_applicable", reason);
+            }}
+          >
+            <label htmlFor={fieldId} className="text-sm font-semibold">
+              Why doesn&apos;t it apply to your site?
+            </label>
+            <p className="mt-1 text-sm text-muted">Your answer is kept with the action, so it can be taken into account.</p>
+            <input
+              id={fieldId}
+              name="reason"
+              required
+              autoFocus
+              maxLength={MAX_REASON}
+              placeholder="For example: these pages are short on purpose"
+              className="mt-2 w-full rounded-xl border border-line bg-background px-3.5 py-2.5"
+            />
+            <div className="mt-3 flex items-center gap-4">
+              <button className="rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background">Save</button>
+              <button type="button" onClick={() => setAsking(false)} className="text-sm underline underline-offset-4">
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+      <div>
+        <Label>What to do</Label>
+        <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
+          {a.steps.map((s) => (
+            <li key={s} className="pl-1 [overflow-wrap:anywhere]">
+              {s}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <Label>Why</Label>
+        <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
+      </div>
+      <div>
+        <Label>Pages concerned</Label>
+        <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{a.affectedPattern}</p>
+        {a.pages.length > 0 && <ActionPages pages={a.pages} actionMark={mark} marks={pageMarks} onMark={onMark} lossNote={lossNote} />}
+      </div>
+    </div>
   );
 }
 

@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Monitoring", robots: { index: false,
 
 export default function MonitorPage({ searchParams }: PageProps<"/monitor">) {
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <Monitor searchParams={searchParams} />
       </Suspense>

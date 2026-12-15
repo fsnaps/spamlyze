@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -9,7 +10,7 @@ import { isLive, sitesFor, subscriptionsFor } from "@/lib/monitoring/store";
 import { ManageBillingButton, SubscribeForm } from "./forms";
 
 // Subscribe to Monitoring, and manage billing once subscribed. Hidden (404) until
-// MONITORING_ENABLED is "true". The dashboard (/monitor) comes in a later step.
+// MONITORING_ENABLED is "true". The dashboard is /monitor.
 // Public copy rule: no re-check frequency and no guarantee anywhere on this page.
 
 export const metadata: Metadata = { title: "Monitoring", robots: { index: false, follow: false } };
@@ -59,6 +60,9 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
           {live.status === "past_due" && " · your last payment failed, please update your card"}
           {live.cancelAtPeriodEnd && live.currentPeriodEnd && ` · ends on ${live.currentPeriodEnd.toDate().toISOString().slice(0, 10)}`}
         </p>
+        <Link href="/monitor" className="mt-6 inline-block rounded-full bg-accent px-5 py-2.5 font-medium text-white">
+          Open your dashboard
+        </Link>
         <h2 className="mt-8 font-semibold">Sites</h2>
         {sites.length ? (
           <ul className="mt-2 list-disc pl-5 text-sm">

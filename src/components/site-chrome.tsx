@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { CookieSettingsLink } from "./analytics";
+import { HeaderAction, HeaderLink } from "./header-action";
 import { site } from "@/lib/site";
 
 export function Logo() {
@@ -16,16 +18,17 @@ export function Logo() {
   );
 }
 
+// A page whose <main> has data-wide (the Monitoring dashboard) gets a header and footer as wide as itself.
+const WIDE = "xl:in-[body:has([data-wide])]:max-w-6xl 2xl:in-[body:has([data-wide])]:max-w-7xl";
+
 export function Header() {
   return (
-    <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5 sm:px-6">
+    <header className={`mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5 sm:px-6 ${WIDE}`}>
       <Logo />
-      <Link
-        href="/#deep-report"
-        className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:border-accent"
-      >
-        Deep Report
-      </Link>
+      {/* The address is only known at request time on some routes. */}
+      <Suspense fallback={<HeaderLink href="/#deep-report" label="Deep Report" />}>
+        <HeaderAction />
+      </Suspense>
     </header>
   );
 }
@@ -33,7 +36,7 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="mt-auto border-t border-line">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className={`mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 ${WIDE}`}>
         <p>
           © 2026 {site.name}. Not affiliated with Google.
         </p>

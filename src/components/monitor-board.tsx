@@ -174,14 +174,26 @@ function PrioritySections({ rows, row }: { rows: ActionProps[]; row: (r: ActionP
   });
 }
 
-/** Phones and tablets: one row per action, its details unfold below. */
+/**
+ * Phones and tablets: one row per action, its details unfold below. While you scroll through them,
+ * the row (tick, number, title) stays at the top of the screen: tap it there to fold the action.
+ */
 function ActionRow(props: ActionProps) {
   const { action: a, mark, onMark } = props;
   return (
     <li className="flex items-start gap-1 pl-2 sm:pl-3">
-      <MarkButton mark={mark} label={a.title} onClick={() => onMark({ kind: "action", ref: a.id, status: mark ? null : "done" })} />
-      <details className="group min-w-0 flex-1">
-        <summary className="flex cursor-pointer list-none items-start gap-3 py-2.5 pr-4 sm:py-3 [&::-webkit-details-marker]:hidden">
+      <div className="sticky top-0 z-10">
+        <MarkButton mark={mark} label={a.title} onClick={() => onMark({ kind: "action", ref: a.id, status: mark ? null : "done" })} />
+      </div>
+      <details
+        className="group min-w-0 flex-1"
+        onToggle={(e) => {
+          // Folded from far down: back to this action, not somewhere further down the page.
+          const row = e.currentTarget.parentElement;
+          if (!e.currentTarget.open && row && row.getBoundingClientRect().top < 0) row.scrollIntoView();
+        }}
+      >
+        <summary className="z-10 flex group-open:sticky group-open:top-0 group-open:bg-surface group-open:border-b group-open:border-line cursor-pointer list-none items-start gap-3 py-2.5 pr-4 sm:py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
             <h3 className={`text-[15px] font-medium leading-snug sm:text-base ${mark ? "text-muted" : ""}`}>
               {props.number}. {a.title}
@@ -192,7 +204,7 @@ function ActionRow(props: ActionProps) {
           </span>
           <Chevron />
         </summary>
-        <div className="pb-5 pr-4 pt-1 sm:pr-6">
+        <div className="pb-5 pr-4 pt-4 sm:pr-6">
           <ActionDetail {...props} />
         </div>
       </details>

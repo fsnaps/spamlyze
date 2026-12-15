@@ -313,14 +313,14 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
 
       <section id="action-plan" className="mt-8 scroll-mt-16">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-2xl font-semibold tracking-tight">Action plan</h2>
+          <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Action plan</h2>
           <ExpandAll target="action-plan" />
         </div>
         <ol className="mt-4 space-y-3">
           {a.actions.map((t, i) => (
             <li key={t.title}>
               <details open={i === 0} className="group rounded-2xl border border-line bg-surface">
-                <summary className="flex cursor-pointer list-none items-start gap-3 p-4 sm:gap-4 sm:p-5 [&::-webkit-details-marker]:hidden">
+                <summary className="break-after-avoid flex cursor-pointer list-none items-start gap-3 p-4 sm:gap-4 sm:p-5 [&::-webkit-details-marker]:hidden">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line text-sm font-semibold tabular-nums">
                     {i + 1}
                   </span>
@@ -334,7 +334,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
                   <Chevron />
                 </summary>
                 <div className="space-y-6 px-4 pb-5 sm:pb-6 sm:pl-16 sm:pr-6">
-                  <div>
+                  <div className="break-inside-avoid">
                     <Label>What to do</Label>
                     <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
                       {t.steps.map((s) => (
@@ -344,11 +344,11 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
                       ))}
                     </ol>
                   </div>
-                  <div>
+                  <div className="break-inside-avoid">
                     <Label>Why</Label>
                     <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{humanize(t.why)}</p>
                   </div>
-                  <div>
+                  <div className="break-inside-avoid">
                     <Label>Pages concerned</Label>
                     <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{t.affectedPattern}</p>
                     {t.affectedUrls.length > 0 && <ExamplePages pages={examples(t.affectedUrls)} lossNote={lossNote} />}
@@ -362,11 +362,11 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
       </section>
 
       <section id="signals" className="mt-12 scroll-mt-16">
-        <h2 className="text-2xl font-semibold tracking-tight">Spam signals</h2>
+        <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Spam signals</h2>
         <div className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
           {signals.map((s) => (
             <details key={s.id} open={s.level === "high" || s.level === "moderate"} className="group">
-              <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+              <summary className="break-after-avoid flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
                 <h3 className="min-w-0 flex-1 font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
                 <Badge value={s.level} />
                 <Chevron />
@@ -374,7 +374,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
               <div className="px-4 pb-5 sm:px-5">
                 <p className="text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{humanize(s.finding)}</p>
                 {s.exampleUrls.length > 0 && (
-                  <div className="mt-4">
+                  <div className="mt-4 break-inside-avoid">
                     <Label>Example pages</Label>
                     <ExamplePages pages={examples(s.exampleUrls)} lossNote={lossNote} />
                   </div>
@@ -400,7 +400,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
       {/* The longest list comes last, so nothing sits out of reach below it. */}
       {flagged.length > 0 && (
         <section id="pages" className="mt-12 scroll-mt-16">
-          <h2 className="text-2xl font-semibold tracking-tight">Pages to review</h2>
+          <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Pages to review</h2>
           <p className="mt-2 text-sm text-muted">
             The {flagged.length} pages we rated weak or spammy
             {flagged.some((p) => lossOf(p.url)) ? ", biggest click losses first" : ""}.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 const COLORS: Record<string, string> = {
   low: "#10b981",
@@ -27,7 +28,16 @@ export function ScoreGauge({ score, level, small }: { score: number; level: stri
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    // Printed before the animation ends, the report still shows the real score.
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      flushSync(() => setValue(score));
+    };
+    window.addEventListener("beforeprint", finish);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("beforeprint", finish);
+    };
   }, [score]);
 
   const color = COLORS[level] ?? "var(--muted)";

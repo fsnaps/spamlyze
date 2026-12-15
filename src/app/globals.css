@@ -164,6 +164,18 @@ button:disabled {
 }
 
 @media print {
+  /* White paper whatever the theme, and colored badges and bars even with "background graphics" off. */
+  :root {
+    --background: #ffffff;
+    --foreground: #1c1917;
+    --muted: #57534e;
+    --surface: #ffffff;
+    --line: #e7e5e4;
+  }
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   body > header,
   body > footer {
     display: none;

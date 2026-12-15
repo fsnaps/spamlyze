@@ -68,7 +68,7 @@ export function ExamplePages({ pages, lossNote }: { pages: ExamplePage[]; lossNo
     <>
       <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
         {pages.map((p) => (
-          <li key={p.url} className="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <li key={p.url} className="flex break-inside-avoid flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <PageLink url={p.url} />
             {(p.loss || p.quality) && (
               <span className="flex shrink-0 items-center gap-2">

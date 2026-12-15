@@ -145,7 +145,7 @@ env:
     availability:
       - RUNTIME
   - variable: MONITORING_STRIPE_COUPON_FIRST_MONTH
-    value: "BoYq0oRR"
+    value: "BoYqOoRR"
     availability:
       - RUNTIME
   - variable: DEEP_REPORT_MODEL

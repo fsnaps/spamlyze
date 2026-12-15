@@ -130,7 +130,7 @@ export function MonitorBoard({
       {error && (
         <p
           role="alert"
-          className="fixed inset-x-4 bottom-4 z-20 mx-auto max-w-md rounded-xl bg-foreground px-4 py-3 text-center text-sm font-medium text-background shadow-lg"
+          className="fixed inset-x-4 bottom-18 z-20 lg:bottom-4 mx-auto max-w-md rounded-xl bg-foreground px-4 py-3 text-center text-sm font-medium text-background shadow-lg"
         >
           {error}
         </p>

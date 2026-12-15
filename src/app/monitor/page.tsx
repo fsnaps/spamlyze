@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { Badge } from "@/components/deep-report-parts";
 import { MonitorBoard, type BoardAction } from "@/components/monitor-board";
+import { SiteBar, type SiteBarItem } from "@/components/site-bar";
 import { accountEmail } from "@/lib/account/session";
 import { humanize } from "@/lib/check/labels";
 import { actionId } from "@/lib/deep/actions";
@@ -80,6 +81,7 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
           with the address of your site and we&apos;ll set it up.
         </p>
       )}
+      <SiteBar sites={sites.map(barItem)} currentId={current?.id} />
     </>
   );
 }
@@ -90,24 +92,38 @@ const SCORE_TEXT: Record<string, string> = {
   high: "text-red-700 dark:text-red-300",
 };
 
-/** One tab per site followed, with its score. Scrolls sideways on a phone. */
+function siteState(s: DashboardSite) {
+  if (s.status === "paused") return "Paused";
+  return s.report?.status === "running" ? "In progress" : "No analysis yet";
+}
+
+function barItem(s: DashboardSite): SiteBarItem {
+  const a = s.status === "paused" ? undefined : s.report?.analysis;
+  return {
+    id: s.id,
+    domain: s.domain,
+    paused: s.status === "paused",
+    value: a ? String(a.riskScore) : siteState(s),
+    valueClass: a ? `font-semibold tabular-nums ${SCORE_TEXT[a.riskLevel] ?? ""}` : "text-muted",
+  };
+}
+
+/** Wide screens: one tab per site followed, with its score. Smaller ones have the SiteBar instead. */
 function SiteTabs({ sites, currentId }: { sites: DashboardSite[]; currentId?: string }) {
   return (
-    <nav aria-label="Your sites" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+    <nav aria-label="Your sites" className="mt-3 hidden flex-wrap gap-2 lg:flex">
       {sites.map((s) => {
         const a = s.report?.analysis;
         const selected = s.id === currentId;
         const body = (
           <>
             <span className="min-w-0 truncate font-medium">{s.domain}</span>
-            {s.status === "paused" ? (
-              <span className="text-xs text-muted">Paused</span>
-            ) : a ? (
+            {s.status !== "paused" && a ? (
               <span className={`font-semibold tabular-nums ${SCORE_TEXT[a.riskLevel] ?? ""}`} aria-label={`risk score ${a.riskScore} out of 100`}>
                 {a.riskScore}
               </span>
             ) : (
-              <span className="text-xs text-muted">{s.report?.status === "running" ? "In progress" : "No analysis yet"}</span>
+              <span className="text-xs text-muted">{siteState(s)}</span>
             )}
           </>
         );

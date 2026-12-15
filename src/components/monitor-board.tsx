@@ -213,7 +213,7 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
   };
   if (!open) return null;
   return (
-    <div ref={panes} className="mt-3 hidden scroll-mt-4 grid-cols-[21rem_minmax(0,1fr)] items-start gap-5 lg:grid print:hidden">
+    <div ref={panes} className="mt-3 hidden scroll-mt-4 grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[25rem_minmax(0,1fr)] items-start gap-5 lg:grid print:hidden">
       <div className="sticky top-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         <PrioritySections rows={rows} row={(r) => {
           const { action: a, mark, onMark } = r;
@@ -320,7 +320,7 @@ function ActionDetail({ action: a, mark, pageMarks, lossNote, onMark }: ActionPr
       </div>
       <div>
         <Label>What to do</Label>
-        <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
+        <ol className="mt-2 max-w-[72ch] list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
           {a.steps.map((s) => (
             <li key={s} className="pl-1 [overflow-wrap:anywhere]">
               {s}
@@ -330,7 +330,7 @@ function ActionDetail({ action: a, mark, pageMarks, lossNote, onMark }: ActionPr
       </div>
       <div>
         <Label>Why</Label>
-        <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
+        <p className="mt-2 max-w-[80ch] text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
       </div>
       <div>
         <Label>Pages concerned</Label>

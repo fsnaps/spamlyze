@@ -54,7 +54,7 @@ export async function GscSection({ connectHref, gsc, result, enabled, upsell, pi
   const message = result ? GSC_MESSAGES[result] : null;
   if (question) {
     return (
-      <section id="search-console" className="scroll-mt-8">
+      <section id="search-console" className="scroll-mt-16">
         <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
           {question}
           {message && (
@@ -74,8 +74,8 @@ export async function GscSection({ connectHref, gsc, result, enabled, upsell, pi
     );
   }
   return (
-    <section id="search-console" className={`${quiet ? "mt-16 sm:mt-20" : "mt-12"} scroll-mt-8`}>
-      <h2 className={quiet ? "text-lg font-semibold" : "text-2xl font-semibold tracking-tight"}>Traffic around Google updates</h2>
+    <section id="search-console" className={`${quiet ? "mt-16 sm:mt-20" : "mt-12"} scroll-mt-16`}>
+      <h2 className={quiet ? "text-lg font-semibold" : "break-after-avoid text-2xl font-semibold tracking-tight"}>Traffic around Google updates</h2>
       {note && <p className="mt-2 text-sm text-muted">{note}</p>}
       {message && (
         <p className="mt-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm" role="status">
@@ -247,10 +247,10 @@ function GscResults({
       </p>
       {gsc.losers && gsc.losers.pages.length > 0 && (
         <div className="mt-8">
-          <h3 className="text-lg font-semibold">Pages that lost the most clicks after the {gsc.losers.update}</h3>
+          <h3 className="break-after-avoid text-lg font-semibold">Pages that lost the most clicks after the {gsc.losers.update}</h3>
           <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
             {gsc.losers.pages.map((p) => (
-              <li key={p.url} className="flex flex-col gap-1.5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <li key={p.url} className="flex break-inside-avoid flex-col gap-1.5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <a href={p.url} rel="nofollow noopener" target="_blank" className="min-w-0 max-w-full [overflow-wrap:anywhere] sm:truncate text-accent underline">
                   {p.url.replace(/^https?:\/\//, "")}
                 </a>
@@ -297,7 +297,7 @@ function TrafficChart({ daily: raw, updates }: { daily: GscData["daily"]; update
   if (daily.length < 2) return null;
   const anyRolling = updates.some((u) => isSearchUpdate(u) && statusOf(u) === "rolling");
   return (
-    <figure className="mt-6 rounded-2xl border border-line bg-surface p-4">
+    <figure className="mt-6 break-inside-avoid rounded-2xl border border-line bg-surface p-4">
       {/* Two drawings rather than one scaled down: on a phone the labels would be unreadable. */}
       <ChartDrawing daily={daily} updates={updates} width={320} height={240} className="sm:hidden" />
       <ChartDrawing daily={daily} updates={updates} width={800} height={236} className="hidden sm:block" />

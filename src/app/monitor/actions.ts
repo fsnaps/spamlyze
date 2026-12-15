@@ -1,6 +1,10 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { z } from "zod";
+import { accountEmail } from "@/lib/account/session";
+import { addCustomerSite, AddSiteError } from "@/lib/monitoring/add-site";
+import { monitoringEnabled } from "@/lib/monitoring/config";
 import { myActiveSite } from "@/lib/monitoring/dashboard";
 import { setMark, UnknownMarkTarget } from "@/lib/monitoring/marks";
 import { MAX_REASON, type MarkInput } from "@/lib/monitoring/mark-types";
@@ -28,4 +32,19 @@ export async function setMarkAction(siteId: string, input: MarkInput): Promise<s
     console.error("monitoring mark failed", site.id, err instanceof Error ? err.message : err);
     return "We couldn't save this change. Please try again.";
   }
+}
+
+/** Adds a site to the signed-in customer's subscription and opens it. Returns an error to show. */
+export async function addSiteAction(_prev: string | null, formData: FormData): Promise<string | null> {
+  const email = await accountEmail();
+  if (!monitoringEnabled() || !email) return "Please sign in again to add a site.";
+  let id: string;
+  try {
+    id = await addCustomerSite(email, String(formData.get("url") ?? ""));
+  } catch (err) {
+    if (err instanceof AddSiteError) return err.message;
+    console.error("monitoring add site failed", err instanceof Error ? err.message : err);
+    return "We couldn't add this site. Please try again.";
+  }
+  redirect(`/monitor?site=${id}`);
 }

@@ -2,6 +2,8 @@
 // with a fake Stripe. Run with the emulator up:
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run test:monitoring
 import assert from "node:assert/strict";
+import dns from "node:dns/promises";
+import { syncBuiltinESMExports } from "node:module";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   console.log("skipped: set FIRESTORE_EMULATOR_HOST to run the monitoring test");
@@ -63,13 +65,28 @@ const fakeStripe = {
   subscriptions: { retrieve: async (id: string) => structuredClone(subs.get(id)!) },
   billingPortal: { sessions: { create: async (a: { customer: string }) => ({ url: `https://stripe.test/portal/${a.customer}` }) } },
 };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(dns as any).lookup = async () => [{ address: "93.184.215.14", family: 4 }];
+syncBuiltinESMExports();
 const emails: string[] = [];
+let siteLoads = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : input.toString();
   if (url === "https://api.brevo.com/v3/smtp/email") {
     emails.push((JSON.parse(String(init?.body)) as { subject: string }).subject);
     return Response.json({ messageId: "x" }, { status: 201 });
+  }
+  // Customer sites: they all answer, except one that blocks crawlers and one that is down.
+  const { hostname, pathname } = new URL(url);
+  if (hostname.endsWith(".test")) {
+    siteLoads++;
+    if (hostname === "down.test") return new Response("oops", { status: 500 });
+    if (pathname === "/robots.txt") return new Response(hostname === "closed.test" ? "User-agent: *\nDisallow: /" : "User-agent: *\nAllow: /");
+    if (pathname.includes("sitemap")) return new Response("not found", { status: 404 });
+    return new Response(`<html><head><title>Shop</title></head><body><h1>Shop</h1><p>${"word ".repeat(300)}</p><a href="/about">a</a></body></html>`, {
+      headers: { "content-type": "text/html" },
+    });
   }
   return realFetch(input, init);
 }) as typeof fetch;
@@ -134,14 +151,14 @@ await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "trio",
 assert.match(await createPortalSession("a@example.com"), /^https:\/\/stripe\.test\/portal\/cus_/);
 
 // Sites: room set by the plan, same domain counted once.
-const s1 = await store.addSite(subId, "https://www.Example.com/blog");
-assert.equal(await store.addSite(subId, "example.com"), s1, "same domain");
+const { id: s1 } = await store.addSite(subId, "https://www.Example.com/blog");
+assert.deepEqual(await store.addSite(subId, "example.com"), { id: s1, created: false }, "same domain");
 await assert.rejects(store.addSite(subId, "other.com"), store.SiteLimitReached);
 // Upgrade to 3 sites in the portal: the price changes, room follows.
 subs.get(subId)!.items.data[0].price.id = "price_trio";
 await handleMonitoringEvent(event("customer.subscription.updated", subs.get(subId)));
-const s2 = await store.addSite(subId, "other.com");
-const s3 = await store.addSite(subId, "third.org");
+const { id: s2 } = await store.addSite(subId, "other.com");
+const { id: s3 } = await store.addSite(subId, "third.org");
 assert.equal((await store.subscriptionsCol().doc(subId).get()).get("plan"), "trio");
 // Back to 1 site: the oldest stays, the others pause.
 subs.get(subId)!.items.data[0].price.id = "price_solo";
@@ -205,9 +222,58 @@ await setMark(site, { kind: "action", ref: "abc123", status: null });
 assert.equal((await marksFor(site.id, ["abc123"], [])).actions.abc123, undefined, "cleared");
 assert.deepEqual(await marksFor(s1, ["abc123", "legacy-2"], [pageUrl]), { actions: {}, pages: {} }, "marks stay on their site");
 
+// A subscriber adds sites from the dashboard.
+const { addCustomerSite, AddSiteError, roomLeft } = await import("../src/lib/monitoring/add-site");
+const addRejects = (email: string, address: string, message: RegExp) =>
+  assert.rejects(addCustomerSite(email, address), (e) => e instanceof AddSiteError && message.test(e.message));
+const trioUrl = await createMonitoringCheckout({ email: "c@example.com", planId: "trio", acceptedNoGuarantee: true });
+await payAndFire(sidOf(trioUrl));
+const trio = (await store.subscriptionsFor("c@example.com"))[0];
+const reportsOf = async (domain: string) => (await deeps.where("domain", "==", domain).get()).docs;
+assert.equal(roomLeft(trio, []), 3);
+await addRejects("nobody@example.com", "new.test", /active Monitoring subscription/);
+await addRejects("c@example.com", "localhost", /public website/);
+await addRejects("c@example.com", "closed.test", /robots\.txt/);
+await addRejects("c@example.com", "down.test", /HTTP 500/);
+assert.equal((await store.sitesFor(trio.id)).length, 0, "a site we can't read takes no place");
+assert.equal((await reportsOf("closed.test")).length, 0);
+
+// Sent twice at once: one site, one report.
+const [x1, x2] = await Promise.all([addCustomerSite("C@example.com", "https://www.new.test/blog"), addCustomerSite("c@example.com", "new.test")]);
+assert.equal(x1, x2);
+const [first, ...others] = await reportsOf("new.test");
+assert.equal(others.length, 0, "the losing request leaves no report behind");
+assert.equal((await statusOf(x1)).startDeepId, first.id);
+assert.equal(first.get("status"), "running");
+assert.equal(first.get("source"), "monitoring");
+assert.equal(first.get("maxPages"), 500, "capped by the plan");
+assert.equal(first.get("email"), "c@example.com");
+assert.equal(await offerFromDeep(first.id), null, "an included report gives no first month offer");
+assert.equal(await addCustomerSite("c@example.com", "new.test"), x1, "already followed: opens it");
+
+// A Deep Report they just bought is the starting point. Someone else's, a smaller or an older one isn't.
+const bought = { domain: "bought.test", email: "C@Example.com", status: "done", finishedAt: Timestamp.now(), maxPages: 500, sitemapUrlCount: 2000 };
+await deeps.doc("boughtSomeoneElse1").set({ ...bought, email: "other@example.com" });
+await deeps.doc("boughtTooSmall0001").set({ ...bought, maxPages: 100 });
+await deeps.doc("boughtTooOld000001").set({ ...bought, finishedAt: Timestamp.fromMillis(Date.now() - 31 * 86_400_000) });
+await deeps.doc("boughtGood00000001").set({ ...bought, finishedAt: Timestamp.fromMillis(Date.now() - 86_400_000) });
+const loadsBefore = siteLoads;
+const boughtSite = await addCustomerSite("c@example.com", "bought.test");
+assert.equal((await statusOf(boughtSite)).startDeepId, "boughtGood00000001");
+assert.equal(siteLoads, loadsBefore, "nothing crawled");
+assert.equal((await reportsOf("bought.test")).length, 4, "no new report");
+
+// A small report that covers the whole site is enough.
+await deeps.doc("boughtWholeSite001").set({ ...bought, domain: "tiny.test", maxPages: 100, sitemapUrlCount: 12 });
+assert.equal((await statusOf(await addCustomerSite("c@example.com", "tiny.test"))).startDeepId, "boughtWholeSite001");
+assert.equal(roomLeft(trio, await store.sitesFor(trio.id)), 0);
+await addRejects("c@example.com", "fourth.test", /follows 3 sites/);
+assert.equal((await reportsOf("fourth.test")).length, 0);
+
 // After sign-in, only our own Monitoring pages are accepted as a destination.
 const { safeNext } = await import("../src/lib/account/session");
 assert.equal(safeNext("/monitor?site=abc"), "/monitor?site=abc");
+assert.equal(safeNext("/monitor?add=1"), "/monitor?add=1");
 assert.equal(safeNext("/monitoring/subscribe"), "/monitoring/subscribe");
 for (const bad of ["/monitor.evil.com", "//evil.com", "/monitor/../admin", "https://evil.com/monitor"]) assert.equal(safeNext(bad), null);
 

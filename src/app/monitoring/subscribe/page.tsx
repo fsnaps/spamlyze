@@ -74,7 +74,7 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-muted">No site yet. We&apos;ll be in touch to set up your first site.</p>
+          <p className="mt-2 text-sm text-muted">No site yet. Add your first one from your dashboard.</p>
         )}
         <div className="mt-8">
           <ManageBillingButton />

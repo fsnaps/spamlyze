@@ -133,7 +133,7 @@ async function DeepView({
                 <DeepHitQuestion id={id} report={report} />
               </div>
             )}
-            <DeepRunner id={id} host={report.domain} initial={publicStatus(report)} serverDriven={report.source === "api"} />
+            <DeepRunner id={id} host={report.domain} initial={publicStatus(report)} serverDriven={report.source === "api"} included={report.source === "monitoring"} />
           </>
         )}
       </div>

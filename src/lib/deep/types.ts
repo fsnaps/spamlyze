@@ -62,8 +62,11 @@ export type DeepReport = {
   error?: string;
   failures?: number;
   refunded?: boolean;
-  /** Paid through the public API: the account charged, and the ledger ref to refund. */
-  source?: "site" | "api";
+  /**
+   * api: paid through the public API, with the account charged and the ledger ref to refund.
+   * monitoring: first report of a subscriber's site, included in the subscription (nothing to refund).
+   */
+  source?: "site" | "api" | "monitoring";
   accountId?: string;
   chargeRef?: string;
   /** Free test report started from /admin: no payment, nothing to refund. */

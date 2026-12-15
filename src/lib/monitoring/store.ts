@@ -143,9 +143,9 @@ export const siteDomain = (input: string) =>
 
 /**
  * Adds a site to a live subscription, within its plan's room. Adding a domain already followed
- * returns that site. Used when subscribing from a Deep Report, and later by the dashboard.
+ * returns that site (created: false). Used when subscribing from a Deep Report, and by the dashboard.
  */
-export async function addSite(subscriptionId: string, domainInput: string, startDeepId: string | null = null): Promise<string> {
+export async function addSite(subscriptionId: string, domainInput: string, startDeepId: string | null = null): Promise<{ id: string; created: boolean }> {
   const domain = siteDomain(domainInput);
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) throw new Error("invalid domain");
   const subRef = subscriptionsCol().doc(subscriptionId);
@@ -154,7 +154,7 @@ export async function addSite(subscriptionId: string, domainInput: string, start
     if (!sub || !isLive(sub.status)) throw new SiteLimitReached("subscription is not live");
     const existing = await tx.get(sitesCol().where("subscriptionId", "==", subscriptionId));
     const same = existing.docs.find((d) => d.get("domain") === domain);
-    if (same) return same.id;
+    if (same) return { id: same.id, created: false };
     if (existing.docs.filter((d) => d.get("status") === "active").length >= sub.sites) throw new SiteLimitReached("no room left");
     const ref = sitesCol().doc();
     const site: Omit<MonitoredSite, "addedAt"> & { addedAt: FieldValue } = {
@@ -168,7 +168,7 @@ export async function addSite(subscriptionId: string, domainInput: string, start
       addedAt: FieldValue.serverTimestamp(),
     };
     tx.set(ref, site);
-    return ref.id;
+    return { id: ref.id, created: true };
   });
 }
 

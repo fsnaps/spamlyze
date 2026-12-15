@@ -3,13 +3,19 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
+import { AddSiteForm } from "@/components/add-site-form";
 import { Badge } from "@/components/deep-report-parts";
+import { DeepRunner } from "@/components/deep-runner";
 import { MonitorBoard, type BoardAction } from "@/components/monitor-board";
 import { SiteBar, type SiteBarItem } from "@/components/site-bar";
 import { accountEmail } from "@/lib/account/session";
 import { humanize } from "@/lib/check/labels";
 import { actionId } from "@/lib/deep/actions";
 import { reviewOf } from "@/lib/deep/review";
+import { publicStatus } from "@/lib/deep/status";
+import { gscEnabled } from "@/lib/gsc/oauth";
+import { deepTasksEnabled } from "@/lib/deep/tasks";
+import { roomLeft } from "@/lib/monitoring/add-site";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { dashboardFor, reviewedPages, type DashboardSite } from "@/lib/monitoring/dashboard";
 import { marksFor } from "@/lib/monitoring/marks";
@@ -50,9 +56,12 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
   const dashboard = await dashboardFor(email);
   if (!dashboard) redirect("/monitoring/subscribe");
   const { subscription, sites } = dashboard;
-  const wanted = (await searchParams).site;
+  const params = await searchParams;
+  const wanted = params.site;
   const active = sites.filter((s) => s.status === "active");
-  const current = active.find((s) => s.id === wanted) ?? active[0];
+  const canAdd = roomLeft(subscription, sites) > 0;
+  const adding = canAdd && (params.add !== undefined || !active.length);
+  const current = adding ? undefined : (active.find((s) => s.id === wanted) ?? active[0]);
 
   return (
     <>
@@ -69,19 +78,24 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
           to keep your sites under watch.
         </p>
       )}
-      {sites.length > 1 && <SiteTabs sites={sites} currentId={current?.id} />}
+      {sites.length + Number(canAdd) > 1 && <SiteTabs sites={sites} currentId={current?.id} canAdd={canAdd} adding={adding} />}
       {current ? (
         <SiteView key={current.id} site={current} />
+      ) : adding ? (
+        <section className="mt-5">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{sites.length ? "Add a site" : "Add your first site"}</h1>
+          <AddSiteForm maxPages={subscription.pagesPerSite} />
+        </section>
       ) : (
         <p className="mt-6 rounded-2xl border border-line bg-surface p-5">
-          No site yet. Write to{" "}
+          Your sites are paused. Questions? Write to{" "}
           <a className="text-accent underline" href={`mailto:${brand.contactEmail}`}>
             {brand.contactEmail}
-          </a>{" "}
-          with the address of your site and we&apos;ll set it up.
+          </a>
+          .
         </p>
       )}
-      <SiteBar sites={sites.map(barItem)} currentId={current?.id} />
+      <SiteBar sites={sites.map(barItem)} currentId={current?.id} canAdd={canAdd} adding={adding} />
     </>
   );
 }
@@ -94,7 +108,7 @@ const SCORE_TEXT: Record<string, string> = {
 
 function siteState(s: DashboardSite) {
   if (s.status === "paused") return "Paused";
-  return s.report?.status === "running" ? "In progress" : "No analysis yet";
+  return s.report?.status === "running" ? "In progress" : s.report?.status === "failed" ? "Not finished" : "No analysis yet";
 }
 
 function barItem(s: DashboardSite): SiteBarItem {
@@ -109,7 +123,7 @@ function barItem(s: DashboardSite): SiteBarItem {
 }
 
 /** Wide screens: one tab per site followed, with its score. Smaller ones have the SiteBar instead. */
-function SiteTabs({ sites, currentId }: { sites: DashboardSite[]; currentId?: string }) {
+function SiteTabs({ sites, currentId, canAdd, adding }: { sites: DashboardSite[]; currentId?: string; canAdd: boolean; adding: boolean }) {
   return (
     <nav aria-label="Your sites" className="mt-3 hidden flex-wrap gap-2 lg:flex">
       {sites.map((s) => {
@@ -143,6 +157,15 @@ function SiteTabs({ sites, currentId }: { sites: DashboardSite[]; currentId?: st
           </Link>
         );
       })}
+      {canAdd && (
+        <Link
+          href="/monitor?add=1"
+          aria-current={adding ? "page" : undefined}
+          className={`flex items-center rounded-xl border px-3.5 py-2 text-sm font-medium transition ${adding ? "border-foreground bg-surface" : "border-dashed border-line text-muted hover:border-foreground/40 hover:text-foreground"}`}
+        >
+          + Add a site
+        </Link>
+      )}
     </nav>
   );
 }
@@ -150,6 +173,31 @@ function SiteTabs({ sites, currentId }: { sites: DashboardSite[]; currentId?: st
 async function SiteView({ site }: { site: DashboardSite }) {
   const { report, startDeepId } = site;
   const a = report?.analysis;
+  if (report && startDeepId && (report.status === "running" || report.status === "failed")) {
+    return (
+      <section className="mt-5">
+        <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{site.domain}</h1>
+        {report.status === "running" && !report.finishedAt && (
+          <p className="mt-1.5 text-sm text-muted">
+            Your action plan shows up here once the first analysis is done.
+            {gscEnabled() && !report.gsc && (
+              <>
+                {" "}
+                For a plan built on your real traffic,{" "}
+                <Link href={`/deep/${startDeepId}`} className="underline underline-offset-4 hover:text-foreground">
+                  connect Search Console
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
+        <div className="mt-4">
+          <DeepRunner id={startDeepId} host={site.domain} initial={publicStatus(report)} serverDriven={deepTasksEnabled()} included={report.source === "monitoring"} />
+        </div>
+      </section>
+    );
+  }
   if (!report || !startDeepId || report.status !== "done" || !a) {
     return (
       <section className="mt-5">

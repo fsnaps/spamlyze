@@ -53,6 +53,10 @@ export type MonitoredSite = {
   pausedReason?: "subscription_ended" | "plan_limit" | null;
   /** Deep Report the site starts from (the one bought before subscribing, or the first one we run). */
   startDeepId: string | null;
+  /** Latest finished follow-up report: the one on the dashboard. Absent until there is one. */
+  currentDeepId?: string | null;
+  /** Last follow-up started, finished or not. */
+  followUpDeepId?: string | null;
   addedAt: Timestamp;
 };
 
@@ -134,6 +138,9 @@ async function fitSites(subscriptionId: string, room: number, maxPages: number) 
   }
   await batch.commit();
 }
+
+/** The report the customer works from. */
+export const deepIdOf = (site: Pick<MonitoredSite, "startDeepId" | "currentDeepId">) => site.currentDeepId ?? site.startDeepId;
 
 export class SiteLimitReached extends Error {}
 

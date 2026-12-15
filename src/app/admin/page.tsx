@@ -5,6 +5,7 @@ import { db } from "@/lib/firebase-admin";
 import { RerunDeepButton } from "./rerun-deep-button";
 import { TestDeepForm } from "./test-deep-form";
 import { calibrationCounts } from "@/lib/check/calibration";
+import { monitoringEnabled } from "@/lib/monitoring/config";
 import { apiCostUsd, lastDays, STAT_KEYS, type DayStats, type StatKey } from "@/lib/stats";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
@@ -30,6 +31,11 @@ export default function AdminPage() {
           <a href="/admin/updates" className="text-accent underline">
             Google updates →
           </a>
+          {monitoringEnabled() && (
+            <a href="/admin/monitoring" className="text-accent underline">
+              Monitoring →
+            </a>
+          )}
           <a href="/admin/outreach" className="text-accent underline">
             Outreach →
           </a>

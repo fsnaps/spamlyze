@@ -101,7 +101,7 @@ export function MonitorBoard({
       <section id="action-plan" className="mt-5 scroll-mt-4">
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>
         <ActionPanes rows={rows} />
-        <div className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface lg:hidden print:block">
+        <div className="mt-4 space-y-5 lg:hidden print:block">
           <PrioritySections rows={rows} row={(r) => <ActionRow key={r.action.id} {...r} />} />
         </div>
       </section>
@@ -140,7 +140,6 @@ export function MonitorBoard({
 }
 
 const PRIORITIES = ["now", "next", "later"];
-const PRIORITY_DOTS: Record<string, string> = { now: "bg-red-500", next: "bg-amber-500", later: "bg-stone-400" };
 
 type ActionProps = {
   action: BoardAction;
@@ -159,14 +158,14 @@ function PrioritySections({ rows, row }: { rows: ActionProps[]; row: (r: ActionP
     if (!group.length) return null;
     return (
       <section key={p} aria-label={PRIORITY_LABELS[p]}>
-        <p className="flex items-center gap-2 border-b border-line bg-foreground/[0.03] px-4 py-2 text-sm font-semibold">
-          <span aria-hidden className={`size-2 rounded-full ${PRIORITY_DOTS[p]}`} />
+        <p className="flex h-7 items-start justify-between px-1 text-sm font-semibold">
           {PRIORITY_LABELS[p]}
-          <span className="ml-auto text-xs font-normal tabular-nums text-muted">
+          <span className="text-xs font-normal leading-5 tabular-nums text-muted">
             {group.filter((r) => r.mark).length} of {group.length}
           </span>
         </p>
-        <ol start={group[0].number} className="divide-y divide-line">
+        {/* No overflow-hidden below lg: it would break the open action's sticky title. */}
+        <ol start={group[0].number} className="divide-y divide-line rounded-2xl border border-line bg-surface lg:overflow-hidden">
           {group.map(row)}
         </ol>
       </section>
@@ -193,7 +192,7 @@ function ActionRow(props: ActionProps) {
           if (!e.currentTarget.open && row && row.getBoundingClientRect().top < 0) row.scrollIntoView();
         }}
       >
-        <summary className="z-10 flex group-open:sticky group-open:top-0 group-open:bg-surface group-open:border-b group-open:border-line cursor-pointer list-none items-start gap-3 py-2.5 pr-4 sm:py-3 [&::-webkit-details-marker]:hidden">
+        <summary className="z-10 flex group-open:sticky group-open:top-0 group-open:rounded-tr-2xl group-open:bg-surface group-open:border-b group-open:border-line cursor-pointer list-none items-start gap-3 py-2.5 pr-4 sm:py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
             <h3 className={`text-[15px] font-medium leading-snug sm:text-base ${mark ? "text-muted" : ""}`}>
               {props.number}. {a.title}
@@ -226,7 +225,7 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
   if (!open) return null;
   return (
     <div ref={panes} className="mt-3 hidden scroll-mt-4 grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[25rem_minmax(0,1fr)] items-start gap-5 lg:grid print:hidden">
-      <div className="sticky top-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="sticky top-4 space-y-5">
         <PrioritySections rows={rows} row={(r) => {
           const { action: a, mark, onMark } = r;
           const selected = r === open;
@@ -250,7 +249,8 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
           );
         }} />
       </div>
-      <article key={open.action.id} className="min-w-0 rounded-2xl border border-line bg-surface p-6">
+      {/* Starts level with the first card, below its section title. */}
+      <article key={open.action.id} className="mt-7 min-w-0 rounded-2xl border border-line bg-surface p-6">
         <h3 className="text-lg font-semibold leading-snug">
           {open.number}. {open.action.title}
         </h3>

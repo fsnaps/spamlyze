@@ -9,6 +9,8 @@ import { Badge, ExamplePages, type ExamplePage } from "@/components/deep-report-
 import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
 import { PagesToReview } from "@/components/deep-pages";
 import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
+import { raisedFrom } from "@/lib/check/scoring";
+import { actionId } from "@/lib/deep/actions";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { PrintButton } from "@/components/print-button";
 import { PurchaseTracker } from "@/components/purchase-tracker";
@@ -263,6 +265,8 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   const lossNote = update ? `Clicks are per 28 days, before and after the ${update}.` : undefined;
   const signals = [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score));
 
+  const raised = a.scoreVersion ? raisedFrom(a.riskScore, a.signals) : null;
+
   return (
     <>
       <OpenDetailsOnPrint />
@@ -281,7 +285,15 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
               </div>
             </div>
           </div>
-          <p className="leading-relaxed">{humanize(a.summary)}</p>
+          <div>
+            <p className="leading-relaxed">{humanize(a.summary)}</p>
+            {raised && (
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                Why {a.riskScore}: the worst signal, {SIGNAL_LABELS[raised.id].toLowerCase()}, scores {raised.score}. Other signals add{" "}
+                {a.riskScore - raised.score} points, because several problems together are riskier than one.
+              </p>
+            )}
+          </div>
         </div>
         <QualityBar counts={counts} total={pages.length} />
         <HitContext report={report} score={a.riskScore} reviewed={Math.max(pages.length, report.pagesAnalyzed ?? 0)} />
@@ -318,7 +330,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         </div>
         <ol className="mt-4 space-y-3">
           {a.actions.map((t, i) => (
-            <li key={t.title}>
+            <li key={actionId(t, i)}>
               <details open={i === 0} className="group rounded-2xl border border-line bg-surface">
                 <summary className="break-after-avoid flex cursor-pointer list-none items-start gap-3 p-4 sm:gap-4 sm:p-5 [&::-webkit-details-marker]:hidden">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line text-sm font-semibold tabular-nums">
@@ -368,6 +380,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
             <details key={s.id} open={s.level === "high" || s.level === "moderate"} className="group">
               <summary className="break-after-avoid flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
                 <h3 className="min-w-0 flex-1 font-semibold">{SIGNAL_LABELS[s.id] ?? s.id}</h3>
+                {a.scoreVersion && s.level !== "unknown" && <span className="text-sm tabular-nums text-muted">{s.score}/100</span>}
                 <Badge value={s.level} />
                 <Chevron />
               </summary>

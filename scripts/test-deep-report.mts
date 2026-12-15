@@ -57,6 +57,8 @@ function claudeReply(body: { system: string; messages: { content: string }[] }) 
           signal: "site_reputation_abuse",
           why: "20 coupon pages are unrelated to the site.",
           steps: ["Noindex /coupons/", "Remove the links from the menu"],
+          // Continues the earlier plan when there is one, like the prompt asks.
+          previousId: input.match(/<previousPlan>[\s\S]*?"id": "([^"]+)"/)?.[1] ?? null,
           affectedPattern: "/coupons/*",
           affectedUrls: ["https://shop.test/coupons/code-1", "https://invented.example/x"],
         },
@@ -166,6 +168,9 @@ assert.equal(r.analysis!.riskScore, 80, "overall score comes from the worst sign
 assert.equal(r.analysis!.riskLevel, "high");
 assert.equal(r.analysis!.signals.length, 5, "one entry per signal");
 assert.deepEqual(r.analysis!.actions[0].affectedUrls, ["https://shop.test/coupons/code-1"], "invented URLs dropped");
+const firstActionId = r.analysis!.actions[0].id;
+assert.match(firstActionId!, /^[0-9a-f]{12}$/, "a new action gets an id");
+assert.ok(!("previousId" in r.analysis!.actions[0]), "the model's own field isn't stored");
 assert.ok(r.usage!.input > 0);
 
 const buyerEmails = () => emails.filter((e) => e.to === "buyer@example.com");
@@ -224,6 +229,7 @@ assert.equal(r.pagesAnalyzed, 77, "only the new pages are reviewed again");
 assert.equal(r.gscMerged, true);
 assert.ok(lastPlanInput.includes('"searchConsole"'), "the plan sees Search Console data");
 assert.ok(lastPlanInput.includes("coupons/code-3") && lastPlanInput.includes('"before": 120'), "losses joined with verdicts");
+assert.equal(r.analysis!.actions[0].id, firstActionId, "an action keeps its id when the plan is rewritten");
 assert.equal(buyerEmails().length, 1, "no second 'ready' email");
 
 // A refresh only updates the figures.
@@ -352,6 +358,25 @@ assert.equal(deepPricing(after, "large").cents, 3900);
 assert.equal(deepPricing(after, "large").promo, null);
 assert.equal(deepPricing(after, "xl").cents, 7900, "XL tier: $79 by default");
 assert.equal(deepPricing(during, "xl").cents, 5900, "$79 at -25% is $59");
+
+// Action ids: known ones are kept once, invented ones are replaced.
+const { actionId, withActionIds } = await import("../src/lib/deep/actions");
+const ids = withActionIds(
+  [{ previousId: "b" }, { previousId: "b" }, { previousId: "made-up" }, { previousId: null }, { previousId: "legacy-1" }],
+  ["legacy-1", "b"],
+).map((a) => a.id);
+assert.equal(ids[0], "b");
+assert.equal(ids[4], "legacy-1");
+assert.ok(ids.slice(1, 4).every((x) => /^[0-9a-f]{12}$/.test(x)));
+assert.equal(new Set(ids).size, 5, "no two actions share an id");
+assert.equal(actionId({}, 0), "legacy-1", "plans from before ids use the position");
+
+// The report explains a score that lands in a higher level than its worst signal.
+const { raisedFrom } = await import("../src/lib/check/scoring");
+const sig = (score: number, level: "low" | "moderate" | "high" | "unknown") => ({ score, level });
+assert.equal(raisedFrom(64, [sig(38, "moderate"), sig(58, "moderate"), sig(3, "low")])?.score, 58);
+assert.equal(raisedFrom(66, [sig(60, "high"), sig(40, "moderate")]), null, "same level: nothing to explain");
+assert.equal(raisedFrom(75, [sig(58, "moderate")]), null, "not the computed score");
 
 console.log("all deep report tests passed", { steps: claudeCalls.length });
 process.exit(0);

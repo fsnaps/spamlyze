@@ -385,3 +385,36 @@ export async function synthesize(
     },
   };
 }
+
+// --- Pages to actions ------------------------------------------------------------------
+
+const MatchSchema = z.object({ matches: z.array(z.object({ page: z.number().int(), action: z.number().int() })) });
+
+const MATCH_SYSTEM = `You are Spamlyze, an SEO consultant. A website review flagged weak pages, and an action plan was written from it. Match every flagged page to the action the owner should do to fix it.
+
+Rules:
+- Return exactly one entry per page: its number, and the number of one action.
+- Go by the fix the page's note asks for first, then by the group of pages the action targets (affectedPattern, steps). The address alone can mislead: a link-heavy list belongs with the action on links, even when it sits in a folder another action targets.
+- When two actions fit, choose the one that fixes the page's main problem. Between equals, choose the first one in the plan.
+- action 0: no action in the plan fixes this page, or its note says nothing needs to change. Don't force a match.
+${UNTRUSTED}`;
+
+export type PageToMatch = { url: string; words: number; signals: string[]; note: string };
+
+/** The id of the action that fixes each page, in the order given. Null when no action does. */
+export async function matchPages(
+  actions: DeepAnalysis["actions"],
+  pages: PageToMatch[],
+): Promise<{ actionIds: (string | null)[]; usage: Usage }> {
+  const ids = actions.map(actionId);
+  const plan = actions.map((a, i) => ({ action: i + 1, title: a.title, affectedPattern: a.affectedPattern, steps: a.steps }));
+  const list = pages.map((p, i) => ({ page: i + 1, ...p }));
+  const { data, usage } = await call(
+    MatchSchema,
+    MATCH_SYSTEM,
+    `<plan>\n${JSON.stringify(plan, null, 1)}\n</plan>\n<pages>\n${JSON.stringify(list, null, 1)}\n</pages>`,
+    { effort: "low", maxTokens: 8000, timeoutMs: 50_000 },
+  );
+  const byPage = new Map(data.matches.map((m) => [m.page, m.action]));
+  return { actionIds: pages.map((_, i) => ids[(byPage.get(i + 1) ?? 0) - 1] ?? null), usage };
+}

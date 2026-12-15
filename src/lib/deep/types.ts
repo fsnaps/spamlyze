@@ -52,6 +52,11 @@ export type DeepReport = {
   analyzeCursor?: number;
   pagesAnalyzed?: number;
   robotsBlocked?: boolean;
+  /**
+   * Set once the plan is written, while its flagged pages are matched to its actions: how many are done.
+   * Part of the "synthesize" phase, so that the public API keeps its list of phases.
+   */
+  matchCursor?: number;
   metrics?: Metrics;
   analysis?: DeepAnalysis;
   error?: string;

@@ -32,10 +32,21 @@ const sitemap = [
 
 const claudeCalls: string[] = [];
 let lastPlanInput = "";
+let matchFails = false;
 function claudeReply(body: { system: string; messages: { content: string }[] }) {
   const input = body.messages[0].content;
   let out: unknown;
-  if (body.system.includes("one by one")) {
+  if (body.system.includes("Match every flagged page")) {
+    claudeCalls.push("match");
+    if (matchFails) return Response.json({ type: "error", error: { type: "invalid_request_error", message: "no" } }, { status: 400 });
+    const pages = JSON.parse(input.match(/<pages>\n([\s\S]*)\n<\/pages>/)![1]) as { page: number; url: string }[];
+    // code-2 fits no action, code-4 gets a number that isn't in the plan, code-5 is forgotten.
+    out = {
+      matches: pages
+        .filter((p) => !p.url.endsWith("code-5"))
+        .map((p) => ({ page: p.page, action: p.url.endsWith("code-2") ? 0 : p.url.endsWith("code-4") ? 9 : 1 })),
+    };
+  } else if (body.system.includes("one by one")) {
     claudeCalls.push("judge");
     const urls = [...input.matchAll(/"url": "([^"]+)"/g)].map((m) => m[1]).slice(1); // skip the homepage
     out = {
@@ -184,6 +195,14 @@ assert.equal(pages.length, 71);
 assert.equal(pages.filter((p) => p.verdict?.quality === "spammy").length, 20);
 assert.ok(r.metrics!.sponsoredOrNofollowShare > 0);
 
+// Flagged pages are matched to the action that fixes them, the others are left alone.
+const matchedIn = async (reportId: string) => (await getDeepPages(reportId)).filter((p) => p.actionId);
+assert.equal(claudeCalls.filter((c) => c === "match").length, 1, "20 flagged pages in one call");
+const matched = await matchedIn(id);
+assert.equal(matched.length, 17, "no match, an unknown action and a forgotten page stay unmatched");
+assert.ok(matched.every((p) => p.url.includes("/coupons/") && p.actionId === firstActionId));
+assert.equal(r.matchCursor, undefined);
+
 // A site that's down fails cleanly, with a user-facing reason.
 const down = await startPaid("https://down.test/");
 const d = (await runStep(down))!;
@@ -200,7 +219,7 @@ const { lastDays, apiCostUsd } = await import("../src/lib/stats");
 const [day] = await lastDays(1);
 assert.equal(day.deepDone, 1);
 assert.equal(day.deepFailed, 1);
-assert.equal(day.opusInputTokens, 7000, "token usage counted per call");
+assert.equal(day.opusInputTokens, 8000, "token usage counted per call");
 assert.ok(apiCostUsd(day) > 0);
 
 // Search Console connected after the report was delivered: the losing pages are added,
@@ -237,6 +256,47 @@ await attachSearchConsole(id, { ...gscData, lostPages: 9 }, losses);
 r = (await getDeepReport(id))!;
 assert.equal(r.status, "done");
 assert.equal(r.gsc!.lostPages, 9);
+
+// Connected while the pages are being matched: the plan is rewritten first, then they are matched again.
+const midMatch = await startPaid("https://shop.test/");
+do r = (await runStep(midMatch))!;
+while (r.status === "running" && r.matchCursor === undefined);
+assert.equal(r.phase, "synthesize");
+const plansBefore = claudeCalls.filter((c) => c === "plan").length;
+await attachSearchConsole(midMatch, gscData, losses.slice(0, 1));
+for (let i = 0; i < 10 && r.status === "running"; i++) r = (await runStep(midMatch))!;
+assert.equal(r.status, "done");
+assert.equal(claudeCalls.filter((c) => c === "plan").length - plansBefore, 1, "the plan takes the new data into account");
+assert.equal((await matchedIn(midMatch)).length, 17);
+
+// Matching fails: the report is delivered all the same, without a refund or a retry.
+matchFails = true;
+const readyBefore = buyerEmails().length;
+const unmatched = await startPaid("https://shop.test/");
+for (let i = 0, s = "running"; i < 30 && s === "running"; i++) s = (r = (await runStep(unmatched))!).status;
+assert.equal(r.status, "done", `ended in ${r.status}: ${r.error}`);
+assert.equal((await matchedIn(unmatched)).length, 0);
+assert.equal(buyerEmails().length - readyBefore, 1, "the 'ready' email still goes out");
+matchFails = false;
+
+// Many flagged pages: 240 per step, in calls of 60.
+const many = await createDeepReport(new URL("https://shop.test/"));
+const manyRef = db().collection("deepReports").doc(many);
+await manyRef.update({ status: "running", phase: "synthesize", matchCursor: 0, analysis: (await getDeepReport(id))!.analysis });
+const thin = db().batch();
+for (let index = 0; index < 250; index++) {
+  const verdict = { url: `https://shop.test/t/${index}`, quality: "weak", signals: [], note: "Thin." };
+  thin.set(manyRef.collection("pages").doc(String(index)), { index, url: verdict.url, wordCount: 50, verdict });
+}
+await thin.commit();
+const matchesBefore = claudeCalls.filter((c) => c === "match").length;
+r = (await runStep(many))!;
+assert.equal(r.status, "running");
+assert.equal(r.matchCursor, 240);
+r = (await runStep(many))!;
+assert.equal(r.status, "done");
+assert.equal(claudeCalls.filter((c) => c === "match").length - matchesBefore, 5);
+assert.equal((await matchedIn(many)).length, 250);
 
 // Connected before the job starts: losing pages are crawled first.
 const early = await startPaid("https://shop.test/");

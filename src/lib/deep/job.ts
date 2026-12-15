@@ -8,7 +8,7 @@ import { computeMetrics } from "@/lib/check/metrics";
 import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { stripe } from "@/lib/stripe";
-import { buildSummaryInput, DEEP_MODEL, judgePages, synthesize, type PageVerdict } from "./analyze";
+import { buildSummaryInput, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { sendDeepReady, sendDeepStarted } from "./emails";
 import { enqueueDeepStep } from "./tasks";
 import { gscEnabled } from "@/lib/gsc/oauth";
@@ -43,6 +43,9 @@ const JUDGE_BATCH = 15;
 const JUDGE_BATCHES_PER_STEP = 2;
 /** Big reports (XL tier) review more pages per step, in parallel: same time per step, half the steps. */
 const judgeBatchesPerStep = (r: DeepReport) => (maxPagesOf(r) > LARGE_TIER_MAX_PAGES ? 4 : JUDGE_BATCHES_PER_STEP);
+/** Flagged pages matched to an action per Claude call, and calls per step, in parallel. */
+const MATCH_BATCH = 60;
+const MATCH_BATCHES_PER_STEP = 4;
 const LEASE_MS = 75_000;
 const MAX_FAILURES = 5;
 /** Losing pages from Search Console put first in any tier, and the most added on top of a finished crawl. */
@@ -210,6 +213,7 @@ export async function restartDeepReport(id: string): Promise<boolean> {
     pagesCrawled: reset,
     analyzeCursor: reset,
     pagesAnalyzed: reset,
+    matchCursor: reset,
     retryIndexes: reset,
     crawlErrors: reset,
     sitemapErrors: reset,
@@ -239,7 +243,8 @@ function lossUrls(r: DeepReport): string[] {
 
 /** Folds the losing pages into the job, whatever phase it's in. Runs under the lease. */
 function mergeGsc(r: DeepReport): Patch {
-  const done = { gscPending: false, gscMerged: true };
+  // The plan changes with the new data: pages are matched again once it is rewritten.
+  const done = { gscPending: false, gscMerged: true, matchCursor: FieldValue.delete() };
   const urls = r.urls;
   // Not discovered yet: discover() puts the losing pages first.
   if (!urls || r.phase === "discover") return done;
@@ -332,7 +337,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
     }
     // A report updated with Search Console data was already delivered once: no second email.
     if (patch.status === "done" && !report.finishedAt && !report.rerunAt) {
-      const analysis = patch.analysis as { riskScore: number; riskLevel: string } | undefined;
+      const analysis = (patch.analysis ?? report.analysis) as { riskScore: number; riskLevel: string } | undefined;
       await Promise.all([
         report.email ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc)) : null,
         track({ deepDone: 1 }),
@@ -394,6 +399,57 @@ async function refund(id: string, report: DeepReport) {
 }
 
 type Patch = Record<string, unknown>;
+
+const finished = (): Patch => ({
+  status: "done",
+  phase: "done",
+  matchCursor: FieldValue.delete(),
+  finishedAt: FieldValue.serverTimestamp(),
+});
+
+const isFlagged = (p: DeepPage) => p.verdict?.quality === "weak" || p.verdict?.quality === "spammy";
+
+/**
+ * Last part of the job: stores on each flagged page the action that fixes it. The report is complete
+ * without it, so a failed call leaves its pages unmatched instead of holding the report back.
+ */
+async function matchStep(id: string, r: DeepReport, cursor: number): Promise<Patch> {
+  const flagged = (await getDeepPages(id)).filter(isFlagged);
+  const slice = flagged.slice(cursor, cursor + MATCH_BATCH * MATCH_BATCHES_PER_STEP);
+  const batches: DeepPage[][] = [];
+  for (let i = 0; i < slice.length; i += MATCH_BATCH) batches.push(slice.slice(i, i + MATCH_BATCH));
+  const results = await Promise.allSettled(
+    batches.map((b) =>
+      matchPages(
+        r.analysis!.actions,
+        b.map((p) => ({ url: p.url, words: p.wordCount, signals: p.verdict!.signals, note: p.verdict!.note })),
+      ),
+    ),
+  );
+  const write = db().batch();
+  const usage = { input: 0, output: 0 };
+  results.forEach((res, bi) => {
+    if (res.status === "rejected") {
+      console.error("deep: pages not matched to actions", id, batches[bi].length, res.reason instanceof Error ? res.reason.message : res.reason);
+    } else {
+      usage.input += res.value.usage.input;
+      usage.output += res.value.usage.output;
+    }
+    batches[bi].forEach((p, i) => {
+      const action = res.status === "fulfilled" ? res.value.actionIds[i] : null;
+      // Cleared when unmatched: the page may hold an action of the previous plan.
+      write.update(pagesOf(id).doc(String(p.index)), { actionId: action ?? FieldValue.delete() });
+    });
+  });
+  await write.commit();
+  if (r.accountId && usage.input) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);
+  const next = cursor + slice.length;
+  return {
+    "usage.input": FieldValue.increment(usage.input),
+    "usage.output": FieldValue.increment(usage.output),
+    ...(next < flagged.length ? { matchCursor: next } : finished()),
+  };
+}
 
 const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise<Patch>> = {
   async discover(id, r) {
@@ -520,6 +576,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
   },
 
   async synthesize(id, r) {
+    if (r.matchCursor !== undefined && r.analysis) return matchStep(id, r, r.matchCursor);
     const all = await getDeepPages(id);
     const homepage = all.find((p) => p.index === 0)!;
     const rest = all.filter((p) => p.index !== 0);
@@ -550,11 +607,10 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
     const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions);
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);
     return {
-      status: "done",
-      phase: "done",
       metrics,
       analysis,
-      finishedAt: FieldValue.serverTimestamp(),
+      // Then one more step or so to match the flagged pages to the plan. Nothing flagged: delivered now.
+      ...(analysis.actions.length && all.some(isFlagged) ? { matchCursor: 0 } : finished()),
       "usage.input": FieldValue.increment(usage.input),
       "usage.output": FieldValue.increment(usage.output),
     };

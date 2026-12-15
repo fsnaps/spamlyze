@@ -309,6 +309,17 @@ assert.equal(claudeCalls.filter((c) => c === "judge").length - judgesBefore, Mat
 assert.ok(xlSteps <= 1 + Math.ceil(2499 / 30) + Math.ceil(2500 / 60) + 2, `XL took ${xlSteps} steps`);
 assert.equal((await getDeepPages(xl)).filter((p) => p.verdict).length, 2500);
 
+// 500 pages chosen on a 3,000-page site: the pages losing clicks first (up to half the tier), then a spread sample.
+const bigLosses = Array.from({ length: 400 }, (_, i) => ({ url: `https://big.test/p/${i * 7}`, before: 900 - i, after: 10 }));
+const sampled500 = await startPaid("https://big.test/", { tier: "large", maxPages: 500, priceCents: 3900 });
+await attachSearchConsole(sampled500, gscData, bigLosses);
+r = (await runStep(sampled500))!; // folds in (nothing crawled yet)
+r = (await runStep(sampled500))!; // discover
+assert.equal(r.urls!.length, 500, "capped at 500 pages");
+assert.deepEqual(r.urls!.slice(1, 251), bigLosses.slice(0, 250).map((l) => l.url), "250 losing pages right after the homepage");
+assert.equal(new Set(r.urls!.map(pageKey)).size, 500, "no duplicates");
+assert.ok(r.urls!.slice(251).some((u) => Number(u.split("/p/")[1]) > 2900), "the rest is spread across the sitemap");
+
 // Pricing tiers
 const { tierFor, deepPricing } = await import("../src/lib/pricing");
 assert.equal(tierFor(99), "small", "99 sitemap URLs + homepage = 100 pages");
@@ -321,6 +332,10 @@ assert.equal(tierFor(500), "xl", "over 500 pages: the XL tier");
 assert.equal(tierFor(2497), "xl");
 assert.equal(tierFor(40_000), "xl", "bigger sites get a 2,500-page sample");
 assert.equal(tierFor(800, true), "xl", "the no-sitemap checkbox never downgrades a big site");
+assert.equal(tierFor(800, false, true), "large", "a big site can choose a 500-page review");
+assert.equal(tierFor(40_000, false, true), "large");
+assert.equal(tierFor(200, false, true), "large", "no effect under 500 pages");
+assert.equal(tierFor(20, false, true), "small");
 Object.assign(process.env, {
   DEEP_REPORT_SMALL_PRICE_CENTS: "1900",
   DEEP_REPORT_PRICE_CENTS: "3900",

@@ -73,7 +73,7 @@ const faqs = [
   },
   {
     q: "What's in the Deep Report?",
-    a: "Up to 2,500 pages reviewed one by one, your Search Console data built into the analysis, a risk score for each spam policy, a prioritized action plan with the exact pages to fix, and a PDF export. It's a one-time payment, priced by size: one price up to 100 pages, another up to 500, a third up to 2,500. We count the pages in your sitemap before checkout, and you get a full refund if we can't analyze your site.",
+    a: "Up to 2,500 pages reviewed one by one, your Search Console data built into the analysis, a risk score for each spam policy, a prioritized action plan with the exact pages to fix, and a PDF export. It's a one-time payment, priced by size: one price up to 100 pages, another up to 500, a third up to 2,500. We count the pages in your sitemap before checkout (a site over 500 pages can also choose a 500-page review, starting with the pages losing clicks in Search Console), and you get a full refund if we can't analyze your site.",
   },
   {
     q: "Is there an API?",

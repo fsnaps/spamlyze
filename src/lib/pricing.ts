@@ -35,11 +35,12 @@ export const formatPages = (n: number) => n.toLocaleString("en-US");
  * Picks the tier from the number of URLs in the sitemap (homepage counted on top).
  * Without a sitemap we can't count: the small tier, unless the buyer asked for the large one.
  * A buyer can always pick the large tier, never a smaller tier than the sitemap calls for.
- * Over 500 pages it's the XL tier, which reviews up to 2,500 (a sample of them on bigger sites).
+ * Over 500 pages it's the XL tier, which reviews up to 2,500 (a sample of them on bigger sites),
+ * unless the buyer chose to review only 500 of them (`wantsSample`): then it's the large tier.
  */
-export function tierFor(sitemapUrlCount: number | null | undefined, wantsLarge = false): DeepTier {
+export function tierFor(sitemapUrlCount: number | null | undefined, wantsLarge = false, wantsSample = false): DeepTier {
   const pages = typeof sitemapUrlCount === "number" ? sitemapUrlCount + 1 : 0;
-  if (pages > LARGE_TIER_MAX_PAGES) return "xl";
+  if (pages > LARGE_TIER_MAX_PAGES) return wantsSample ? "large" : "xl";
   if (wantsLarge || pages > SMALL_TIER_MAX_PAGES) return "large";
   return "small";
 }

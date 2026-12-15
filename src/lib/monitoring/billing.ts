@@ -110,7 +110,9 @@ export async function createMonitoringCheckout(input: {
   const offer = input.fromDeepId ? await offerFromDeep(input.fromDeepId) : null;
   if (offer) {
     const coupon = await billingDeps.stripe().coupons.retrieve(offer.couponId);
-    if (coupon.percent_off !== offer.percentOff || coupon.duration !== "once" || !coupon.valid) {
+    // Only the first month: "once" (shown as "One invoice only" in the dashboard), or repeating for 1 month.
+    const firstMonthOnly = coupon.duration === "once" || (coupon.duration === "repeating" && coupon.duration_in_months === 1);
+    if (coupon.percent_off !== offer.percentOff || !firstMonthOnly || !coupon.valid) {
       console.error("monitoring coupon mismatch", offer.couponId, coupon.percent_off, coupon.duration);
       throw new MonitoringError("This offer is not available right now. Please try again later.", 503);
     }

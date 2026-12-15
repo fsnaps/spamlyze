@@ -130,8 +130,8 @@ env:
     availability:
       - RUNTIME
   # Stripe ids created by hand in the dashboard (recurring monthly USD prices, and a coupon
-  # "40% off, duration once"). Prices created by fs on 2026-12-15; fill in the coupon before
-  # turning MONITORING_ENABLED on.
+  # "40% off, duration once"). Created by fs on 2026-12-15 (coupon limited to the 3
+  # Monitoring products).
   - variable: MONITORING_STRIPE_PRICE_SOLO
     value: "price_1UmwS1Lmfqg0mpaPVdRtyD6w"
     availability:
@@ -144,10 +144,10 @@ env:
     value: "price_1UmwSkLmfqg0mpaPGeNT8DRj"
     availability:
       - RUNTIME
-  # - variable: MONITORING_STRIPE_COUPON_FIRST_MONTH
-  #   value: "..."
-  #   availability:
-  #     - RUNTIME
+  - variable: MONITORING_STRIPE_COUPON_FIRST_MONTH
+    value: "BoYq0oRR"
+    availability:
+      - RUNTIME
   - variable: DEEP_REPORT_MODEL
     value: "claude-opus-5-5"
     availability:

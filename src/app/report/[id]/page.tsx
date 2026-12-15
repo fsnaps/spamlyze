@@ -11,7 +11,7 @@ import { formatUsd, LARGE_TIER_MAX_PAGES, tierFor, tierMaxPages } from "@/lib/pr
 import { GscSection } from "@/components/gsc-section";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { getQuickImport } from "@/lib/gsc/imports";
-import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
+import { humanize, SIGNAL_HELP, SIGNAL_LABELS } from "@/lib/check/labels";
 import { coverage, pagesWord, quickHeadline } from "@/lib/check/coverage";
 import { cookies } from "next/headers";
 import { LockedBadge, LockedLines, ReportEmailForm } from "@/components/report-email-form";
@@ -659,9 +659,11 @@ async function Report({
                       <LockedBadge />
                     )}
                   </div>
+                  {SIGNAL_HELP[s.id] && <p className="mt-1 text-sm leading-relaxed text-muted">{SIGNAL_HELP[s.id]}</p>}
                   {open ? (
                     <>
-                      <p className="mt-2 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
+                      <h4 className="mt-4 text-sm font-semibold">What we found</h4>
+                      <p className="mt-1 text-sm leading-relaxed text-muted">{humanize(s.finding)}</p>
                       <UrlList urls={s.exampleUrls} />
                       <SiteWidePages total={c.total} />
                     </>

@@ -80,4 +80,9 @@ export type DeepReport = {
 };
 
 /** One crawled page, stored in deepReports/{id}/pages/{index}. */
-export type DeepPage = PageData & { index: number; verdict?: PageVerdict };
+export type DeepPage = PageData & {
+  index: number;
+  verdict?: PageVerdict;
+  /** The action of the plan that deals with this page. Absent when no action was matched to it. */
+  actionId?: string;
+};

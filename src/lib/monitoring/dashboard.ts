@@ -32,7 +32,7 @@ async function viewableReport(id: string, email: string): Promise<DeepReport | n
 
 /** The pages of a report without their text: lighter than the full documents on a 2,500 page site. */
 export async function reviewedPages(deepId: string): Promise<ReviewedPage[]> {
-  const snap = await db().collection("deepReports").doc(deepId).collection("pages").orderBy("index").select("url", "wordCount", "verdict").get();
+  const snap = await db().collection("deepReports").doc(deepId).collection("pages").orderBy("index").select("url", "wordCount", "verdict", "actionId").get();
   return snap.docs.map((d) => d.data() as ReviewedPage);
 }
 

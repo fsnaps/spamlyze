@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { SIGNAL_LABELS } from "@/lib/check/labels";
-import type { MarkInput, Marks } from "@/lib/monitoring/mark-types";
+import type { Mark, MarkInput, Marks } from "@/lib/monitoring/mark-types";
 import { Badge, ClickDrop, PageLink } from "./deep-report-parts";
 import { MarkChoice } from "./mark-button";
 
@@ -91,23 +91,7 @@ export function PagesToReview({
       <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
         {pages.map((p) => (
           <li key={p.url} className={`break-inside-avoid p-4 ${visible.has(p) ? "" : "hidden print:list-item"}`}>
-            <div className="flex items-start justify-between gap-3">
-              <PageLink url={p.url} />
-              <Badge value={p.quality} />
-            </div>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">{p.note}</p>
-            <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-              {p.loss && <ClickDrop {...p.loss} />}
-              <span>{p.words.toLocaleString("en-US")} words</span>
-              {p.signals.map((s) => (
-                <span key={s}>{SIGNAL_LABELS[s] ?? s}</span>
-              ))}
-            </p>
-            {onMark && (
-              <div className="mt-3">
-                <MarkChoice mark={marks[p.url]} label={p.url} onPick={(status) => onMark({ kind: "page", ref: p.url, status })} />
-              </div>
-            )}
+            <PageItem page={p} mark={marks[p.url]} onMark={onMark} />
           </li>
         ))}
       </ul>
@@ -132,6 +116,31 @@ export function PagesToReview({
       </div>
       {update && pages.some((p) => p.loss) && (
         <p className="mt-2 text-xs text-muted">Clicks are per 28 days, before and after the {update}.</p>
+      )}
+    </>
+  );
+}
+
+/** One page: its address, our rating and note, its numbers and, in Monitoring, the owner's answer. */
+export function PageItem({ page: p, mark, onMark }: { page: ReviewPage; mark?: Mark; onMark?: (input: MarkInput) => void }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <PageLink url={p.url} />
+        <Badge value={p.quality} />
+      </div>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted">{p.note}</p>
+      <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+        {p.loss && <ClickDrop {...p.loss} />}
+        <span>{p.words.toLocaleString("en-US")} words</span>
+        {p.signals.map((s) => (
+          <span key={s}>{SIGNAL_LABELS[s] ?? s}</span>
+        ))}
+      </p>
+      {onMark && (
+        <div className="mt-3">
+          <MarkChoice mark={mark} label={p.url} onPick={(status) => onMark({ kind: "page", ref: p.url, status })} />
+        </div>
       )}
     </>
   );

@@ -165,7 +165,8 @@ async function SiteView({ site }: { site: DashboardSite }) {
     );
   }
 
-  const { flagged, update, lossNote, flaggedWith, examples } = reviewOf(report, await reviewedPages(startDeepId));
+  const { byAction, update, lossNote } = reviewOf(report, await reviewedPages(startDeepId));
+  const { groups, others } = byAction();
   const actions: BoardAction[] = a.actions.map((t, i) => ({
     id: actionId(t, i),
     title: t.title,
@@ -174,21 +175,19 @@ async function SiteView({ site }: { site: DashboardSite }) {
     steps: t.steps,
     why: humanize(t.why),
     affectedPattern: t.affectedPattern,
-    examples: examples(t.affectedUrls),
-    signal: t.signal,
-    flaggedCount: flaggedWith(t.signal),
+    pages: groups.get(actionId(t, i)) ?? [],
   }));
   const marks = await marksFor(
     site.id,
     actions.map((t) => t.id),
-    flagged.map((p) => p.url),
+    [...actions.flatMap((t) => t.pages), ...others].map((p) => p.url),
   );
   const analyzed = report.finishedAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" });
   return (
     <MonitorBoard
       siteId={site.id}
       actions={actions}
-      pages={flagged}
+      otherPages={others}
       marks={marks}
       update={update}
       lossNote={lossNote}

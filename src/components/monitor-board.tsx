@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { setMarkAction } from "@/app/monitor/actions";
 import { MAX_REASON, type Mark, type MarkInput, type Marks } from "@/lib/monitoring/mark-types";
-import { PagesToReview, type ReviewPage } from "./deep-pages";
-import { Badge, Chevron, ExamplePages, FlaggedLink, Label, PRIORITY_LABELS, type ExamplePage } from "./deep-report-parts";
+import { PageItem, PagesToReview, type ReviewPage } from "./deep-pages";
+import { Badge, Chevron, Label, PRIORITY_LABELS } from "./deep-report-parts";
 import { MarkButton, MarkChoice } from "./mark-button";
 
 export type BoardAction = {
@@ -15,17 +15,19 @@ export type BoardAction = {
   steps: string[];
   why: string;
   affectedPattern: string;
-  examples: ExamplePage[];
-  signal: string;
-  flaggedCount: number;
+  /** The pages this action deals with. */
+  pages: ReviewPage[];
 };
 
-/** One monitored site: progress, the action plan to tick off, and the pages to review. */
+/**
+ * One monitored site: progress, then the action plan to tick off with its pages under each action.
+ * Handling an action settles its pages; pages can also be ticked one by one on the way there.
+ */
 export function MonitorBoard({
   siteId,
   header,
   actions,
-  pages,
+  otherPages,
   marks: initial,
   update,
   lossNote,
@@ -33,7 +35,8 @@ export function MonitorBoard({
   siteId: string;
   header: ReactNode;
   actions: BoardAction[];
-  pages: ReviewPage[];
+  /** Flagged pages that no action deals with. */
+  otherPages: ReviewPage[];
   marks: { actions: Marks; pages: Marks };
   update?: string;
   lossNote?: string;
@@ -62,7 +65,7 @@ export function MonitorBoard({
   }
 
   const handled = actions.filter((a) => marks.actions[a.id]).length;
-  const reviewed = pages.filter((p) => marks.pages[p.url]).length;
+  const reviewed = otherPages.filter((p) => marks.pages[p.url]).length;
   return (
     <>
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
@@ -89,23 +92,24 @@ export function MonitorBoard({
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>
         <ol className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
           {actions.map((a) => (
-            <ActionRow key={a.id} action={a} mark={marks.actions[a.id]} lossNote={lossNote} onMark={mark} />
+            <ActionRow key={a.id} action={a} mark={marks.actions[a.id]} pageMarks={marks.pages} lossNote={lossNote} onMark={mark} />
           ))}
         </ol>
       </section>
 
-      {pages.length > 0 && (
+      {otherPages.length > 0 && (
         <section id="pages" className="mt-10 scroll-mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h2 className="text-xl font-semibold tracking-tight">Pages to review</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Other pages to review</h2>
             <p className="text-sm text-muted" aria-live="polite">
               <span className="font-semibold tabular-nums text-foreground">
-                {reviewed} of {pages.length}
+                {reviewed} of {otherPages.length}
               </span>{" "}
               pages handled
             </p>
           </div>
-          <PagesToReview update={update} pages={pages} marks={marks.pages} onMark={mark} />
+          <p className="mt-1 text-sm text-muted">Weak or spammy pages that no action above covers.</p>
+          <PagesToReview update={update} pages={otherPages} marks={marks.pages} onMark={mark} />
         </section>
       )}
 
@@ -129,11 +133,13 @@ export function MonitorBoard({
 function ActionRow({
   action: a,
   mark,
+  pageMarks,
   lossNote,
   onMark,
 }: {
   action: BoardAction;
   mark?: Mark;
+  pageMarks: Marks;
   lossNote?: string;
   onMark: (input: MarkInput) => void;
 }) {
@@ -142,6 +148,8 @@ function ActionRow({
     setAsking(false);
     onMark({ kind: "action", ref: a.id, status, reason });
   };
+  const total = a.pages.length;
+  const ticked = a.pages.filter((p) => pageMarks[p.url]).length;
   return (
     <li className="flex items-start gap-1 pl-2 sm:pl-3">
       <MarkButton mark={mark} label={a.title} onClick={() => set(mark ? null : "done")} />
@@ -155,6 +163,11 @@ function ActionRow({
               ) : (
                 <>
                   <Badge value={a.priority} label={PRIORITY_LABELS[a.priority]} />
+                  {total > 0 && (
+                    <span className="whitespace-nowrap text-xs tabular-nums text-muted">
+                      {ticked ? `${ticked} of ${total}` : total} page{total === 1 ? "" : "s"}
+                    </span>
+                  )}
                   <span className="inline-block whitespace-nowrap text-xs text-muted first-letter:uppercase">{a.effort} effort</span>
                 </>
               )}
@@ -219,11 +232,63 @@ function ActionRow({
           <div>
             <Label>Pages concerned</Label>
             <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{a.affectedPattern}</p>
-            {a.examples.length > 0 && <ExamplePages pages={a.examples} lossNote={lossNote} />}
-            <FlaggedLink signal={a.signal} count={a.flaggedCount} />
+            {total > 0 && <ActionPages pages={a.pages} actionMark={mark} marks={pageMarks} onMark={onMark} lossNote={lossNote} />}
           </div>
         </div>
       </details>
     </li>
+  );
+}
+
+const STEP = 5;
+
+/** The pages of an action. Once the action is handled they are settled with it, so they ask for nothing more. */
+function ActionPages({
+  pages,
+  actionMark,
+  marks,
+  onMark,
+  lossNote,
+}: {
+  pages: ReviewPage[];
+  actionMark?: Mark;
+  marks: Marks;
+  onMark: (input: MarkInput) => void;
+  lossNote?: string;
+}) {
+  const [shown, setShown] = useState(STEP);
+  const n = pages.length;
+  return (
+    <>
+      <p className="mt-2 text-sm text-muted">
+        {actionMark
+          ? `${n === 1 ? "This page is" : `These ${n} pages are`} handled with the action.`
+          : n === 1
+            ? "Marking the action as done covers this page."
+            : `Marking the action as done covers these ${n} pages. You can also tick them one by one as you go.`}
+      </p>
+      <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
+        {pages.slice(0, shown).map((p) => (
+          <li key={p.url} className="p-3.5">
+            <PageItem page={p} mark={marks[p.url]} onMark={actionMark ? undefined : onMark} />
+          </li>
+        ))}
+      </ul>
+      {shown < n && (
+        <p className="mt-3 flex items-center gap-4 text-sm">
+          <button
+            type="button"
+            onClick={() => setShown(shown + 10)}
+            className="rounded-full border border-line px-4 py-1.5 font-semibold transition hover:border-foreground/40"
+          >
+            Show {Math.min(10, n - shown)} more
+          </button>
+          <button type="button" onClick={() => setShown(n)} className="text-muted underline underline-offset-4 hover:text-foreground">
+            Show all {n}
+          </button>
+        </p>
+      )}
+      {lossNote && pages.some((p) => p.loss) && <p className="mt-2 text-xs text-muted">{lossNote}</p>}
+    </>
   );
 }

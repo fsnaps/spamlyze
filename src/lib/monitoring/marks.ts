@@ -5,7 +5,7 @@ import { db } from "@/lib/firebase-admin";
 import { actionId } from "@/lib/deep/actions";
 import { getDeepReport } from "@/lib/deep/job";
 import { pageKey } from "@/lib/gsc/data";
-import { sitesCol, type MonitoredSite } from "./store";
+import { deepIdOf, sitesCol, type MonitoredSite } from "./store";
 import { MAX_REASON, type MarkInput, type MarkKind, type Marks, type MarkStatus } from "./mark-types";
 
 // What the owner says about an action ("done", "not applicable") or a page to review.
@@ -47,6 +47,12 @@ export async function marksFor(siteId: string, actionIds: string[], urls: string
   return { actions: pick("action", actionIds), pages: pick("page", urls) };
 }
 
+/** Every mark of a site, latest first, whichever report it was made on (admin). */
+export async function allMarks(siteId: string): Promise<MarkDoc[]> {
+  const snap = await marksCol(siteId).get();
+  return snap.docs.map((d) => d.data() as MarkDoc).sort((a, b) => (b.markedAt?.toMillis() ?? 0) - (a.markedAt?.toMillis() ?? 0));
+}
+
 export class UnknownMarkTarget extends Error {}
 
 /** Records or clears (status null) a mark. The action or page must be in the site's current report. */
@@ -56,7 +62,7 @@ export async function setMark(site: MonitoredSite & { id: string }, { kind, ref,
     await doc.delete();
     return;
   }
-  const deepId = site.startDeepId;
+  const deepId = deepIdOf(site);
   if (!deepId) throw new UnknownMarkTarget();
   let label: string | undefined;
   if (kind === "action") {

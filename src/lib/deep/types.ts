@@ -67,6 +67,10 @@ export type DeepReport = {
    * monitoring: first report of a subscriber's site, included in the subscription (nothing to refund).
    */
   source?: "site" | "api" | "monitoring";
+  /** Follow-up report of a Monitoring site: the site, the report it follows, and that report's plan (keeps action ids). */
+  siteId?: string;
+  previousDeepId?: string;
+  previousActions?: DeepAnalysis["actions"];
   accountId?: string;
   chargeRef?: string;
   /** Free test report started from /admin: no payment, nothing to refund. */

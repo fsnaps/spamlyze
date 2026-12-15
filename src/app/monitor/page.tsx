@@ -19,6 +19,7 @@ import { roomLeft } from "@/lib/monitoring/add-site";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { dashboardFor, reviewedPages, type DashboardSite } from "@/lib/monitoring/dashboard";
 import { marksFor } from "@/lib/monitoring/marks";
+import { deepIdOf } from "@/lib/monitoring/store";
 import { site as brand } from "@/lib/site";
 
 // The subscriber's dashboard: the sites followed, and for one site its score, its action plan and
@@ -171,7 +172,8 @@ function SiteTabs({ sites, currentId, canAdd, adding }: { sites: DashboardSite[]
 }
 
 async function SiteView({ site }: { site: DashboardSite }) {
-  const { report, startDeepId } = site;
+  const { report } = site;
+  const startDeepId = deepIdOf(site);
   const a = report?.analysis;
   if (report && startDeepId && (report.status === "running" || report.status === "failed")) {
     return (

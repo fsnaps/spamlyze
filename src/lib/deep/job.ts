@@ -113,6 +113,25 @@ export async function startSubscriberReport(id: string, email: string) {
   await enqueueDeepStep(id, 0);
 }
 
+/**
+ * A new analysis of a Monitoring site. The previous report stays as it is; the new one starts from its
+ * plan, so actions keep their ids, and from its Search Console data. Started with startSubscriberReport.
+ */
+export async function createFollowUpReport(siteId: string, previousDeepId: string, previous: DeepReport, maxPages: number): Promise<string> {
+  const id = await createSubscriberReport(new URL(previous.inputUrl), maxPages);
+  await reports()
+    .doc(id)
+    .update({
+      siteId,
+      previousDeepId,
+      previousActions: previous.analysis?.actions ?? [],
+      ...(previous.private ? { private: true } : {}),
+      ...(previous.hitAnswer ? { hitAnswer: previous.hitAnswer } : {}),
+      ...(previous.gsc ? { gsc: previous.gsc, gscLosses: previous.gscLosses ?? [], gscMerged: true } : {}),
+    });
+  return id;
+}
+
 /** Deletes a report that never started. */
 export async function deleteUnstartedReport(id: string) {
   await db().runTransaction(async (tx) => {
@@ -350,7 +369,13 @@ export async function runStep(id: string): Promise<DeepReport | null> {
   const ref = reports().doc(id);
   try {
     const patch = report.gscPending ? mergeGsc(report) : await PHASES[report.phase](id, report);
-    await ref.update({ ...patch, leaseUntil: 0, error: FieldValue.delete() });
+    const write = db().batch();
+    write.update(ref, { ...patch, leaseUntil: 0, error: FieldValue.delete() });
+    // A follow-up replaces the report on the customer's dashboard only once it is complete.
+    if (report.siteId && patch.status === "done" && !report.finishedAt && patch.robotsBlocked !== true) {
+      write.update(db().collection("monitoredSites").doc(report.siteId), { currentDeepId: id });
+    }
+    await write.commit();
     if (patch.robotsBlocked === true && report.accountId) {
       await refund(id, report);
       await queueReportEvent(id, report.accountId, "report.failed");
@@ -363,7 +388,8 @@ export async function runStep(id: string): Promise<DeepReport | null> {
     if (patch.status === "done" && !report.finishedAt && !report.rerunAt) {
       const analysis = (patch.analysis ?? report.analysis) as { riskScore: number; riskLevel: string } | undefined;
       await Promise.all([
-        report.email ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc)) : null,
+        // Follow-ups: nothing is sent to the customer automatically.
+        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc)) : null,
         track({ deepDone: 1 }),
         report.accountId && patch.robotsBlocked !== true ? queueReportEvent(id, report.accountId, "report.done") : null,
       ]);
@@ -628,7 +654,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       r.hitAnswer,
       await getRankingUpdates(),
     );
-    const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions);
+    const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions ?? r.previousActions);
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);
     return {
       metrics,

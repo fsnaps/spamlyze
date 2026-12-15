@@ -6,7 +6,7 @@ import { getDeepReport } from "@/lib/deep/job";
 import type { ReviewedPage } from "@/lib/deep/review";
 import type { DeepReport } from "@/lib/deep/types";
 import { monitoringEnabled } from "./config";
-import { isLive, sitesCol, sitesFor, subscriptionsFor, type MonitoredSite, type MonitoringSubscription } from "./store";
+import { deepIdOf, isLive, sitesCol, sitesFor, subscriptionsFor, type MonitoredSite, type MonitoringSubscription } from "./store";
 
 export type DashboardSite = MonitoredSite & { id: string; report: DeepReport | null };
 
@@ -19,7 +19,11 @@ export async function dashboardFor(
   const sites = (await sitesFor(subscription.id)).sort((a, b) => (a.addedAt?.toMillis() ?? 0) - (b.addedAt?.toMillis() ?? 0));
   return {
     subscription,
-    sites: await Promise.all(sites.map(async (s) => ({ ...s, report: s.startDeepId ? await viewableReport(s.startDeepId, email) : null }))),
+    sites: await Promise.all(sites.map(async (s) => {
+        const deepId = deepIdOf(s);
+        return { ...s, report: deepId ? await viewableReport(deepId, email) : null };
+      }),
+    ),
   };
 }
 

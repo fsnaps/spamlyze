@@ -16,6 +16,8 @@ await fetch(
 );
 process.env.STRIPE_SECRET_KEY = "sk_test_fake";
 process.env.BREVO_API_KEY = "test-brevo";
+process.env.ANTHROPIC_API_KEY = "test";
+process.env.ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 process.env.MONITORING_STRIPE_PRICE_SOLO = "price_solo";
 process.env.MONITORING_STRIPE_PRICE_TRIO = "price_trio";
 process.env.MONITORING_STRIPE_PRICE_XL = "price_xl";
@@ -69,14 +71,42 @@ const fakeStripe = {
 (dns as any).lookup = async () => [{ address: "93.184.215.14", family: 4 }];
 syncBuiltinESMExports();
 const emails: string[] = [];
+let brevoDown = false;
+// Pages of a followed site, changed by the tests as its owner would, and a Claude that answers for changed ones.
+const livePages = new Map<string, () => Response>();
+const judged: { page: number; now: Record<string, unknown> }[][] = [];
+const html = (title: string, words: number, robots = "") =>
+  new Response(`<html><head><title>${title}</title><meta name="robots" content="${robots}"></head><body><main>${"word ".repeat(words)}</main></body></html>`, {
+    headers: { "content-type": "text/html" },
+  });
 let siteLoads = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : input.toString();
   if (url === "https://api.brevo.com/v3/smtp/email") {
+    if (brevoDown) return new Response("down", { status: 500 });
     emails.push((JSON.parse(String(init?.body)) as { subject: string }).subject);
     return Response.json({ messageId: "x" }, { status: 201 });
   }
+  if (url.startsWith("https://api.anthropic.com/")) {
+    const body = input instanceof Request ? await input.clone().text() : String(init?.body);
+    const { model, messages } = JSON.parse(body) as { model: string; messages: { content: string }[] };
+    const list = JSON.parse(messages[0].content.split("<pages>\n")[1].split("\n</pages>")[0]) as { page: number; now: Record<string, unknown> }[];
+    judged.push(list);
+    // Fixed when the page is gone, moved, out of the index or long enough.
+    const pages = list.map(({ page, now }) => ({
+      page,
+      result: now.removed || now.redirectedTo || now.noindex || Number(now.words) >= 300 ? "fixed" : "not_fixed",
+      note: "Checked.",
+    }));
+    return Response.json({
+      id: "msg", type: "message", role: "assistant", model, stop_reason: "end_turn", stop_sequence: null,
+      content: [{ type: "text", text: JSON.stringify({ pages }) }],
+      usage: { input_tokens: 1000, output_tokens: 100 },
+    });
+  }
+  const live = livePages.get(url);
+  if (live) return live();
   // Customer sites: they all answer, except one that blocks crawlers and one that is down.
   const { hostname, pathname } = new URL(url);
   if (hostname.endsWith(".test")) {
@@ -269,6 +299,115 @@ assert.equal((await statusOf(await addCustomerSite("c@example.com", "tiny.test")
 assert.equal(roomLeft(trio, await store.sitesFor(trio.id)), 0);
 await addRejects("c@example.com", "fourth.test", /follows 3 sites/);
 assert.equal((await reportsOf("fourth.test")).length, 0);
+
+// Checking ticked actions: only their pages are loaded, and Claude only reads the ones that changed.
+const { checkAction, checksFor, CheckError } = await import("../src/lib/monitoring/checks");
+const { allMarks } = await import("../src/lib/monitoring/marks");
+const { draftUpdate, sendUpdate, sentUpdates, updateHtml, UpdateError } = await import("../src/lib/monitoring/update-email");
+const { reportHistory } = await import("../src/lib/monitoring/follow-up");
+const { fetchPage } = await import("../src/lib/check/crawl");
+const at = (path: string) => `https://fix.test${path}`;
+const paths = ["/same", "/longer", "/gone", "/moved", "/hidden", "/aside", "/other"];
+for (const p of paths) livePages.set(at(p), () => html(p, 50));
+livePages.set(at("/robots.txt"), () => new Response("User-agent: *\nAllow: /"));
+const fixReport = deeps.doc("fixReportStart0001");
+const planned = (id: string, title: string, urls: string[]) => ({ id, title, why: "They are thin.", steps: ["Rewrite them"], affectedPattern: "Thin pages", affectedUrls: urls });
+await fixReport.set({
+  domain: "fix.test",
+  inputUrl: at("/"),
+  origin: "https://fix.test",
+  status: "done",
+  createdAt: Timestamp.now(),
+  finishedAt: Timestamp.now(),
+  analysis: {
+    riskScore: 66,
+    riskLevel: "high",
+    scoreVersion: 2,
+    actions: [planned("thin", "Fix thin pages", ["/same", "/longer", "/gone", "/moved", "/hidden", "/aside"].map(at)), planned("map", "Add a sitemap", [])],
+  },
+});
+for (const [index, p] of paths.entries()) {
+  const { page } = await fetchPage(at(p), "https://fix.test");
+  await fixReport.collection("pages").doc(String(index)).set({ ...page, index, verdict: { url: at(p), quality: "weak", signals: [], note: "Thin." } });
+}
+const fixRef = store.sitesCol().doc("fixSite0000001");
+await fixRef.set({ subscriptionId: "sub_fix", email: "fix@example.com", domain: "fix.test", maxPages: 500, status: "active", startDeepId: fixReport.id, addedAt: Timestamp.now() });
+const fixSite = async () => ({ ...((await fixRef.get()).data() as Parameters<typeof setMark>[0]), id: fixRef.id });
+const draftNow = async () =>
+  draftUpdate(await fixSite(), [...(await checksFor(fixRef.id, await allMarks(fixRef.id))).values()], await reportHistory(fixRef.id, fixReport.id), await sentUpdates(fixRef.id));
+const resultsOf = (c: { pages: { url: string; result: string }[] }) => Object.fromEntries(c.pages.map((p) => [new URL(p.url).pathname, p.result]));
+
+await assert.rejects(checkAction(fixRef.id, "thin"), CheckError, "not ticked");
+await setMark(await fixSite(), { kind: "action", ref: "thin", status: "done" });
+await setMark(await fixSite(), { kind: "page", ref: at("/aside"), status: "not_applicable" });
+assert.equal(await draftNow(), null, "nothing to tell before a check");
+let check = await checkAction(fixRef.id, "thin");
+assert.equal(check.status, "not_detected");
+assert.equal(judged.length, 0, "nothing changed: no Claude call");
+assert.deepEqual(Object.keys(resultsOf(check)).sort(), ["/gone", "/hidden", "/longer", "/moved", "/same"], "its own pages, without the one set aside");
+assert.match((await draftNow())!.body, /don't see the change yet\n- Fix thin pages/);
+
+livePages.set(at("/longer"), () => html("/longer", 400));
+livePages.set(at("/gone"), () => new Response("gone", { status: 404 }));
+livePages.set(at("/moved"), () => new Response(null, { status: 301, headers: { location: at("/longer") } }));
+livePages.set(at("/hidden"), () => html("/hidden", 50, "noindex"));
+check = await checkAction(fixRef.id, "thin");
+assert.equal(check.status, "partial");
+assert.deepEqual(resultsOf(check), { "/same": "unchanged", "/longer": "fixed", "/gone": "fixed", "/moved": "fixed", "/hidden": "fixed" });
+assert.equal(judged.length, 1);
+assert.equal(judged[0].length, 4, "only the changed pages");
+assert.match((await draftNow())!.body, /Partly done\n- Fix thin pages: 4 of 5 pages fixed\. Still to look at: \/same/);
+
+// A page that fails to load is not a fix, and what Claude already read isn't sent again.
+livePages.set(at("/same"), () => new Response("oops", { status: 503 }));
+check = await checkAction(fixRef.id, "thin");
+assert.equal(check.status, "partial");
+assert.equal(resultsOf(check)["/same"], "unreachable");
+assert.equal(judged.length, 1, "known versions aren't read twice");
+livePages.set(at("/robots.txt"), () => new Response("User-agent: *\nDisallow: /"));
+assert.equal((await checkAction(fixRef.id, "thin")).status, "unreachable", "robots.txt is respected");
+livePages.set(at("/robots.txt"), () => new Response("User-agent: *\nAllow: /"));
+livePages.set(at("/same"), () => html("/same", 500));
+check = await checkAction(fixRef.id, "thin");
+assert.equal(check.status, "confirmed");
+assert.deepEqual(judged.map((b) => b.length), [4, 1]);
+await setMark(await fixSite(), { kind: "action", ref: "map", status: "done" });
+assert.equal((await checkAction(fixRef.id, "map")).status, "manual", "no page: a person looks");
+
+// A follow-up report brings the score and the new problems.
+await deeps.doc("fixReportFollow01").set({
+  domain: "fix.test",
+  siteId: fixRef.id,
+  status: "done",
+  createdAt: Timestamp.now(),
+  finishedAt: Timestamp.now(),
+  analysis: { riskScore: 41, riskLevel: "moderate", scoreVersion: 2, actions: [planned("map", "Add a sitemap", []), planned("links", "Qualify <paid> links", [at("/other")])] },
+});
+await fixRef.update({ currentDeepId: "fixReportFollow01" });
+assert.equal((await checkAction(fixRef.id, "thin")).status, "confirmed", "still compared with the report it was ticked on");
+const draft = (await draftNow())!;
+assert.match(draft.body, /Confirmed fixed\n- Fix thin pages \(5 pages checked\)/);
+assert.match(draft.body, /New problems we found\n- Qualify <paid> links/);
+assert.doesNotMatch(draft.body, /Add a sitemap/, "already known, and not confirmed");
+assert.match(draft.body, /from 66\/100 to 41\/100/);
+const preview = updateHtml(fixRef.id, "fix.test", draft.body);
+assert.ok(preview.includes("Qualify &#60;paid&#62; links") && preview.includes(`/monitor?site=${fixRef.id}`));
+assert.doesNotMatch(preview, /\b(daily|weekly|monthly|every \w+ days?|guaranteed?)\b(?! that)/i, "no frequency, no promise");
+
+// Nothing leaves before an admin sends it; a failed send can be tried again; two clicks send one email.
+const sentBefore = emails.length;
+const send = () => sendUpdate(fixRef.id, draft.facts, draft.subject, draft.body, "admin@example.com");
+brevoDown = true;
+await assert.rejects(send(), UpdateError);
+brevoDown = false;
+assert.equal((await sentUpdates(fixRef.id)).length, 0);
+const sends = await Promise.allSettled([send(), send()]);
+assert.equal(sends.filter((x) => x.status === "fulfilled").length, 1);
+assert.deepEqual(emails.slice(sentBefore), ["fix.test: 1 fix confirmed"]);
+assert.equal(await draftNow(), null, "already told");
+await fixRef.update({ status: "paused" });
+await assert.rejects(checkAction(fixRef.id, "thin"), CheckError);
+await assert.rejects(sendUpdate(fixRef.id, { ...draft.facts, n: 2 }, "s", "b", "admin@example.com"), UpdateError);
 
 // After sign-in, only our own Monitoring pages are accepted as a destination.
 const { safeNext } = await import("../src/lib/account/session");

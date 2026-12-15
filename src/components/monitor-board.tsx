@@ -65,8 +65,11 @@ export function MonitorBoard({
   }
 
   const handled = actions.filter((a) => marks.actions[a.id]).length;
-  const rows: ActionProps[] = actions.map((a) => ({
+  // By priority, then in the plan's own order (by impact): the numbers say what comes first.
+  const ordered = PRIORITIES.flatMap((p) => actions.filter((a) => a.priority === p));
+  const rows: ActionProps[] = ordered.map((a, i) => ({
     action: a,
+    number: i + 1,
     mark: marks.actions[a.id],
     pageMarks: marks.pages,
     lossNote,
@@ -98,11 +101,9 @@ export function MonitorBoard({
       <section id="action-plan" className="mt-5 scroll-mt-4">
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>
         <ActionPanes rows={rows} />
-        <ol className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface lg:hidden print:block">
-          {rows.map((r) => (
-            <ActionRow key={r.action.id} {...r} />
-          ))}
-        </ol>
+        <div className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface lg:hidden print:block">
+          <PrioritySections rows={rows} row={(r) => <ActionRow key={r.action.id} {...r} />} />
+        </div>
       </section>
 
       {otherPages.length > 0 && (
@@ -138,13 +139,40 @@ export function MonitorBoard({
   );
 }
 
+const PRIORITIES = ["now", "next", "later"];
+const PRIORITY_DOTS: Record<string, string> = { now: "bg-red-500", next: "bg-amber-500", later: "bg-stone-400" };
+
 type ActionProps = {
   action: BoardAction;
+  /** Place in the whole plan, from 1. */
+  number: number;
   mark?: Mark;
   pageMarks: Marks;
   lossNote?: string;
   onMark: (input: MarkInput) => void;
 };
+
+/** "Do first", "Do next", "Later": one section each, so a ticked action keeps its place in the plan. */
+function PrioritySections({ rows, row }: { rows: ActionProps[]; row: (r: ActionProps) => ReactNode }) {
+  return PRIORITIES.map((p) => {
+    const group = rows.filter((r) => r.action.priority === p);
+    if (!group.length) return null;
+    return (
+      <section key={p} aria-label={PRIORITY_LABELS[p]}>
+        <p className="flex items-center gap-2 border-b border-line bg-foreground/[0.03] px-4 py-2 text-sm font-semibold">
+          <span aria-hidden className={`size-2 rounded-full ${PRIORITY_DOTS[p]}`} />
+          {PRIORITY_LABELS[p]}
+          <span className="ml-auto text-xs font-normal tabular-nums text-muted">
+            {group.filter((r) => r.mark).length} of {group.length}
+          </span>
+        </p>
+        <ol start={group[0].number} className="divide-y divide-line">
+          {group.map(row)}
+        </ol>
+      </section>
+    );
+  });
+}
 
 /** Phones and tablets: one row per action, its details unfold below. */
 function ActionRow(props: ActionProps) {
@@ -155,7 +183,9 @@ function ActionRow(props: ActionProps) {
       <details className="group min-w-0 flex-1">
         <summary className="flex cursor-pointer list-none items-start gap-3 py-2.5 pr-4 sm:py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
-            <h3 className={`text-[15px] font-medium leading-snug sm:text-base ${mark ? "text-muted" : ""}`}>{a.title}</h3>
+            <h3 className={`text-[15px] font-medium leading-snug sm:text-base ${mark ? "text-muted" : ""}`}>
+              {props.number}. {a.title}
+            </h3>
             <span className="mt-1 flex shrink-0 items-center gap-2 sm:mt-0">
               <ActionMeta {...props} />
             </span>
@@ -184,8 +214,8 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
   if (!open) return null;
   return (
     <div ref={panes} className="mt-3 hidden scroll-mt-4 grid-cols-[21rem_minmax(0,1fr)] items-start gap-5 lg:grid print:hidden">
-      <ol className="sticky top-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {rows.map((r) => {
+      <div className="sticky top-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        <PrioritySections rows={rows} row={(r) => {
           const { action: a, mark, onMark } = r;
           const selected = r === open;
           return (
@@ -197,18 +227,23 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
                 onClick={() => pick(a.id)}
                 className="min-w-0 flex-1 py-2.5 pr-3 text-left"
               >
-                <span className={`block text-sm font-medium leading-snug ${mark ? "text-muted" : ""}`}>{a.title}</span>
-                <span className="mt-1 flex items-center gap-2">
-                  <ActionMeta {...r} short />
+                <span className={`block text-sm font-medium leading-snug ${mark ? "text-muted" : ""}`}>
+                  {r.number}. {a.title}
+                </span>
+                <span className="mt-0.5 flex items-center gap-2 empty:hidden">
+                  <ActionMeta {...r} />
                 </span>
               </button>
             </li>
           );
-        })}
-      </ol>
+        }} />
+      </div>
       <article key={open.action.id} className="min-w-0 rounded-2xl border border-line bg-surface p-6">
-        <h3 className="text-lg font-semibold leading-snug">{open.action.title}</h3>
+        <h3 className="text-lg font-semibold leading-snug">
+          {open.number}. {open.action.title}
+        </h3>
         <p className="mb-4 mt-2 flex items-center gap-2">
+          <Badge value={open.action.priority} label={PRIORITY_LABELS[open.action.priority]} />
           <ActionMeta {...open} />
         </p>
         <ActionDetail {...open} />
@@ -217,20 +252,19 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
   );
 }
 
-/** Priority, pages and effort, or what the owner answered. */
-function ActionMeta({ action: a, mark, pageMarks, short }: ActionProps & { short?: boolean }) {
+/** Pages and effort, or what the owner answered. */
+function ActionMeta({ action: a, mark, pageMarks }: ActionProps) {
   if (mark) return <span className="text-xs text-muted">{mark.status === "done" ? "You marked it done" : "You said it doesn't apply"}</span>;
   const total = a.pages.length;
   const ticked = a.pages.filter((p) => pageMarks[p.url]).length;
   return (
     <>
-      <Badge value={a.priority} label={PRIORITY_LABELS[a.priority]} />
       {total > 0 && (
         <span className="whitespace-nowrap text-xs tabular-nums text-muted">
           {ticked ? `${ticked} of ${total}` : total} page{total === 1 ? "" : "s"}
         </span>
       )}
-      {!short && <span className="inline-block whitespace-nowrap text-xs text-muted first-letter:uppercase">{a.effort} effort</span>}
+      <span className="inline-block whitespace-nowrap text-xs text-muted first-letter:uppercase">{a.effort} effort</span>
     </>
   );
 }

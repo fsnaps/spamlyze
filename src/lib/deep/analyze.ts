@@ -301,7 +301,8 @@ Rules:
 - Say what in the data supports each score (counts, shares, sections, URL patterns). Write each finding before deciding its score. Weigh qualityCounts and flaggedBySection: the share of weak or spammy pages across the review matters more than any single page.
 - The overall risk is driven by the worst signal: the summary leads with it, and doesn't call the site "low risk" when a signal is 30 or more.
 - Return exactly one entry per signal id. Use "unknown" only when the data gives no basis to judge.
-- summary: 3-4 sentences for the site owner. finding: 2-3 sentences with numbers from the input. exampleUrls: up to 5 URLs from the input.
+- summary: 2-3 short sentences for the site owner, 70 words at most: the biggest risk, what their traffic shows, what to fix first. Leave the details to the findings.
+- finding: 2 short sentences, 50 words at most, with the one or two numbers that matter most. exampleUrls: up to 5 URLs from the input. The report shows our verdict and the clicks lost next to each URL, so don't list pages with their clicks in the text.
 - Write like a native English-speaking SEO consultant: natural, idiomatic prose. Never write a signal id or field name (nothing with an underscore or camelCase, such as "thin_doorway" or "qualityCounts"): say "scaled content", "thin or doorway pages", "site reputation abuse", "link schemes", "expired domain reuse".
 - coverage.sitemapStatus: recommend creating a sitemap only when it is "none". When it is "unreadable", the sitemap exists but our crawler couldn't load it (firewall, anti-bot challenge, timeout): say so, and suggest making sure search engines can fetch it. Never claim the site has 0 URLs in its sitemap in that case.
 - If coverage.pagesNotLoaded shows many pages we couldn't load, say how many and why in plain words, and don't draw site-wide conclusions from the pages we could read.
@@ -317,13 +318,14 @@ ${POLICIES}
 
 Rules:
 - 5 to 8 actions, ordered by impact. priority: "now" for the biggest risks, "next", then "later" for prevention.
-- Each action targets a group of pages (a section, a template, a pattern) rather than a single page when possible. affectedPattern names it (e.g. "/product/* pages under 200 words"). affectedUrls: up to 5 example URLs from the input.
+- Each action targets a group of pages (a section, a template, a pattern) rather than a single page when possible. affectedPattern names it in plain English, 15 words at most, with the URL pattern if there is one (e.g. "Product pages under 200 words (/product/*)"). affectedUrls: up to 5 example URLs from the input.
+- why: 1-2 short sentences, 45 words at most: what is wrong with these pages and the evidence that matters most, as totals for the group. The report shows our verdict and the clicks lost next to each URL in affectedUrls, so never list pages with their clicks: one telling example at most.
 - steps: 2-4 concrete steps (what to rewrite, merge, noindex, remove, qualify with rel="sponsored", etc.).
 - For a healthy site, focus on prevention and quick wins, and say so.
 - coverage.sitemapStatus: recommend creating a sitemap only when it is "none". When it is "unreadable", the sitemap exists but our crawler couldn't load it (firewall, anti-bot challenge, timeout): say so, and suggest making sure search engines can fetch it. Never claim the site has 0 URLs in its sitemap in that case.
 - If coverage.pagesNotLoaded shows many pages we couldn't load, say how many and why in plain words, and don't draw site-wide conclusions from the pages we could read.
 - Only cite URLs and numbers from the input. Plain English, short sentences.
-- If searchConsole is present, pages that both lost clicks after an update and were rated weak or spammy come first ("now"): list them in affectedUrls and quote their click loss in "why" (e.g. "lost 120 → 15 clicks per 28 days after the March 2024 spam update"). Flagged pages without a traffic loss come after.
+- If searchConsole is present, pages that both lost clicks after an update and were rated weak or spammy come first ("now"): list them in affectedUrls and name the update in "why" (e.g. "Most of these pages lost nearly all their clicks after the March 2024 spam update"). Flagged pages without a traffic loss come after.
 - Use googleUpdates for dates: if the clicks lost line up with a core update rather than a spam update, the plan targets overall quality and usefulness, not spam clean-up. If an update is still "rolling", advise waiting until Google says it's finished before big changes made only because of a recent drop.
 - If ownerSaysHitBySpamUpdate is "yes" and the review shows little spam risk, the first action is to find where the drop comes from: compare the drop dates with Google's update dates in Search Console (connect it if searchConsole is absent) and review the pages that lost the most clicks. Don't invent spam problems to explain the drop.
 ${UNTRUSTED}`;

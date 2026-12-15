@@ -9,12 +9,12 @@ import { Badge, ExamplePages, type ExamplePage } from "@/components/deep-report-
 import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
 import { PagesToReview } from "@/components/deep-pages";
 import { humanize, SIGNAL_LABELS } from "@/lib/check/labels";
-import { raisedFrom } from "@/lib/check/scoring";
 import { actionId } from "@/lib/deep/actions";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { PrintButton } from "@/components/print-button";
 import { PurchaseTracker } from "@/components/purchase-tracker";
 import { deepPricing } from "@/lib/pricing";
+import { ScoreReason } from "@/components/score-reason";
 import { ScoreGauge } from "@/components/score-gauge";
 import { confirmPayment, getDeepPages, getDeepReport, isDeepId } from "@/lib/deep/job";
 import { publicStatus } from "@/lib/deep/status";
@@ -265,8 +265,6 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   const lossNote = update ? `Clicks are per 28 days, before and after the ${update}.` : undefined;
   const signals = [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score));
 
-  const raised = a.scoreVersion ? raisedFrom(a.riskScore, a.signals) : null;
-
   return (
     <>
       <OpenDetailsOnPrint />
@@ -287,12 +285,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           </div>
           <div>
             <p className="leading-relaxed">{humanize(a.summary)}</p>
-            {raised && (
-              <p className="mt-3 text-sm leading-relaxed text-muted">
-                Why {a.riskScore}: the worst signal, {SIGNAL_LABELS[raised.id].toLowerCase()}, scores {raised.score}. Other signals add{" "}
-                {a.riskScore - raised.score} points, because several problems together are riskier than one.
-              </p>
-            )}
+            <ScoreReason analysis={a} />
           </div>
         </div>
         <QualityBar counts={counts} total={pages.length} />

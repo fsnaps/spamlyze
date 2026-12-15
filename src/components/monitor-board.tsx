@@ -5,7 +5,7 @@ import { setMarkAction } from "@/app/monitor/actions";
 import { MAX_REASON, type Mark, type MarkInput, type Marks } from "@/lib/monitoring/mark-types";
 import { PagesToReview, type ReviewPage } from "./deep-pages";
 import { Badge, Chevron, ExamplePages, FlaggedLink, Label, PRIORITY_LABELS, type ExamplePage } from "./deep-report-parts";
-import { MarkButton } from "./mark-button";
+import { MarkButton, MarkChoice } from "./mark-button";
 
 export type BoardAction = {
   id: string;
@@ -66,7 +66,7 @@ export function MonitorBoard({
   return (
     <>
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
-        {header}
+        <div className="min-w-0">{header}</div>
         {actions.length > 0 && (
           <div className="shrink-0 sm:w-52">
             <p className="text-sm" aria-live="polite">
@@ -151,7 +151,7 @@ function ActionRow({
             <h3 className={`text-[15px] font-medium leading-snug sm:text-base ${mark ? "text-muted" : ""}`}>{a.title}</h3>
             <span className="mt-1 flex shrink-0 items-center gap-2 sm:mt-0">
               {mark ? (
-                <MarkLabel mark={mark} />
+                <span className="text-xs text-muted">{mark.status === "done" ? "You marked it done" : "You said it doesn't apply"}</span>
               ) : (
                 <>
                   <Badge value={a.priority} label={PRIORITY_LABELS[a.priority]} />
@@ -163,39 +163,17 @@ function ActionRow({
           <Chevron />
         </summary>
         <div className="space-y-5 pb-5 pr-4 sm:pr-6">
-          {mark && (
-            <p className="rounded-xl bg-background px-3.5 py-2.5 text-sm">
-              {mark.status === "done"
-                ? "You marked this action as done."
-                : `You said this action doesn't apply to your site${mark.reason ? `: “${mark.reason}”` : "."}`}{" "}
-              <button type="button" onClick={() => set(null)} className="font-medium underline underline-offset-4">
-                Undo
-              </button>
-            </p>
-          )}
-          <div>
-            <Label>What to do</Label>
-            <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
-              {a.steps.map((s) => (
-                <li key={s} className="pl-1 [overflow-wrap:anywhere]">
-                  {s}
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div>
-            <Label>Why</Label>
-            <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
-          </div>
-          <div>
-            <Label>Pages concerned</Label>
-            <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{a.affectedPattern}</p>
-            {a.examples.length > 0 && <ExamplePages pages={a.examples} lossNote={lossNote} />}
-            <FlaggedLink signal={a.signal} count={a.flaggedCount} />
-          </div>
-          {!mark &&
-            (asking ? (
+          <div className="pt-1">
+            <MarkChoice
+              mark={mark}
+              label={a.title}
+              // "Doesn't apply" asks why before it is saved.
+              onPick={(status) => (status === "not_applicable" ? setAsking(true) : set(status))}
+            />
+            {mark?.reason && !asking && <p className="mt-2 text-sm text-muted">Your reason: “{mark.reason}”</p>}
+            {asking && (
               <form
+                className="mt-4"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const reason = String(new FormData(e.currentTarget).get("reason") ?? "").trim();
@@ -222,30 +200,30 @@ function ActionRow({
                   </button>
                 </div>
               </form>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => set("done")}
-                  className="rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background"
-                >
-                  Mark as done
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAsking(true)}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold transition hover:border-foreground/40"
-                >
-                  Not applicable
-                </button>
-              </div>
-            ))}
+            )}
+          </div>
+          <div>
+            <Label>What to do</Label>
+            <ol className="mt-2 list-decimal space-y-2 pl-5 leading-relaxed marker:text-muted">
+              {a.steps.map((s) => (
+                <li key={s} className="pl-1 [overflow-wrap:anywhere]">
+                  {s}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div>
+            <Label>Why</Label>
+            <p className="mt-2 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{a.why}</p>
+          </div>
+          <div>
+            <Label>Pages concerned</Label>
+            <p className="mt-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{a.affectedPattern}</p>
+            {a.examples.length > 0 && <ExamplePages pages={a.examples} lossNote={lossNote} />}
+            <FlaggedLink signal={a.signal} count={a.flaggedCount} />
+          </div>
         </div>
       </details>
     </li>
   );
-}
-
-function MarkLabel({ mark }: { mark: Mark }) {
-  return mark.status === "done" ? <Badge value="good" label="Done" /> : <Badge value="ok" label="Not applicable" />;
 }

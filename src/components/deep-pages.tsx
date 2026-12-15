@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { SIGNAL_LABELS } from "@/lib/check/labels";
 import type { MarkInput, Marks } from "@/lib/monitoring/mark-types";
 import { Badge, ClickDrop, PageLink } from "./deep-report-parts";
-import { MarkButton } from "./mark-button";
+import { MarkChoice } from "./mark-button";
 
 export type ReviewPage = {
   url: string;
@@ -90,23 +90,10 @@ export function PagesToReview({
       )}
       <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
         {pages.map((p) => (
-          <li key={p.url} className={`break-inside-avoid p-4 ${visible.has(p) ? "" : "hidden print:list-item"} ${onMark ? "relative pl-13 sm:pl-14" : ""}`}>
-            {onMark && (
-              <span className="absolute left-2 top-1.5 sm:left-3">
-                <MarkButton
-                  mark={marks[p.url]}
-                  label={p.url}
-                  onClick={() => onMark({ kind: "page", ref: p.url, status: marks[p.url] ? null : "done" })}
-                />
-              </span>
-            )}
+          <li key={p.url} className={`break-inside-avoid p-4 ${visible.has(p) ? "" : "hidden print:list-item"}`}>
             <div className="flex items-start justify-between gap-3">
               <PageLink url={p.url} />
-              {marks[p.url] ? (
-                <Badge value={marks[p.url].status === "done" ? "good" : "ok"} label={marks[p.url].status === "done" ? "Done" : "Not applicable"} />
-              ) : (
-                <Badge value={p.quality} />
-              )}
+              <Badge value={p.quality} />
             </div>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">{p.note}</p>
             <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
@@ -115,17 +102,12 @@ export function PagesToReview({
               {p.signals.map((s) => (
                 <span key={s}>{SIGNAL_LABELS[s] ?? s}</span>
               ))}
-              {onMark && !marks[p.url] && (
-                <button
-                  type="button"
-                  onClick={() => onMark({ kind: "page", ref: p.url, status: "not_applicable" })}
-                  aria-label={`Not applicable: ${p.url}`}
-                  className="font-medium underline underline-offset-4 hover:text-foreground"
-                >
-                  Not applicable
-                </button>
-              )}
             </p>
+            {onMark && (
+              <div className="mt-3">
+                <MarkChoice mark={marks[p.url]} label={p.url} onPick={(status) => onMark({ kind: "page", ref: p.url, status })} />
+              </div>
+            )}
           </li>
         ))}
       </ul>

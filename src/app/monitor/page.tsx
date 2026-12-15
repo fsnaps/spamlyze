@@ -193,7 +193,7 @@ async function SiteView({ site }: { site: DashboardSite }) {
       update={update}
       lossNote={lossNote}
       header={
-        <div className="min-w-0">
+        <>
           <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{site.domain}</h1>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span>
@@ -206,7 +206,7 @@ async function SiteView({ site }: { site: DashboardSite }) {
               Full report
             </Link>
           </p>
-        </div>
+        </>
       }
     />
   );

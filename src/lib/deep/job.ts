@@ -24,6 +24,11 @@ import type { DeepPage, DeepReport } from "./types";
 
 /** Pages analyzed, homepage included: set by the tier paid for (older reports: 500). */
 const maxPagesOf = (r: DeepReport) => r.maxPages ?? LARGE_TIER_MAX_PAGES;
+/**
+ * Losing pages crawled first, before the sitemap sample: at least MAX_GSC_EXTRA, up to half the tier,
+ * so a big site reviewed on 500 pages (or 2,500) still spends most of them where it lost clicks.
+ */
+const gscFirstOf = (r: DeepReport) => Math.min(maxPagesOf(r) - 1, Math.max(MAX_GSC_EXTRA, Math.floor(maxPagesOf(r) / 2)));
 /** Losing pages that may be crawled on top of a finished crawl: 20% of the tier, at most MAX_GSC_EXTRA. */
 const gscExtraOf = (r: DeepReport) => Math.min(MAX_GSC_EXTRA, Math.floor(maxPagesOf(r) / 5));
 const CRAWL_PER_STEP = 30;
@@ -40,7 +45,7 @@ const JUDGE_BATCHES_PER_STEP = 2;
 const judgeBatchesPerStep = (r: DeepReport) => (maxPagesOf(r) > LARGE_TIER_MAX_PAGES ? 4 : JUDGE_BATCHES_PER_STEP);
 const LEASE_MS = 75_000;
 const MAX_FAILURES = 5;
-/** Losing pages from Search Console that may be added on top of the sitemap sample. */
+/** Losing pages from Search Console put first in any tier, and the most added on top of a finished crawl. */
 const MAX_GSC_EXTRA = 100;
 const DEEP_SITEMAP_LIMITS = { maxFiles: 25, maxUrls: 20_000, childrenPerIndex: 20, timeoutMs: 20_000, maxBytes: 15_000_000 };
 
@@ -244,7 +249,7 @@ function mergeGsc(r: DeepReport): Patch {
     const cursor = r.crawlCursor ?? 1;
     const crawled = new Set(urls.slice(0, cursor).map(pageKey));
     const max = maxPagesOf(r);
-    const first = losing.filter((u) => !crawled.has(pageKey(u))).slice(0, Math.min(MAX_GSC_EXTRA, max - 1));
+    const first = losing.filter((u) => !crawled.has(pageKey(u))).slice(0, gscFirstOf(r));
     const firstKeys = new Set(first.map(pageKey));
     const rest = urls.slice(cursor).filter((u) => !firstKeys.has(pageKey(u)));
     const next = [...urls.slice(0, cursor), ...first, ...rest];
@@ -402,7 +407,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
     const homeKey = pageKey(site.homepage.url);
     const losing = lossUrls({ ...r, origin: site.origin })
       .filter((u) => pageKey(u) !== homeKey)
-      .slice(0, Math.min(MAX_GSC_EXTRA, maxPagesOf(r) - 1));
+      .slice(0, gscFirstOf(r));
     const losingKeys = new Set(losing.map(pageKey));
     const sample = spreadSample(
       site.pool.filter((u) => !losingKeys.has(pageKey(u))),

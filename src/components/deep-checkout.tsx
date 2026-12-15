@@ -4,23 +4,30 @@ import { useState } from "react";
 import { trackEvent } from "@/lib/analytics";
 import { formatPages, formatUsd, LARGE_TIER_MAX_PAGES, SMALL_TIER_MAX_PAGES, XL_TIER_MAX_PAGES } from "@/lib/pricing";
 
-/** What /api/deep/checkout answers: a Stripe session priced for the size it counted. */
-type Quote = {
+/** One size the buyer can pay for, with its Stripe session. */
+type Offer = {
   url: string;
   cents: number;
   regularCents: number;
   promo: { label: string; percentOff: number } | null;
   tier: "small" | "large" | "xl";
   maxPages: number;
+};
+
+/** What /api/deep/checkout answers: a Stripe session priced for the size it counted. */
+type Quote = Offer & {
   sitemapUrlCount: number | null;
   domain: string;
+  /** Sites over 500 pages: the cheaper 500-page review, offered next to the XL tier. */
+  alternative?: Offer | null;
 };
 
 /**
  * Starts a Stripe Checkout for the Deep Report. With `url`, the site is already known.
  * The server counts the site's pages and picks the size tier, so the buyer never chooses one.
  * Before paying, the buyer sees the exact price for the size we found and confirms it.
- * When the page already showed that exact price (`expectedCents`), we go straight to Stripe.
+ * When the page already showed that exact price (`expectedCents`), we go straight to Stripe,
+ * unless the site is big enough to choose between the XL tier and a 500-page review.
  */
 export function DeepCheckout({ url, price, expectedCents }: { url?: string; price?: string; expectedCents?: number }) {
   const [pending, setPending] = useState(false);
@@ -40,7 +47,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
       if (data.url && typeof data.cents === "number") {
         const q = data as Quote;
         const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
-        if (!large && counted && expectedCents === q.cents) {
+        if (!large && counted && !q.alternative && expectedCents === q.cents) {
           goToStripe(q);
           return;
         }
@@ -55,7 +62,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
     setPending(false);
   }
 
-  function goToStripe(q: Quote) {
+  function goToStripe(q: Offer) {
     setPending(true);
     trackEvent("begin_checkout", { currency: "USD", value: q.cents / 100 });
     window.location.href = q.url;
@@ -73,7 +80,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
         quote={quote}
         pending={pending}
         error={error}
-        onPay={() => goToStripe(quote)}
+        onPay={goToStripe}
         onLarger={() => void requestQuote(url ?? quote.domain, true)}
         onChange={url ? undefined : () => setQuote(null)}
       />
@@ -115,7 +122,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
   );
 }
 
-/** What we found and what it costs, with one button to pay. */
+/** What we found and what it costs, with one button to pay. Big sites choose between two sizes. */
 function QuoteCard({
   quote: q,
   pending,
@@ -127,10 +134,14 @@ function QuoteCard({
   quote: Quote;
   pending: boolean;
   error: string;
-  onPay: () => void;
+  onPay: (offer: Offer) => void;
   onLarger: () => void;
   onChange?: () => void;
 }) {
+  // The XL tier stays the default: the 500-page review is the buyer's explicit choice.
+  const [sample, setSample] = useState(false);
+  const alt = q.alternative ?? null;
+  const chosen: Offer = alt && sample ? alt : q;
   const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
   // The homepage is analyzed on top of the sitemap's URLs.
   const pages = counted ? (q.sitemapUrlCount as number) + 1 : null;
@@ -158,14 +169,38 @@ function QuoteCard({
           )}
         </p>
         <p className="mt-1 text-sm text-muted">{found}</p>
-        <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line pt-3">
-          <span className="text-base">Deep Report, up to {formatPages(q.maxPages)} pages</span>
-          <span className="flex items-baseline gap-2 whitespace-nowrap text-2xl font-semibold">
-            {q.promo && <s className="text-base font-normal text-muted">{formatUsd(q.regularCents)}</s>}
-            {formatUsd(q.cents)}
-          </span>
-        </div>
-        <p className="mt-1 text-sm text-muted">{scope}</p>
+        {alt ? (
+          <fieldset className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+            <legend className="sr-only">Report size</legend>
+            <SizeOption
+              offer={q}
+              checked={!sample}
+              onSelect={() => setSample(false)}
+              title={`Up to ${formatPages(q.maxPages)} pages`}
+              badge="Recommended"
+              note={
+                pages !== null && pages <= q.maxPages
+                  ? "Every page of your site, reviewed one by one."
+                  : `${formatPages(q.maxPages)} pages, picked across all the sections of your site.`
+              }
+            />
+            <SizeOption
+              offer={alt}
+              checked={sample}
+              onSelect={() => setSample(true)}
+              title={`${formatPages(alt.maxPages)} pages only`}
+              note="Pages losing clicks in your Search Console first, then a sample across your sections."
+            />
+          </fieldset>
+        ) : (
+          <>
+            <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line pt-3">
+              <span className="text-base">Deep Report, up to {formatPages(q.maxPages)} pages</span>
+              <Price offer={q} />
+            </div>
+            <p className="mt-1 text-sm text-muted">{scope}</p>
+          </>
+        )}
         {!counted && q.tier === "small" && (
           <p className="mt-2 text-sm text-muted">
             More than {SMALL_TIER_MAX_PAGES} pages?{" "}
@@ -182,11 +217,11 @@ function QuoteCard({
       </div>
       <button
         type="button"
-        onClick={onPay}
+        onClick={() => onPay(chosen)}
         disabled={pending}
         className="h-12 rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong disabled:opacity-60"
       >
-        {pending ? "One moment…" : `Pay ${formatUsd(q.cents)} →`}
+        {pending ? "One moment…" : `Pay ${formatUsd(chosen.cents)} →`}
       </button>
       <p className="-mt-1 text-sm text-muted">One-time payment. Full refund if we can&apos;t analyze your site.</p>
       <p className="rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm leading-relaxed">
@@ -198,5 +233,51 @@ function QuoteCard({
       </p>
       <p className="min-h-5 text-sm text-red-600 dark:text-red-400">{error}</p>
     </div>
+  );
+}
+
+function Price({ offer, small = false }: { offer: Offer; small?: boolean }) {
+  return (
+    <span className={`flex items-baseline gap-2 whitespace-nowrap font-semibold ${small ? "text-xl" : "text-2xl"}`}>
+      {offer.promo && <s className="text-base font-normal text-muted">{formatUsd(offer.regularCents)}</s>}
+      {formatUsd(offer.cents)}
+    </span>
+  );
+}
+
+/** One of the two sizes a big site can pick, as a radio card. */
+function SizeOption({
+  offer,
+  checked,
+  onSelect,
+  title,
+  note,
+  badge,
+}: {
+  offer: Offer;
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  note: string;
+  badge?: string;
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer gap-3 rounded-lg border p-3 transition ${
+        checked ? "border-accent bg-accent/5 ring-1 ring-accent" : "border-line hover:border-accent/60"
+      }`}
+    >
+      <input type="radio" name="deep-size" checked={checked} onChange={onSelect} className="mt-1.5 shrink-0 accent-accent" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 font-medium">{title}</span>
+          <Price offer={offer} small />
+        </span>
+        {badge && (
+          <span className="mt-0.5 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">{badge}</span>
+        )}
+        <span className="mt-1 block text-sm text-muted">{note}</span>
+      </span>
+    </label>
   );
 }

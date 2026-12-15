@@ -4,7 +4,7 @@ import { createDeepReport } from "@/lib/deep/job";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { recordCheckoutBlock } from "@/lib/deep/blocks";
-import { deepPricing, tierFor, tierMaxPages } from "@/lib/pricing";
+import { deepPricing, tierFor, tierMaxPages, type DeepTier } from "@/lib/pricing";
 import { stripe } from "@/lib/stripe";
 
 export async function POST(request: Request) {
@@ -41,57 +41,70 @@ export async function POST(request: Request) {
 
   try {
     const tier = tierFor(sitemapUrlCount, body?.large === true);
-    const maxPages = tierMaxPages(tier);
-    // Priced at request time, so a promo starts and ends on schedule without a redeploy.
-    const pricing = deepPricing(Date.now(), tier);
-    const promo = pricing.promo;
-    const id = await createDeepReport(url, { tier, maxPages, priceCents: pricing.cents, sitemapUrlCountAtCheckout: sitemapUrlCount });
-    const found =
-      sitemapUrlCount === null
-        ? "No sitemap found"
-        : `${sitemapUrlCount.toLocaleString("en-US")} page${sitemapUrlCount === 1 ? "" : "s"} found in your sitemap`;
-    const session = await stripe().checkout.sessions.create({
-      mode: "payment",
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "usd",
-            unit_amount: pricing.cents,
-            product_data: {
-              name: `Spamlyze Deep Report, up to ${maxPages.toLocaleString("en-US")} pages${promo ? ` (${promo.label} -${promo.percentOff}%)` : ""}`,
-              description: `Page-by-page spam risk analysis of ${url.hostname}. ${found}.`,
-            },
-          },
-        },
-      ],
-      metadata: {
-        deepId: id,
-        domain: url.hostname,
-        tier,
-        sitemapUrls: String(sitemapUrlCount ?? "none"),
-        ...(promo && { promo: `${promo.label} -${promo.percentOff}%` }),
-      },
-      payment_intent_data: { metadata: { deepId: id, domain: url.hostname } },
-      allow_promotion_codes: true,
-      success_url: `${site.url}/deep/${id}?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${site.url}/?canceled=1#deep-report`,
-    });
+    // A site over 500 pages gets the XL tier by default, and can choose to review only 500 of them instead.
+    const [offer, alternative] = await Promise.all([
+      createOffer(url, tier, sitemapUrlCount),
+      tier === "xl" ? createOffer(url, tierFor(sitemapUrlCount, false, true), sitemapUrlCount) : null,
+    ]);
     await track({ deepCheckouts: 1 });
     // The form shows this before sending the buyer to Stripe: the exact price for the size we found.
     return Response.json({
-      url: session.url,
-      cents: pricing.cents,
-      regularCents: pricing.regularCents,
-      promo: promo ? { label: promo.label, percentOff: promo.percentOff } : null,
-      tier,
-      maxPages,
+      ...offer,
       // null: no sitemap, 0: a sitemap we couldn't read. Either way we couldn't count.
       sitemapUrlCount,
       domain: url.hostname,
+      alternative,
     });
   } catch (err) {
     console.error("deep checkout failed", err instanceof Error ? err.message : err);
     return Response.json({ error: "Payments are temporarily unavailable. Please try again later." }, { status: 500 });
   }
+}
+
+/** A pending Deep Report and its Stripe session, for one size tier. */
+async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null) {
+  const maxPages = tierMaxPages(tier);
+  // Priced at request time, so a promo starts and ends on schedule without a redeploy.
+  const pricing = deepPricing(Date.now(), tier);
+  const promo = pricing.promo;
+  const id = await createDeepReport(url, { tier, maxPages, priceCents: pricing.cents, sitemapUrlCountAtCheckout: sitemapUrlCount });
+  const found =
+    sitemapUrlCount === null
+      ? "No sitemap found"
+      : `${sitemapUrlCount.toLocaleString("en-US")} page${sitemapUrlCount === 1 ? "" : "s"} found in your sitemap`;
+  const session = await stripe().checkout.sessions.create({
+    mode: "payment",
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: pricing.cents,
+          product_data: {
+            name: `Spamlyze Deep Report, up to ${maxPages.toLocaleString("en-US")} pages${promo ? ` (${promo.label} -${promo.percentOff}%)` : ""}`,
+            description: `Page-by-page spam risk analysis of ${url.hostname}. ${found}.`,
+          },
+        },
+      },
+    ],
+    metadata: {
+      deepId: id,
+      domain: url.hostname,
+      tier,
+      sitemapUrls: String(sitemapUrlCount ?? "none"),
+      ...(promo && { promo: `${promo.label} -${promo.percentOff}%` }),
+    },
+    payment_intent_data: { metadata: { deepId: id, domain: url.hostname } },
+    allow_promotion_codes: true,
+    success_url: `${site.url}/deep/${id}?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${site.url}/?canceled=1#deep-report`,
+  });
+  return {
+    url: session.url,
+    cents: pricing.cents,
+    regularCents: pricing.regularCents,
+    promo: promo ? { label: promo.label, percentOff: promo.percentOff } : null,
+    tier,
+    maxPages,
+  };
 }

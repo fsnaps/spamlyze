@@ -6,7 +6,7 @@ import { ScoreGauge } from "@/components/score-gauge";
 import { WaitlistForm } from "@/components/waitlist-form";
 import { DeepCheckout } from "@/components/deep-checkout";
 import { deepPricingNow, deepReportEnabled } from "@/lib/deep/config";
-import { formatUsd, tierFor, tierMaxPages } from "@/lib/pricing";
+import { formatUsd, LARGE_TIER_MAX_PAGES, tierFor, tierMaxPages } from "@/lib/pricing";
 import { GscSection } from "@/components/gsc-section";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { getQuickImport } from "@/lib/gsc/imports";
@@ -336,6 +336,8 @@ async function Report({
   const sitemapCount = check.metrics.sitemapUrlCount;
   const tier = tierFor(sitemapCount);
   const pricing = await deepPricingNow(tier);
+  // Sites over 500 pages can also choose a 500-page review, picked in the checkout box.
+  const samplePrice = tier === "xl" ? formatUsd((await deepPricingNow("large")).cents) : null;
   const deepPrice = formatUsd(pricing.cents);
   const deepCta = !deepReportEnabled()
     ? "Join the Deep Report waitlist"
@@ -555,6 +557,7 @@ async function Report({
                       {pricing.promo.label} −{pricing.promo.percentOff}%
                     </span>
                   )}
+                  {samplePrice && <>Up to {fmt(tierMaxPages(tier))} pages, or {fmt(LARGE_TIER_MAX_PAGES)} only for {samplePrice}: you choose before paying. </>}
                   One-time payment, no subscription. Right after payment, connect Search Console (read-only) before
                   the report starts: it&apos;s what shows whether you were actually hit. Automatic refund if the report
                   can&apos;t be produced.
@@ -720,6 +723,7 @@ async function Report({
                   : sitemapCount === null
                   ? `We found no sitemap, so this price covers up to ${fmt(tierMaxPages(tier))} pages.`
                   : `Your sitemap lists ${sitemapCount.toLocaleString("en-US")} pages: this price covers up to ${fmt(tierMaxPages(tier))} pages.`}
+                {samplePrice && ` You can also choose to review ${fmt(LARGE_TIER_MAX_PAGES)} pages only, for ${samplePrice}.`}
               </p>
               <DeepCheckout
                 url={check.url}

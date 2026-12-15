@@ -431,6 +431,38 @@ assert.ok(ids.slice(1, 4).every((x) => /^[0-9a-f]{12}$/.test(x)));
 assert.equal(new Set(ids).size, 5, "no two actions share an id");
 assert.equal(actionId({}, 0), "legacy-1", "plans from before ids use the position");
 
+// Follow-up of a Monitoring site: a new report next to the old one, shown to the customer once finished.
+const { startFollowUp, reportHistory, FollowUpError } = await import("../src/lib/monitoring/follow-up");
+const { sitesCol, deepIdOf } = await import("../src/lib/monitoring/store");
+const siteRef = sitesCol().doc("followedSite01");
+const followedSite = async () => (await siteRef.get()).data() as Parameters<typeof deepIdOf>[0] & { followUpDeepId?: string };
+await siteRef.set({ subscriptionId: "sub_x", email: "buyer@example.com", domain: "shop.test", maxPages: 100, status: "paused", startDeepId: id });
+await assert.rejects(startFollowUp("followedSite01"), FollowUpError, "paused site");
+await siteRef.update({ status: "active" });
+const beforeFollowUp = (await getDeepReport(id))!;
+const emailsBefore = emails.length;
+const clicks = await Promise.allSettled([startFollowUp("followedSite01"), startFollowUp("followedSite01")]);
+assert.equal(clicks.filter((c) => c.status === "fulfilled").length, 1, "two clicks start one follow-up");
+const followId = (await followedSite()).followUpDeepId!;
+assert.equal((await reportHistory("followedSite01", id)).length, 2, "the losing click leaves no report behind");
+assert.equal(deepIdOf(await followedSite()), id, "the customer keeps the old report while it runs");
+let f = (await getDeepReport(followId))!;
+for (let i = 0; i < 30 && f.status === "running"; i++) f = (await runStep(followId))!;
+assert.equal(f.status, "done", `follow-up ended in ${f.status}: ${f.error}`);
+assert.equal(deepIdOf(await followedSite()), followId, "then gets the new one");
+assert.equal(f.analysis!.actions[0].id, actionId(beforeFollowUp.analysis!.actions[0], 0), "the action keeps its id");
+assert.deepEqual(await getDeepReport(id), beforeFollowUp, "the old report is untouched");
+assert.equal((await getDeepPages(id)).length > 0, true, "with its pages");
+assert.equal(emails.length, emailsBefore, "no email");
+// A follow-up that fails leaves the customer on the last good report, and another can start.
+const failing = await startFollowUp("followedSite01");
+await db().collection("deepReports").doc(failing).update({ inputUrl: "https://down.test/" });
+let g = (await getDeepReport(failing))!;
+for (let i = 0; i < 10 && g.status === "running"; i++) g = (await runStep(failing))!;
+assert.equal(g.status, "failed");
+assert.equal(deepIdOf(await followedSite()), followId);
+assert.notEqual(await startFollowUp("followedSite01"), failing);
+
 // The report explains a score that lands in a higher level than its worst signal.
 const { raisedFrom } = await import("../src/lib/check/scoring");
 const sig = (score: number, level: "low" | "moderate" | "high" | "unknown") => ({ score, level });

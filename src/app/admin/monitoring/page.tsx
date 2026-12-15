@@ -69,7 +69,7 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
           {site.domain}
           {site.status === "paused" && <span className="text-muted"> · paused</span>}
         </p>
-        {site.status === "active" && <FollowUpButton siteId={site.id} domain={site.domain} maxPages={site.maxPages} />}
+        {site.status === "active" && history.some((r) => r.status === "done" && r.analysis) && <FollowUpButton siteId={site.id} domain={site.domain} maxPages={site.maxPages} />}
       </div>
       <p className="mt-3 font-medium">Reports</p>
       <ul className="mt-1 space-y-1 tabular-nums">

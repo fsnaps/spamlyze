@@ -1,0 +1,213 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { notFound, redirect } from "next/navigation";
+import { Badge } from "@/components/deep-report-parts";
+import { MonitorBoard, type BoardAction } from "@/components/monitor-board";
+import { accountEmail } from "@/lib/account/session";
+import { humanize } from "@/lib/check/labels";
+import { actionId } from "@/lib/deep/actions";
+import { reviewOf } from "@/lib/deep/review";
+import { monitoringEnabled } from "@/lib/monitoring/config";
+import { dashboardFor, reviewedPages, type DashboardSite } from "@/lib/monitoring/dashboard";
+import { marksFor } from "@/lib/monitoring/marks";
+import { site as brand } from "@/lib/site";
+
+// The subscriber's dashboard: the sites followed, and for one site its score, its action plan and
+// its pages to review, which the owner ticks off. Hidden (404) until MONITORING_ENABLED is "true".
+// Public copy rule: no re-check frequency and no guarantee anywhere on this page.
+
+export const metadata: Metadata = { title: "Monitoring", robots: { index: false, follow: false } };
+
+export default function MonitorPage({ searchParams }: PageProps<"/monitor">) {
+  return (
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <Suspense fallback={<p className="text-muted">Loading…</p>}>
+        <Monitor searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["searchParams"] }) {
+  await connection();
+  if (!monitoringEnabled()) notFound();
+  const email = await accountEmail();
+  if (!email) {
+    return (
+      <div className="mx-auto max-w-md py-8 text-center">
+        <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
+        <p className="mt-3 text-muted">Sign in to see your sites and their action plans.</p>
+        <a href="/api/account/login?next=/monitor" className="mt-6 inline-block rounded-full bg-accent px-5 py-2.5 font-medium text-white">
+          Sign in with Google
+        </a>
+        <p className="mt-3 text-xs text-muted">We only read your email address.</p>
+      </div>
+    );
+  }
+  const dashboard = await dashboardFor(email);
+  if (!dashboard) redirect("/monitoring/subscribe");
+  const { subscription, sites } = dashboard;
+  const wanted = (await searchParams).site;
+  const active = sites.filter((s) => s.status === "active");
+  const current = active.find((s) => s.id === wanted) ?? active[0];
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4 text-sm text-muted">
+        <p>
+          Monitoring
+          {subscription.sites > 1 && ` · ${active.length} of ${subscription.sites} sites`}
+        </p>
+        <Link href="/monitoring/subscribe" className="underline underline-offset-4 hover:text-foreground">
+          Subscription
+        </Link>
+      </div>
+      {subscription.status === "past_due" && (
+        <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm">
+          Your last payment failed. Please{" "}
+          <Link href="/monitoring/subscribe" className="font-semibold underline underline-offset-4">
+            update your card
+          </Link>{" "}
+          to keep your sites under watch.
+        </p>
+      )}
+      {sites.length > 1 && <SiteTabs sites={sites} currentId={current?.id} />}
+      {current ? (
+        <SiteView key={current.id} site={current} />
+      ) : (
+        <p className="mt-6 rounded-2xl border border-line bg-surface p-5">
+          No site yet. Write to{" "}
+          <a className="text-accent underline" href={`mailto:${brand.contactEmail}`}>
+            {brand.contactEmail}
+          </a>{" "}
+          with the address of your site and we&apos;ll set it up.
+        </p>
+      )}
+    </>
+  );
+}
+
+const SCORE_TEXT: Record<string, string> = {
+  low: "text-emerald-700 dark:text-emerald-300",
+  moderate: "text-amber-700 dark:text-amber-300",
+  high: "text-red-700 dark:text-red-300",
+};
+
+/** One tab per site followed, with its score. Scrolls sideways on a phone. */
+function SiteTabs({ sites, currentId }: { sites: DashboardSite[]; currentId?: string }) {
+  return (
+    <nav aria-label="Your sites" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+      {sites.map((s) => {
+        const a = s.report?.analysis;
+        const selected = s.id === currentId;
+        const body = (
+          <>
+            <span className="min-w-0 truncate font-medium">{s.domain}</span>
+            {s.status === "paused" ? (
+              <span className="text-xs text-muted">Paused</span>
+            ) : a ? (
+              <span className={`font-semibold tabular-nums ${SCORE_TEXT[a.riskLevel] ?? ""}`} aria-label={`risk score ${a.riskScore} out of 100`}>
+                {a.riskScore}
+              </span>
+            ) : (
+              <span className="text-xs text-muted">{s.report?.status === "running" ? "In progress" : "No analysis yet"}</span>
+            )}
+          </>
+        );
+        const cls = "flex max-w-64 shrink-0 items-center gap-3 rounded-xl border px-3.5 py-2 text-sm";
+        return s.status === "paused" ? (
+          <span key={s.id} className={`${cls} border-dashed border-line text-muted`}>
+            {body}
+          </span>
+        ) : (
+          <Link
+            key={s.id}
+            href={`/monitor?site=${s.id}`}
+            aria-current={selected ? "page" : undefined}
+            className={`${cls} transition ${selected ? "border-foreground bg-surface" : "border-line hover:border-foreground/40"}`}
+          >
+            {body}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+async function SiteView({ site }: { site: DashboardSite }) {
+  const { report, startDeepId } = site;
+  const a = report?.analysis;
+  if (!report || !startDeepId || report.status !== "done" || !a) {
+    return (
+      <section className="mt-5">
+        <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{site.domain}</h1>
+        <p className="mt-4 rounded-2xl border border-line bg-surface p-5 text-muted">
+          {report && report.status !== "done" && startDeepId ? (
+            <>
+              The first analysis of this site isn&apos;t finished.{" "}
+              <Link href={`/deep/${startDeepId}`} className="font-medium text-foreground underline underline-offset-4">
+                See its progress
+              </Link>
+            </>
+          ) : (
+            <>
+              We don&apos;t have an analysis to show for this site yet. Questions? Write to{" "}
+              <a className="text-accent underline" href={`mailto:${brand.contactEmail}`}>
+                {brand.contactEmail}
+              </a>
+              .
+            </>
+          )}
+        </p>
+      </section>
+    );
+  }
+
+  const { flagged, update, lossNote, flaggedWith, examples } = reviewOf(report, await reviewedPages(startDeepId));
+  const actions: BoardAction[] = a.actions.map((t, i) => ({
+    id: actionId(t, i),
+    title: t.title,
+    priority: t.priority,
+    effort: t.effort,
+    steps: t.steps,
+    why: humanize(t.why),
+    affectedPattern: t.affectedPattern,
+    examples: examples(t.affectedUrls),
+    signal: t.signal,
+    flaggedCount: flaggedWith(t.signal),
+  }));
+  const marks = await marksFor(
+    site.id,
+    actions.map((t) => t.id),
+    flagged.map((p) => p.url),
+  );
+  const analyzed = report.finishedAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" });
+  return (
+    <MonitorBoard
+      siteId={site.id}
+      actions={actions}
+      pages={flagged}
+      marks={marks}
+      update={update}
+      lossNote={lossNote}
+      header={
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{site.domain}</h1>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <span>
+              Risk score{" "}
+              <span className={`font-semibold tabular-nums ${SCORE_TEXT[a.riskLevel] ?? ""}`}>{a.riskScore}/100</span>
+            </span>
+            <Badge value={a.riskLevel} />
+            {analyzed && <span>Analyzed {analyzed}</span>}
+            <Link href={`/deep/${startDeepId}`} className="underline underline-offset-4 hover:text-foreground">
+              Full report
+            </Link>
+          </p>
+        </div>
+      }
+    />
+  );
+}

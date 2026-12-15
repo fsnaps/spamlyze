@@ -2,7 +2,9 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { SIGNAL_LABELS } from "@/lib/check/labels";
+import type { MarkInput, Marks } from "@/lib/monitoring/mark-types";
 import { Badge, ClickDrop, PageLink } from "./deep-report-parts";
+import { MarkButton } from "./mark-button";
 
 export type ReviewPage = {
   url: string;
@@ -23,16 +25,30 @@ const subscribe = (cb: () => void) => {
 };
 const readFilter = () => (window.location.hash.startsWith(PREFIX) ? window.location.hash.slice(PREFIX.length) : "all");
 
-const matches = (p: ReviewPage, filter: string) =>
-  filter === "all" || (filter === "lost" ? Boolean(p.loss) : p.signals.includes(filter));
 
-/** Weak and spammy pages, ten at a time, filtered by signal or by lost clicks. Prints in full. */
-export function PagesToReview({ pages, update }: { pages: ReviewPage[]; update?: string }) {
+/**
+ * Weak and spammy pages, ten at a time, filtered by signal or by lost clicks. Prints in full.
+ * In Monitoring (onMark), each page can be marked as done or not applicable.
+ */
+export function PagesToReview({
+  pages,
+  update,
+  marks = {},
+  onMark,
+}: {
+  pages: ReviewPage[];
+  update?: string;
+  marks?: Marks;
+  onMark?: (input: MarkInput) => void;
+}) {
   const hash = useSyncExternalStore(subscribe, readFilter, () => "all");
   const [shown, setShown] = useState({ filter: "all", count: STEP });
 
+  const matches = (p: ReviewPage, f: string) =>
+    f === "all" || (f === "todo" ? !marks[p.url] : f === "lost" ? Boolean(p.loss) : p.signals.includes(f));
   const filters = [
     { id: "all", label: "All" },
+    ...(Object.keys(marks).length ? [{ id: "todo", label: "To do" }] : []),
     { id: "lost", label: "Lost clicks" },
     ...Object.entries(SIGNAL_LABELS).map(([id, label]) => ({ id, label })),
   ]
@@ -74,10 +90,23 @@ export function PagesToReview({ pages, update }: { pages: ReviewPage[]; update?:
       )}
       <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
         {pages.map((p) => (
-          <li key={p.url} className={`break-inside-avoid p-4 ${visible.has(p) ? "" : "hidden print:list-item"}`}>
+          <li key={p.url} className={`break-inside-avoid p-4 ${visible.has(p) ? "" : "hidden print:list-item"} ${onMark ? "relative pl-13 sm:pl-14" : ""}`}>
+            {onMark && (
+              <span className="absolute left-2 top-1.5 sm:left-3">
+                <MarkButton
+                  mark={marks[p.url]}
+                  label={p.url}
+                  onClick={() => onMark({ kind: "page", ref: p.url, status: marks[p.url] ? null : "done" })}
+                />
+              </span>
+            )}
             <div className="flex items-start justify-between gap-3">
               <PageLink url={p.url} />
-              <Badge value={p.quality} />
+              {marks[p.url] ? (
+                <Badge value={marks[p.url].status === "done" ? "good" : "ok"} label={marks[p.url].status === "done" ? "Done" : "Not applicable"} />
+              ) : (
+                <Badge value={p.quality} />
+              )}
             </div>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">{p.note}</p>
             <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
@@ -86,6 +115,16 @@ export function PagesToReview({ pages, update }: { pages: ReviewPage[]; update?:
               {p.signals.map((s) => (
                 <span key={s}>{SIGNAL_LABELS[s] ?? s}</span>
               ))}
+              {onMark && !marks[p.url] && (
+                <button
+                  type="button"
+                  onClick={() => onMark({ kind: "page", ref: p.url, status: "not_applicable" })}
+                  aria-label={`Not applicable: ${p.url}`}
+                  className="font-medium underline underline-offset-4 hover:text-foreground"
+                >
+                  Not applicable
+                </button>
+              )}
             </p>
           </li>
         ))}

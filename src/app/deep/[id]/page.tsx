@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { DeepRunner } from "@/components/deep-runner";
 import { DeepGscPitch } from "@/components/deep-gsc-pitch";
 import { GscSection } from "@/components/gsc-section";
-import { Badge, ExamplePages, type ExamplePage } from "@/components/deep-report-parts";
+import { Badge, Chevron, ExamplePages, FlaggedLink, Label, PRIORITY_LABELS } from "@/components/deep-report-parts";
 import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
 import { PagesToReview } from "@/components/deep-pages";
 import { humanize, SIGNAL_HELP, SIGNAL_LABELS } from "@/lib/check/labels";
@@ -18,8 +18,8 @@ import { ScoreReason } from "@/components/score-reason";
 import { ScoreGauge } from "@/components/score-gauge";
 import { confirmPayment, getDeepPages, getDeepReport, isDeepId } from "@/lib/deep/job";
 import { publicStatus } from "@/lib/deep/status";
-import type { DeepPage, DeepReport } from "@/lib/deep/types";
-import { pageKey } from "@/lib/gsc/data";
+import { reviewOf } from "@/lib/deep/review";
+import type { DeepReport } from "@/lib/deep/types";
 import { canViewDeep, maskEmail, privateModeAvailable } from "@/lib/deep/access";
 import { DeepPrivacyToggle, DeepPrivateGate } from "@/components/deep-privacy";
 import { HitQuestion } from "@/components/hit-question";
@@ -28,8 +28,6 @@ export const metadata: Metadata = {
   title: "Deep Report",
   robots: { index: false, follow: false },
 };
-
-const PRIORITY_LABELS: Record<string, string> = { now: "Do first", next: "Do next", later: "Later" };
 
 export default function DeepReportPage({ params, searchParams }: PageProps<"/deep/[id]">) {
   return (
@@ -243,32 +241,13 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   const pages = await getDeepPages(id);
   const counts = { good: 0, ok: 0, weak: 0, spammy: 0 } as Record<string, number>;
   for (const p of pages) if (p.verdict) counts[p.verdict.quality] = (counts[p.verdict.quality] ?? 0) + 1;
-  const flagged = pages
-    .filter((p): p is DeepPage & { verdict: NonNullable<DeepPage["verdict"]> } =>
-      Boolean(p.verdict && (p.verdict.quality === "weak" || p.verdict.quality === "spammy")),
-    );
-  const losses = new Map((report.gscLosses ?? []).map((l) => [pageKey(l.url), l]));
-  const verdicts = new Map(pages.filter((p) => p.verdict).map((p) => [pageKey(p.url), p.verdict!.quality]));
-  const lossOf = (url: string) => {
-    const l = losses.get(pageKey(url));
-    return l ? { before: l.before, after: l.after } : undefined;
-  };
-  // Biggest click losses first, then spammy before weak.
-  const drop = (url: string) => (lossOf(url) ? lossOf(url)!.before - lossOf(url)!.after : 0);
-  flagged.sort(
-    (x, y) => drop(y.url) - drop(x.url) || Number(y.verdict.quality === "spammy") - Number(x.verdict.quality === "spammy"),
-  );
-  const flaggedWith = (signal: string) => flagged.filter((p) => p.verdict.signals.some((s) => s === signal)).length;
-  const examples = (urls: string[]): ExamplePage[] =>
-    urls.map((url) => ({ url, quality: verdicts.get(pageKey(url)), loss: lossOf(url) }));
-  const update = report.gsc?.losers?.update;
-  const lossNote = update ? `Clicks are per 28 days, before and after the ${update}.` : undefined;
+  const { flagged, update, lossNote, flaggedWith, qualityOf, losingReviewed, examples } = reviewOf(report, pages);
   const signals = [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score));
 
   return (
     <>
       <OpenDetailsOnPrint />
-      <Coverage report={report} reviewed={pages.length} losingReviewed={pages.filter((p) => losses.has(pageKey(p.url))).length} />
+      <Coverage report={report} reviewed={pages.length} losingReviewed={losingReviewed} />
 
       <section className="sl-fade-up mt-6 overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
@@ -401,7 +380,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           gsc={report.gsc}
           result={gscResult}
           enabled={gscEnabled()}
-          verdictOf={(url) => verdicts.get(pageKey(url))}
+          verdictOf={qualityOf}
         />
       )}
 
@@ -411,19 +390,9 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Pages to review</h2>
           <p className="mt-2 text-sm text-muted">
             The {flagged.length} pages we rated weak or spammy
-            {flagged.some((p) => lossOf(p.url)) ? ", biggest click losses first" : ""}.
+            {flagged.some((p) => p.loss) ? ", biggest click losses first" : ""}.
           </p>
-          <PagesToReview
-            update={update}
-            pages={flagged.map((p) => ({
-              url: p.url,
-              quality: p.verdict.quality,
-              words: p.wordCount,
-              note: humanize(p.verdict.note),
-              signals: p.verdict.signals,
-              loss: lossOf(p.url),
-            }))}
-          />
+          <PagesToReview update={update} pages={flagged} />
         </section>
       )}
 
@@ -435,39 +404,6 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         Google.
       </p>
     </>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return <h4 className="text-sm font-semibold">{children}</h4>;
-}
-
-function Chevron() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      className="mt-1 size-4 shrink-0 text-muted transition-transform group-open:rotate-180 print:hidden"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="m4 6 4 4 4-4" />
-    </svg>
-  );
-}
-
-/** From an action or a signal (5 example pages at most) to every page we flagged for the same signal. */
-function FlaggedLink({ signal, count }: { signal: string; count: number }) {
-  if (!count || !SIGNAL_LABELS[signal]) return null;
-  return (
-    <p className="mt-3 text-sm print:hidden">
-      <a href={`#pages-${signal}`} className="font-medium underline underline-offset-4">
-        {count === 1 ? "See the page" : `See all ${count} pages`} flagged for {SIGNAL_LABELS[signal].toLowerCase()}
-      </a>
-    </p>
   );
 }
 

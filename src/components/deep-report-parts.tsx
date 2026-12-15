@@ -1,5 +1,9 @@
 // Small pieces shared by the sections of a finished Deep Report (and by the client-side page list).
 
+import { SIGNAL_LABELS } from "@/lib/check/labels";
+
+export const PRIORITY_LABELS: Record<string, string> = { now: "Do first", next: "Do next", later: "Later" };
+
 const LEVEL_STYLES: Record<string, string> = {
   low: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   good: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -81,5 +85,38 @@ export function ExamplePages({ pages, lossNote }: { pages: ExamplePage[]; lossNo
       </ul>
       {lossNote && pages.some((p) => p.loss) && <p className="mt-2 text-xs text-muted">{lossNote}</p>}
     </>
+  );
+}
+
+export function Label({ children }: { children: React.ReactNode }) {
+  return <h4 className="text-sm font-semibold">{children}</h4>;
+}
+
+export function Chevron() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="mt-1 size-4 shrink-0 text-muted transition-transform group-open:rotate-180 print:hidden"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="m4 6 4 4 4-4" />
+    </svg>
+  );
+}
+
+/** From an action or a signal (5 example pages at most) to every page we flagged for the same signal. */
+export function FlaggedLink({ signal, count }: { signal: string; count: number }) {
+  if (!count || !SIGNAL_LABELS[signal]) return null;
+  return (
+    <p className="mt-3 text-sm print:hidden">
+      <a href={`#pages-${signal}`} className="font-medium underline underline-offset-4">
+        {count === 1 ? "See the page" : `See all ${count} pages`} flagged for {SIGNAL_LABELS[signal].toLowerCase()}
+      </a>
+    </p>
   );
 }

@@ -183,5 +183,33 @@ assert.equal(await handleMonitoringEvent(event("invoice.payment_failed", { paren
 // Deep Report checkouts still go to the existing handler.
 assert.equal(await handleMonitoringEvent(event("checkout.session.completed", { metadata: { deepId: "x" } })), false);
 
+// Marks: an action by its id, a page by its address, only when they are in the site's report.
+const { setMark, marksFor, UnknownMarkTarget } = await import("../src/lib/monitoring/marks");
+const reportId = "deepMarksReport01";
+const pageUrl = "https://www.shop.example/contact/";
+await deeps.doc(reportId).set({ domain: "shop.example", status: "done", analysis: { actions: [{ id: "abc123", title: "Merge thin pages" }, { title: "No id yet" }] } });
+await deeps.doc(reportId).collection("pages").doc("0").set({ index: 0, url: pageUrl });
+const site = { ...sites2[0], startDeepId: reportId };
+await setMark(site, { kind: "action", ref: "abc123", status: "done" });
+await setMark(site, { kind: "action", ref: "legacy-2", status: "not_applicable", reason: " On purpose " });
+await setMark(site, { kind: "page", ref: pageUrl, status: "not_applicable" });
+await assert.rejects(setMark(site, { kind: "action", ref: "other", status: "done" }), UnknownMarkTarget);
+await assert.rejects(setMark(site, { kind: "page", ref: "https://elsewhere.example/", status: "done" }), UnknownMarkTarget);
+assert.deepEqual(await marksFor(site.id, ["abc123", "legacy-2", "other"], [pageUrl]), {
+  actions: { abc123: { status: "done", reason: null }, "legacy-2": { status: "not_applicable", reason: "On purpose" } },
+  pages: { [pageUrl]: { status: "not_applicable", reason: null } },
+});
+// The next report may write the same address without www or the final slash: the mark still applies.
+assert.equal((await marksFor(site.id, [], ["https://shop.example/contact"])).pages["https://shop.example/contact"].status, "not_applicable");
+await setMark(site, { kind: "action", ref: "abc123", status: null });
+assert.equal((await marksFor(site.id, ["abc123"], [])).actions.abc123, undefined, "cleared");
+assert.deepEqual(await marksFor(s1, ["abc123", "legacy-2"], [pageUrl]), { actions: {}, pages: {} }, "marks stay on their site");
+
+// After sign-in, only our own Monitoring pages are accepted as a destination.
+const { safeNext } = await import("../src/lib/account/session");
+assert.equal(safeNext("/monitor?site=abc"), "/monitor?site=abc");
+assert.equal(safeNext("/monitoring/subscribe"), "/monitoring/subscribe");
+for (const bad of ["/monitor.evil.com", "//evil.com", "/monitor/../admin", "https://evil.com/monitor"]) assert.equal(safeNext(bad), null);
+
 console.log("monitoring: all tests passed");
 process.exit(0);

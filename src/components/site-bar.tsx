@@ -27,7 +27,7 @@ function UpArrow({ className }: { className: string }) {
  * Phones and tablets: the sites stay within thumb's reach at the bottom of the screen. Tapping the
  * one already open goes back to the top. With a single site, only a "back to top" button, once scrolled.
  */
-export function SiteBar({ sites, currentId }: { sites: SiteBarItem[]; currentId?: string }) {
+export function SiteBar({ sites, currentId, canAdd, adding }: { sites: SiteBarItem[]; currentId?: string; canAdd: boolean; adding: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 600);
@@ -36,7 +36,7 @@ export function SiteBar({ sites, currentId }: { sites: SiteBarItem[]; currentId?
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (sites.length < 2) {
+  if (sites.length + Number(canAdd) < 2) {
     if (!scrolled) return null;
     return (
       <button
@@ -88,6 +88,18 @@ export function SiteBar({ sites, currentId }: { sites: SiteBarItem[]; currentId?
           </Link>
         );
       })}
+      {canAdd && (
+        <Link
+          href="/monitor?add=1"
+          aria-current={adding ? "page" : undefined}
+          className={`flex h-14 min-w-24 flex-1 flex-col items-center justify-center border-t-2 px-2 text-xs font-medium ${adding ? "border-foreground bg-foreground/[0.04]" : "border-transparent text-muted"}`}
+        >
+          <span aria-hidden className="text-base leading-5">
+            +
+          </span>
+          Add a site
+        </Link>
+      )}
     </nav>
   );
 }

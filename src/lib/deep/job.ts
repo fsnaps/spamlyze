@@ -97,6 +97,30 @@ export async function startTestDeepReport(url: URL, maxPages: number, email: str
   return id;
 }
 
+/**
+ * The first report of a site a Monitoring subscriber adds. Created first, started once the site has
+ * its place in the plan (startSubscriberReport), or deleted. No paidAt: nothing was bought, so it
+ * gives no first month offer.
+ */
+export async function createSubscriberReport(url: URL, maxPages: number): Promise<string> {
+  const id = await createDeepReport(url, { tier: tierOfMaxPages(maxPages), maxPages, priceCents: 0 });
+  await reports().doc(id).update({ source: "monitoring" });
+  return id;
+}
+
+export async function startSubscriberReport(id: string, email: string) {
+  await reports().doc(id).update({ status: "running", email, startedAt: FieldValue.serverTimestamp(), failures: 0 });
+  await enqueueDeepStep(id, 0);
+}
+
+/** Deletes a report that never started. */
+export async function deleteUnstartedReport(id: string) {
+  await db().runTransaction(async (tx) => {
+    const ref = reports().doc(id);
+    if ((await tx.get(ref)).get("status") === "awaiting_payment") tx.delete(ref);
+  });
+}
+
 export async function getDeepReport(id: string): Promise<DeepReport | null> {
   if (!isDeepId(id)) return null;
   const snap = await reports().doc(id).get();
@@ -366,7 +390,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       await Promise.all([
         report.accountId ? queueReportEvent(id, report.accountId, "report.failed") : null,
         track({ deepFailed: 1 }),
-        notifyAdmin("deep", `Deep Report failed: ${report.domain}`, [`Reason: ${message}`, "The buyer was refunded automatically."], `${site.url}/deep/${id}`),
+        notifyAdmin("deep", `Deep Report failed: ${report.domain}`, [`Reason: ${message}`, report.source === "monitoring" ? "Monitoring subscriber: nothing to refund, write to them." : "The buyer was refunded automatically."], `${site.url}/deep/${id}`),
       ]);
     }
   }

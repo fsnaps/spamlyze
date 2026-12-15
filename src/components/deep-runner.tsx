@@ -30,7 +30,20 @@ function progressOf(s: DeepStatusView): number {
 }
 
 /** Drives the report job one step at a time and shows live progress. */
-export function DeepRunner({ id, host, initial, serverDriven = false }: { id: string; host: string; initial: DeepStatusView; serverDriven?: boolean }) {
+export function DeepRunner({
+  id,
+  host,
+  initial,
+  serverDriven = false,
+  included = false,
+}: {
+  id: string;
+  host: string;
+  initial: DeepStatusView;
+  serverDriven?: boolean;
+  /** Part of a Monitoring subscription: no payment to refund if it fails. */
+  included?: boolean;
+}) {
   const router = useRouter();
   const [status, setStatus] = useState(initial);
   // Over 500 pages (XL tier) the review takes longer.
@@ -47,11 +60,10 @@ export function DeepRunner({ id, host, initial, serverDriven = false }: { id: st
           const next = (await res.json()) as DeepStatusView;
           if (stopped.current) return;
           setStatus(next);
-          if (next.status === "done") {
+          if (next.status === "done" || next.status === "failed") {
             router.refresh();
             return;
           }
-          if (next.status === "failed") return;
         }
       } catch {}
       if (!stopped.current) timer = setTimeout(tick, 1500);
@@ -69,10 +81,12 @@ export function DeepRunner({ id, host, initial, serverDriven = false }: { id: st
         <h2 className="text-xl font-semibold">We couldn&apos;t finish this report</h2>
         <p className="mt-2 text-muted">{status.error}</p>
         <p className="mt-2 text-muted">
-          {status.refunded
+          {included
+            ? "We've been told about it and will look into it. Questions?"
+            : status.refunded
             ? "Your payment has been refunded in full. It can take 5 to 10 days to show on your statement. Questions?"
             : "You'll get a full refund. If you don't see it within a few days,"}{" "}
-          {status.refunded ? "Write" : "write"} to <a className="text-accent underline" href="mailto:hello@spamlyze.com">hello@spamlyze.com</a>.
+          {included || status.refunded ? "Write" : "write"} to <a className="text-accent underline" href="mailto:hello@spamlyze.com">hello@spamlyze.com</a>.
         </p>
       </div>
     );

@@ -150,4 +150,14 @@ assert.equal(series[0].estimatedPages, 60, "6/41 of the sample × 410 sitemap UR
 assert.equal(findUrlSeries(["/about/", "/contact/", "/a-b/"], 3).length, 0);
 assert.ok(Array.isArray(m.urlSeries), "metrics carry the URL series");
 
+// Pages React sends in pieces (Next.js): read as a browser shows them, not as an empty <main>.
+const { loadHtml } = await import("../src/lib/check/streamed-html");
+const streamed = loadHtml(`<html><body><main><!--$?--><template id="B:0"></template><p>Loading <!--$-->menu<!--/$-->…</p><!--/$--><p>End.</p></main>
+<div hidden id="S:0"><h1>Guide</h1><template id="P:1"></template><!--$?--><template id="B:2"></template>Wait<!--/$--></div>
+<div hidden id="S:1"><p>Full text.</p></div><script>$RS=function(a,b){};$RS("S:1","P:1")</script><script>$RC=function(a,b){};$RC("B:0","S:0")</script>
+<div hidden id="S:2"><p>Late part.</p></div><script>$RR("B:2","S:2",[["/a.css","x"]])</script><script>$RC("B:9","S:9")</script></body></html>`);
+assert.equal(streamed("main").text().trim(), "GuideFull text.Late part.End.", "pieces in place, loading states gone");
+assert.equal(streamed("div[hidden]").length, 0);
+assert.equal(loadHtml("<main><p>Plain</p></main>")("main").text(), "Plain");
+
 console.log("all quick-check tests passed", JSON.stringify({ pages: result.pages.length, metrics: m }, null, 0).slice(0, 400));

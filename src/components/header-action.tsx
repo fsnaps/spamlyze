@@ -14,7 +14,12 @@ export function HeaderLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** The header's button: our Deep Report, except on the dashboard, where a subscriber needs their subscription instead. */
+/**
+ * The header's button: our Deep Report, except on the dashboard, where a subscriber needs their subscription
+ * instead, and on the Monitoring page, which sells the subscription and keeps the header free of other offers.
+ */
 export function HeaderAction() {
-  return <HeaderLink {...(usePathname() === "/monitor" ? SUBSCRIPTION : DEEP_REPORT)} />;
+  const path = usePathname();
+  if (path === "/monitoring") return null;
+  return <HeaderLink {...(path === "/monitor" ? SUBSCRIPTION : DEEP_REPORT)} />;
 }

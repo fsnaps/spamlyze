@@ -314,7 +314,8 @@ function ActionDetail({ action: a, mark, pageMarks, lossNote, onMark }: ActionPr
               if (reason) set("not_applicable", reason);
             }}
           >
-            <label htmlFor={fieldId} className="text-sm font-semibold">
+            {/* A label for a text field: no hand cursor (globals.css gives one to label[for]). */}
+            <label htmlFor={fieldId} className="text-sm font-semibold" style={{ cursor: "default" }}>
               Why doesn&apos;t it apply to your site?
             </label>
             <p className="mt-1 text-sm text-muted">Your answer is kept with the action, so it can be taken into account.</p>

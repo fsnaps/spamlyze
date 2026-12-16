@@ -19,14 +19,17 @@ async function postForUrl(path: string, body?: unknown): Promise<string> {
 /** Plan choice, the mandatory "no guarantee" box, then Stripe Checkout. */
 export function SubscribeForm({
   plans,
+  initialPlan,
   fromDeepId,
   percentOff,
 }: {
   plans: MonitoringPlan[];
+  /** Picked on the /monitoring page (?plan=). */
+  initialPlan?: string;
   fromDeepId: string | null;
   percentOff: number;
 }) {
-  const [plan, setPlan] = useState(plans[0].id);
+  const [plan, setPlan] = useState((plans.find((p) => p.id === initialPlan) ?? plans[0]).id);
   const [accepted, setAccepted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

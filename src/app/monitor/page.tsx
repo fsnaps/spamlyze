@@ -7,6 +7,7 @@ import { AddSiteForm } from "@/components/add-site-form";
 import { Badge } from "@/components/deep-report-parts";
 import { DeepRunner } from "@/components/deep-runner";
 import { MonitorBoard, type BoardAction } from "@/components/monitor-board";
+import { PassDates } from "@/components/monitor-history";
 import { SiteBar, type SiteBarItem } from "@/components/site-bar";
 import { accountEmail } from "@/lib/account/session";
 import { humanize } from "@/lib/check/labels";
@@ -18,6 +19,7 @@ import { deepTasksEnabled } from "@/lib/deep/tasks";
 import { roomLeft } from "@/lib/monitoring/add-site";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { dashboardFor, reviewedPages, type DashboardSite } from "@/lib/monitoring/dashboard";
+import { lastPasses, siteHistory } from "@/lib/monitoring/history";
 import { marksFor } from "@/lib/monitoring/marks";
 import { deepIdOf } from "@/lib/monitoring/store";
 import { site as brand } from "@/lib/site";
@@ -243,7 +245,7 @@ async function SiteView({ site }: { site: DashboardSite }) {
     actions.map((t) => t.id),
     [...actions.flatMap((t) => t.pages), ...others].map((p) => p.url),
   );
-  const analyzed = report.finishedAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" });
+  const { last, lastFull } = lastPasses(await siteHistory(site));
   return (
     <MonitorBoard
       siteId={site.id}
@@ -261,13 +263,22 @@ async function SiteView({ site }: { site: DashboardSite }) {
               <span className={`font-semibold tabular-nums ${SCORE_TEXT[a.riskLevel] ?? ""}`}>{a.riskScore}/100</span>
             </span>
             <Badge value={a.riskLevel} />
-            {analyzed && <span>Analyzed {analyzed}</span>}
             <Link href={`/deep/${startDeepId}`} className="underline underline-offset-4 hover:text-foreground">
               Full report
             </Link>
           </p>
+          <PassDates
+            last={last}
+            lastFull={lastFull}
+            historyLink={
+              <Link href={`/monitor/history?site=${site.id}`} className="underline underline-offset-4 hover:text-foreground">
+                Check history
+              </Link>
+            }
+          />
         </>
       }
     />
   );
 }
+

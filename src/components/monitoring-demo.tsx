@@ -1,7 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import type { HistoryEntry } from "@/lib/monitoring/history-types";
 import { Badge } from "./deep-report-parts";
 import { MonitorBoard, type BoardAction } from "./monitor-board";
+import { groupByDay, MonitorHistory, PassDates } from "./monitor-history";
 import type { ReviewPage } from "./deep-pages";
 
 // The real dashboard board, filled with a made-up site, on the /monitoring page.
@@ -87,7 +90,45 @@ const OTHERS: ReviewPage[] = [
   page("/about-our-partners/", "weak", 150, "Thin page linking out to partner shops.", ["link_schemes"]),
 ];
 
+const DAY = 86_400_000;
+
+/** Sample passes, dated from today once in the browser (the page itself is static). */
+function sampleHistory(now: number): HistoryEntry[] {
+  const fixed = (path: string, note: string) => ({ url: `${HOST}${path}`, result: "fixed" as const, note });
+  return [
+    {
+      kind: "check",
+      id: "c2",
+      at: now - 1 * DAY,
+      action: "Move the partner coupon section off your main site",
+      status: "confirmed",
+      pages: [fixed("/deals/vpn-discount-codes/", "The page now returns 404."), fixed("/deals/casino-bonus/", "Redirected to the homepage.")],
+      totalPages: 2,
+    },
+    {
+      kind: "check",
+      id: "c1",
+      at: now - 4 * DAY,
+      action: "Move the partner coupon section off your main site",
+      status: "partial",
+      pages: [
+        fixed("/deals/vpn-discount-codes/", "The page now returns 404."),
+        { url: `${HOST}/deals/casino-bonus/`, result: "unchanged", note: "Nothing changed on this page." },
+      ],
+      totalPages: 2,
+    },
+    { kind: "full", id: "f2", at: now - 9 * DAY, running: false, first: false, score: 48, level: "moderate", previousScore: 63, pages: 214 },
+    { kind: "full", id: "f1", at: now - 23 * DAY, running: false, first: true, score: 63, level: "high", previousScore: null, pages: 208 },
+  ];
+}
+
 export function MonitoringDemo() {
+  const [now, setNow] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- today's date only exists in the browser
+  useEffect(() => setNow(Date.now()), []);
+  const history = now === null ? [] : sampleHistory(now);
+  const full = history.find((h) => h.kind === "full");
   return (
     <MonitorBoard
       demo
@@ -105,6 +146,22 @@ export function MonitoringDemo() {
             <Badge value="moderate" />
             <span>Sample site</span>
           </p>
+          {now !== null && (
+            <PassDates
+              last={history[0].at}
+              lastFull={full?.at ?? null}
+              historyLink={
+                <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="cursor-pointer underline underline-offset-4 hover:text-foreground">
+                  {open ? "Hide check history" : "Check history"}
+                </button>
+              }
+            />
+          )}
+          {open && (
+            <div className="mt-4 max-w-2xl">
+              <MonitorHistory days={groupByDay(history)} demo />
+            </div>
+          )}
         </>
       }
     />

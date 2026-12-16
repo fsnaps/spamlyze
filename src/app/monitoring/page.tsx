@@ -11,7 +11,7 @@ import { site } from "@/lib/site";
 // Public copy rule: never state how often sites are re-checked or analyses run again, and never promise a result.
 
 export const metadata: Metadata = {
-  title: "Monitoring: keep your site clear of Google's spam policies",
+  title: "Monitoring: a monthly subscription to stay clear of Google's spam policies",
   description:
     "A monthly subscription that starts with a Deep Report of your site, turns it into an action plan you tick off, then re-checks your fixes and runs new analyses, including when Google rolls out an update.",
   alternates: { canonical: "/monitoring" },
@@ -86,9 +86,9 @@ export default function MonitoringPage() {
   return (
     <main className="flex-1">
       <section className="mx-auto w-full max-w-5xl px-4 pb-16 pt-12 sm:px-6 sm:pt-20">
-        <p className="mb-5 inline-flex rounded-full border border-line bg-surface px-3 py-1 text-sm text-muted">Monitoring · monthly</p>
-        <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
-          Fix what Google&apos;s spam policies target, and stay on top of it
+        <p className="mb-5 inline-flex rounded-full border border-line bg-surface px-3 py-1 text-sm text-muted">Monitoring</p>
+        <h1 className="max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
+          A monthly subscription to fix what Google&apos;s spam policies target, and stay on top of it
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
           Monitoring starts with a Deep Report of your site and turns it into an action plan you tick off. Then Spamlyze

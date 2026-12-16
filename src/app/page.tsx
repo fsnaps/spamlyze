@@ -150,27 +150,27 @@ export default function Home() {
             <h3 className="text-xl font-semibold">Quick Check</h3>
             <p className="mt-1 text-3xl font-semibold">Free</p>
             <ul className="mt-6 space-y-2 text-muted">
-              <li>Your URL is all we need</li>
-              <li>A sample of 15 public pages</li>
-              <li>Estimated risk score, extrapolated from that sample</li>
-              <li>Top 3 issues with example pages</li>
-              <li>Search Console traffic chart around each update</li>
-              <li>Results in about 30 seconds</li>
+              <Perk>Your URL is all we need</Perk>
+              <Perk>A sample of 15 public pages</Perk>
+              <Perk>Estimated risk score, extrapolated from that sample</Perk>
+              <Perk>Top 3 issues with example pages</Perk>
+              <Perk>Search Console traffic chart around each update</Perk>
+              <Perk>Results in about 30 seconds</Perk>
             </ul>
           </div>
           <div className="relative flex flex-col rounded-2xl border-2 border-accent bg-surface p-8">
             <span className="absolute -top-3 left-8 rounded-full bg-accent px-3 py-0.5 text-xs font-semibold text-white">
-              Most complete
+              Most popular
             </span>
             <h3 className="text-xl font-semibold">Deep Report</h3>
             <DeepPriceLarge />
             <ul className="mt-6 space-y-2 text-muted">
-              <li>Up to 100, 500 or 2,500 pages analyzed one by one, depending on your site&apos;s size</li>
-              <li>Search Console built in: the pages that lost clicks are added and reviewed</li>
-              <li>Risk score and findings for every spam policy</li>
-              <li>Prioritized action plan with the pages to fix</li>
-              <li>PDF export</li>
-              <li>Full refund if we can&apos;t analyze your site</li>
+              <Perk>Up to 100, 500 or 2,500 pages analyzed one by one, depending on your site&apos;s size</Perk>
+              <Perk>Search Console built in: the pages that lost clicks are added and reviewed</Perk>
+              <Perk>Risk score and findings for every spam policy</Perk>
+              <Perk>Prioritized action plan with the pages to fix</Perk>
+              <Perk>PDF export</Perk>
+              <Perk>Full refund if we can&apos;t analyze your site</Perk>
             </ul>
             <div className="mt-auto pt-8">
               {deepReportEnabled() ? (
@@ -187,10 +187,10 @@ export default function Home() {
               Soon <span className="text-base font-normal text-muted">· monthly</span>
             </p>
             <ul className="mt-6 space-y-2 text-muted">
-              <li>Your site re-checked on a schedule</li>
-              <li>New and changed pages analyzed</li>
-              <li>History to see what improved or slipped</li>
-              <li>Alert when a spam update rolls out</li>
+              <Perk>Your site re-checked on a schedule</Perk>
+              <Perk>New and changed pages analyzed</Perk>
+              <Perk>History to see what improved or slipped</Perk>
+              <Perk>Alert when a spam update rolls out</Perk>
             </ul>
             <div className="mt-auto pt-8">
               <WaitlistForm source="monitoring" compact cta="I'm interested" />
@@ -445,10 +445,10 @@ function MonitoringCard() {
         From ${from} <span className="text-base font-normal text-muted">/ month</span>
       </p>
       <ul className="mt-6 space-y-2 text-muted">
-        <li>Starts with a Deep Report, included</li>
-        <li>Clickable action plan with the pages to fix</li>
-        <li>Your fixes re-checked</li>
-        <li>New analyses of your site, including when Google rolls out an update</li>
+        <Perk>Starts with a Deep Report, included</Perk>
+        <Perk>Clickable action plan with the pages to fix</Perk>
+        <Perk>Your fixes re-checked</Perk>
+        <Perk>New analyses of your site, including when Google rolls out an update</Perk>
       </ul>
       <span className="mt-auto pt-8">
         <span className="block rounded-full border border-line px-5 py-2.5 text-center font-medium transition group-hover:border-accent">
@@ -456,5 +456,17 @@ function MonitoringCard() {
         </span>
       </span>
     </Link>
+  );
+}
+
+/** A plan feature, with the same check mark on every plan card so they compare at a glance. */
+function Perk({ children }: { children: React.ReactNode }) {
+  return (
+    <li className="flex gap-2">
+      <span aria-hidden className="text-accent">
+        ✓
+      </span>
+      <span>{children}</span>
+    </li>
   );
 }

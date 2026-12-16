@@ -108,12 +108,19 @@ function locs(xml: string): string[] {
 type SitemapLimits = {
   maxFiles: number;
   maxUrls: number;
+  /** Children of a sitemap index read at most. Past it, a spread across the index (every section and language), not the first N. */
   childrenPerIndex: number;
   /** Per sitemap file. Large sitemaps are often generated on the fly: give them time. */
   timeoutMs?: number;
   maxBytes?: number;
+  /** Sitemap files read at once. */
+  concurrency?: number;
+  /** No new sitemap file is started after this long. */
+  budgetMs?: number;
 };
-export const QUICK_LIMITS: SitemapLimits = { maxFiles: 6, maxUrls: MAX_SITEMAP_URLS, childrenPerIndex: 4 };
+// Sites in several languages often split their sitemap per language and section (48 files for 11
+// languages is common): read them all, in parallel, so no language is left out of the count or the sample.
+export const QUICK_LIMITS: SitemapLimits = { maxFiles: 60, maxUrls: MAX_SITEMAP_URLS, childrenPerIndex: 50, concurrency: 8, budgetMs: 15_000 };
 
 /** "found": at least one sitemap read; "none": no sitemap at all; "unreadable": one exists but every read failed. */
 export type SitemapStatus = "found" | "none" | "unreadable";
@@ -132,65 +139,108 @@ function onOrigin(url: URL, origin: string): string {
   return url.toString();
 }
 
-async function readSitemaps(
+export async function readSitemaps(
   candidates: string[],
   origin: string,
   limits: SitemapLimits = QUICK_LIMITS,
-): Promise<{ urls: string[]; status: SitemapStatus; errors: string[]; challenged: boolean }> {
-  const urls = new Set<string>();
+): Promise<{ urls: string[]; count: number; status: SitemapStatus; errors: string[]; challenged: boolean }> {
   const errors: string[] = [];
   let challenged = false;
   let found = false;
   let existed = false;
-  // Each child of an index gets its share of maxUrls, so one huge child doesn't hide the others.
-  const queue: { url: string; cap: number }[] = [...new Set(candidates)].slice(0, 3).map((url) => ({ url, cap: limits.maxUrls }));
+  let total = 0;
+  const deadline = Date.now() + (limits.budgetMs ?? Infinity);
+  // URLs are kept per file, in queue order, so the result lists each section in turn whatever order the reads end in.
+  // Every URL is counted (the price depends on it); at most maxUrls are kept, a fair share per file (fairShare).
+  const hardCap = limits.maxUrls * 10;
+  type Item = { url: string; urls: string[] };
+  const queue: Item[] = [...new Set(candidates)].slice(0, 3).map((url) => ({ url, urls: [] }));
+  const order: Item[] = [...queue];
   let fetched = 0;
-  while (queue.length && fetched < limits.maxFiles && urls.size < limits.maxUrls) {
-    const sm = queue.shift()!;
-    fetched++;
+  const seen = new Set<string>();
+
+  const read = async (sm: Item) => {
     try {
       const res = await safeFetch(sm.url, limits.timeoutMs ?? 6000, limits.maxBytes);
       if (res.challenged) {
         existed = true;
         challenged = true;
         errors.push(`${sm.url}: anti-bot challenge (HTTP ${res.status})`);
-        continue;
+        return;
       }
-      if (res.status === 404 || res.status === 410) continue;
+      if (res.status === 404 || res.status === 410) return;
       if (res.status !== 200) {
         existed = true;
         errors.push(`${sm.url}: HTTP ${res.status}`);
-        continue;
+        return;
       }
-      if (!/<(urlset|sitemapindex)/i.test(res.body)) continue;
+      if (!/<(urlset|sitemapindex)/i.test(res.body)) return;
       found = true;
       const entries = locs(res.body);
       if (/<sitemapindex/i.test(res.body)) {
-        const children = entries.slice(0, limits.childrenPerIndex);
-        const cap = Math.max(50, Math.ceil(sm.cap / Math.max(1, children.length)));
-        queue.push(...children.map((url) => ({ url, cap })));
+        const children = spreadSample([...new Set(entries)].filter((u) => !seen.has(u)), limits.childrenPerIndex);
+        const items: Item[] = children.map((url) => ({ url, urls: [] }));
+        children.forEach((u) => seen.add(u));
+        queue.push(...items);
+        order.splice(order.indexOf(sm) + 1, 0, ...items);
       } else {
-        let added = 0;
+        const mine = new Set<string>();
         for (const u of entries) {
+          if (total >= hardCap) break;
           try {
             const x = new URL(u);
             if (sameSite(x, origin)) {
-              const before = urls.size;
-              urls.add(onOrigin(x, origin));
-              if (urls.size > before) added++;
+              const url = onOrigin(x, origin);
+              if (!mine.has(url)) {
+                mine.add(url);
+                total++;
+              }
             }
           } catch {}
-          if (urls.size >= limits.maxUrls || added >= sm.cap) break;
         }
-        if (entries.length > 0 && added === 0) errors.push(`${sm.url}: no URL on this site`);
+        sm.urls = [...mine];
+        if (entries.length > 0 && mine.size === 0) errors.push(`${sm.url}: no URL on this site`);
       }
     } catch (err) {
       existed = true;
       errors.push(`${sm.url}: ${err instanceof Error ? err.message || err.name : "fetch failed"}`);
     }
+  };
+
+  const running = new Set<Promise<void>>();
+  const canStart = () => queue.length > 0 && fetched < limits.maxFiles && total < hardCap && Date.now() < deadline;
+  while (canStart() || running.size) {
+    while (canStart() && running.size < (limits.concurrency ?? 1)) {
+      const sm = queue.shift()!;
+      fetched++;
+      const job: Promise<void> = read(sm).finally(() => running.delete(job));
+      running.add(job);
+    }
+    if (running.size) await Promise.race(running);
   }
-  const status: SitemapStatus = found && urls.size > 0 ? "found" : found || existed ? "unreadable" : "none";
-  return { urls: [...urls], status, errors, challenged };
+  if (queue.length) errors.push(`${queue.length} sitemap file${queue.length === 1 ? "" : "s"} not read (limit reached)`);
+
+  const all = [...new Set(order.flatMap((sm) => sm.urls))];
+  const urls = all.length <= limits.maxUrls ? all : [...new Set(fairShare(order.map((sm) => sm.urls), limits.maxUrls).flat())];
+  const status: SitemapStatus = found && urls.length > 0 ? "found" : found || existed ? "unreadable" : "none";
+  return { urls, count: all.length, status, errors, challenged };
+}
+
+/** Keeps at most `max` items across lists, the same share for each (a small list keeps all of its items), in order. */
+export function fairShare<T>(lists: T[][], max: number): T[][] {
+  const quota = lists.map(() => 0);
+  let left = max;
+  let open = lists.map((_, i) => i).filter((i) => lists[i].length > 0);
+  while (left > 0 && open.length) {
+    const each = Math.max(1, Math.floor(left / open.length));
+    for (const i of open) {
+      const add = Math.min(each, lists[i].length - quota[i], left);
+      quota[i] += add;
+      left -= add;
+    }
+    open = open.filter((i) => quota[i] < lists[i].length);
+  }
+  return lists.map((l, i) => l.slice(0, quota[i]));
 }
 
 // --- HTML extraction ---------------------------------------------------------
@@ -340,7 +390,7 @@ export async function discoverSite(start: URL, limits: SitemapLimits = QUICK_LIM
     origin,
     homepage,
     robotsBlocked,
-    sitemapUrlCount: sitemaps.status === "found" ? sitemaps.urls.length : sitemaps.status === "none" ? null : 0,
+    sitemapUrlCount: sitemaps.status === "found" ? sitemaps.count : sitemaps.status === "none" ? null : 0,
     sitemapUrls: sitemaps.urls,
     sitemapStatus: sitemaps.status,
     sitemapErrors: sitemaps.errors.slice(0, 10),

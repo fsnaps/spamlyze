@@ -2,7 +2,7 @@ import "server-only";
 import { isSearchUpdate, overlapping, statusOf, type RankingUpdate } from "./updates";
 
 const API = "https://searchconsole.googleapis.com/webmasters/v3";
-const WINDOW_DAYS = 28;
+export const WINDOW_DAYS = 28;
 const MIN_AFTER_DAYS = 14;
 
 /** One day of the property: clicks, impressions and, since 2026-12, average position. */
@@ -352,6 +352,27 @@ export async function importSearchData(
     data: { property, importedAt: new Date().toISOString(), daily, updates, losers, lostPages, ...(updateMetrics ? { updateMetrics } : {}) },
     losses,
   };
+}
+
+/**
+ * The site's Search Console traffic as the Deep Report's model reads it: when its data starts, and
+ * clicks and impressions week by week. A site too young for a 28-day "before" window gets no
+ * per-update figures, and a site with almost no clicks has none to lose: impressions show the drop.
+ */
+export function trafficSummary(daily: DailyPoint[], weeks = 16) {
+  const firstSeen = daily.find((p) => p.i > 0 || p.c > 0)?.d ?? null;
+  if (!firstSeen) return { firstDataDay: null, daysOfData: 0, weekly: [] as { weekFrom: string; clicks: number; impressions: number }[] };
+  const points = daily.filter((p) => p.d >= firstSeen);
+  const weekly: { weekFrom: string; clicks: number; impressions: number }[] = [];
+  for (let end = points.length; end > 0 && weekly.length < weeks; end -= 7) {
+    const chunk = points.slice(Math.max(0, end - 7), end);
+    weekly.unshift({
+      weekFrom: chunk[0].d,
+      clicks: Math.round(chunk.reduce((s, p) => s + p.c, 0)),
+      impressions: Math.round(chunk.reduce((s, p) => s + p.i, 0)),
+    });
+  }
+  return { firstDataDay: firstSeen, daysOfData: points.length, weekly };
 }
 
 /** Compares URLs from Search Console and from the crawl: ignores scheme, "www.", trailing slash and hash. */

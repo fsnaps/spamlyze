@@ -51,7 +51,7 @@ const LEASE_MS = 75_000;
 const MAX_FAILURES = 5;
 /** Losing pages from Search Console put first in any tier, and the most added on top of a finished crawl. */
 const MAX_GSC_EXTRA = 100;
-const DEEP_SITEMAP_LIMITS = { maxFiles: 25, maxUrls: 20_000, childrenPerIndex: 20, timeoutMs: 20_000, maxBytes: 15_000_000 };
+const DEEP_SITEMAP_LIMITS = { maxFiles: 220, maxUrls: 20_000, childrenPerIndex: 200, timeoutMs: 20_000, maxBytes: 15_000_000, concurrency: 8, budgetMs: 120_000 };
 
 /**
  * A report is only worth delivering if we could read enough of the site. Below this, the job

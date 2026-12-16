@@ -2,6 +2,7 @@ import type { Mark, MarkStatus } from "@/lib/monitoring/mark-types";
 
 const CHECK = "m3.5 8.5 3 3 6-7";
 const CROSS = "m4.5 4.5 7 7m0-7-7 7";
+const BACK = "M6 3 2.5 6.5 6 10M2.5 6.5h7a3.5 3.5 0 0 1 0 7H7";
 
 function Icon({ d }: { d: string }) {
   return (
@@ -35,9 +36,16 @@ export function MarkButton({ mark, label, onClick }: { mark?: Mark; label: strin
   );
 }
 
-const CHOICES: { status: MarkStatus; text: string; onText?: string; icon: string; on: string }[] = [
-  // Once ticked, "Done" says what pressing it again does.
-  { status: "done", text: "Done", onText: "Undone", icon: CHECK, on: "border-emerald-600 bg-emerald-600 text-white" },
+const CHOICES: { status: MarkStatus; text: string; onText?: string; icon: string; onIcon?: string; on: string }[] = [
+  // Once ticked, "Done" says what pressing it again does: a way back, so neither green nor a check.
+  {
+    status: "done",
+    text: "Done",
+    onText: "Undone",
+    icon: CHECK,
+    onIcon: BACK,
+    on: "border-transparent bg-foreground/10 text-foreground hover:bg-foreground/15",
+  },
   { status: "not_applicable", text: "Doesn't apply", icon: CROSS, on: "border-foreground bg-foreground text-background" },
 ];
 
@@ -61,7 +69,7 @@ export function MarkChoice({ mark, label, onPick }: { mark?: Mark; label: string
               on ? c.on : "border-line bg-background text-foreground hover:border-foreground/50"
             }`}
           >
-            <Icon d={c.icon} />
+            <Icon d={on ? (c.onIcon ?? c.icon) : c.icon} />
             {on ? (c.onText ?? c.text) : c.text}
           </button>
         );

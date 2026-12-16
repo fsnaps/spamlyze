@@ -2,10 +2,12 @@ import "server-only";
 import { sendEmail } from "@/lib/brevo";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
+import { offerEnds, usd, type MonitoringUpsell } from "@/lib/monitoring/upsell";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function layout(title: string, body: string, link: string, cta: string) {
+/** `after`: a block under the main button (an offer that must not get in the way of the report). */
+export function layout(title: string, body: string, link: string, cta: string, after = "") {
   return `<!doctype html><html><body style="margin:0;background:#fafaf9;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1c1917">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e7e5e4;border-radius:16px">
@@ -15,6 +17,7 @@ export function layout(title: string, body: string, link: string, cta: string) {
 ${body}
 <p style="margin:28px 0"><a href="${link}" style="background:#dc2626;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;display:inline-block">${cta}</a></p>
 <p style="margin:0;font-size:13px;color:#57534e">Or copy this link: <a href="${link}" style="color:#dc2626">${link}</a></p>
+${after}
 </td></tr></table>
 <p style="font-size:12px;color:#57534e;margin-top:16px">Spamlyze · ${escape(site.contactEmail)} · Not affiliated with Google.</p>
 </td></tr></table></body></html>`;
@@ -36,7 +39,14 @@ function gscBlock(id: string, intro: string) {
 </div>`;
 }
 
-export function sendDeepStarted(to: string, id: string, domain: string, maxPages = 500, hasGsc = false, waitsForGsc = false) {
+export function sendDeepStarted(
+  to: string,
+  id: string,
+  domain: string,
+  maxPages = 500,
+  hasGsc = false,
+  waitsForGsc = false,
+) {
   const d = escape(domain);
   if (waitsForGsc && !hasGsc && gscEnabled()) {
     return sendEmail(
@@ -66,10 +76,38 @@ ${hasGsc ? "" : gscBlock(id, "Do it while the analysis runs: it takes a minute."
   );
 }
 
-export function sendDeepReady(to: string, id: string, domain: string, score?: number, level?: string, hasGsc = false) {
+/**
+ * Monitoring after the report, with the first month offer while it lasts.
+ * Public copy rule: never state how often sites are re-checked, and never promise a result.
+ */
+function monitoringBlock(upsell: MonitoringUpsell, domain: string) {
+  const { plan, percentOff, firstMonthCents, offerUntil } = upsell;
+  const price = percentOff
+    ? `<strong>${usd(firstMonthCents)}</strong> for your first month instead of ${usd(plan.priceCents)}, then ${usd(plan.priceCents)}/month. Cancel anytime.${offerUntil ? ` Offer ends ${offerEnds(offerUntil)}.` : ""}`
+    : `${usd(plan.priceCents)}/month. Cancel anytime.`;
+  return `<div style="margin:28px 0 0;padding:16px 18px;border:1px solid #e7e5e4;border-radius:12px;background:#fafaf9">
+<p style="margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#dc2626">${percentOff ? `Monitoring · First month ${percentOff}% off` : "Monitoring"}</p>
+<p style="margin:0 0 8px;line-height:1.6;font-weight:600">Keep ${escape(domain)} under watch</p>
+<p style="margin:0 0 8px;line-height:1.6;color:#57534e">Turn this action plan into a dashboard you tick off. Spamlyze re-checks what you mark as done and runs new analyses of your site, including when Google rolls out an update.</p>
+<p style="margin:0 0 12px;line-height:1.6;color:#57534e;font-size:13px">${price}</p>
+<p style="margin:0"><a href="${site.url}${upsell.subscribePath}" style="color:#dc2626;font-weight:600">${percentOff ? `Start Monitoring for ${usd(firstMonthCents)}` : "Start Monitoring"}</a> <span style="color:#57534e">·</span> <a href="${site.url}${upsell.learnPath}" style="color:#57534e">How it works</a></p>
+</div>`;
+}
+
+export function sendDeepReady(
+  to: string,
+  id: string,
+  domain: string,
+  score?: number,
+  level?: string,
+  hasGsc = false,
+  upsell: MonitoringUpsell | null = null,
+) {
   const d = escape(domain);
   const verdict =
-    score === undefined ? "" : `<p style="margin:0 0 12px;line-height:1.6">Risk score: <strong>${score}/100</strong> (${escape(level ?? "")}).</p>`;
+    score === undefined
+      ? ""
+      : `<p style="margin:0 0 12px;line-height:1.6">Risk score: <strong>${score}/100</strong> (${escape(level ?? "")}).</p>`;
   return sendEmail(
     to,
     `Your Deep Report for ${domain} is ready`,
@@ -79,6 +117,7 @@ export function sendDeepReady(to: string, id: string, domain: string, score?: nu
 ${hasGsc ? "" : gscBlock(id, "Your report doesn't include your traffic yet. Connect it and we update the report in a few minutes, at no extra cost.")}`,
       reportLink(id),
       "Open my report",
+      upsell && !upsell.subscribed ? monitoringBlock(upsell, domain) : "",
     ),
   );
 }

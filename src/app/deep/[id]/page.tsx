@@ -23,6 +23,8 @@ import type { DeepReport } from "@/lib/deep/types";
 import { canViewDeep, maskEmail, privateModeAvailable } from "@/lib/deep/access";
 import { DeepPrivacyToggle, DeepPrivateGate } from "@/components/deep-privacy";
 import { HitQuestion } from "@/components/hit-question";
+import { MonitoringUpsellCard } from "@/components/monitoring-upsell";
+import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 
 export const metadata: Metadata = {
   title: "Deep Report",
@@ -242,6 +244,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   const counts = { good: 0, ok: 0, weak: 0, spammy: 0 } as Record<string, number>;
   for (const p of pages) if (p.verdict) counts[p.verdict.quality] = (counts[p.verdict.quality] ?? 0) + 1;
   const { flagged, update, lossNote, flaggedWith, qualityOf, losingReviewed, examples } = reviewOf(report, pages);
+  const upsell = monitoringUpsellFor(id, report);
   const signals = [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score));
 
   return (
@@ -344,6 +347,8 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           ))}
         </ol>
       </section>
+
+      {upsell && <MonitoringUpsellCard upsell={upsell} domain={report.domain} />}
 
       <section id="signals" className="mt-12 scroll-mt-16">
         <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Spam signals</h2>

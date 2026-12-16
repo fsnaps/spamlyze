@@ -101,9 +101,9 @@ env:
     availability:
       - BUILD
       - RUNTIME
-  # Monitoring subscription. Hidden (pages 404, no checkout, no terms section) until "true".
+  # Monitoring subscription. "false" hides it (pages 404, no checkout, no terms section); needs a new build.
   - variable: MONITORING_ENABLED
-    value: "false"
+    value: "true"
     availability:
       - BUILD
       - RUNTIME

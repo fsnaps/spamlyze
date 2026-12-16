@@ -4,6 +4,8 @@ import { SpamUpdateBanner } from "@/components/update-banner";
 import { QuickCheckForm } from "@/components/quick-check-form";
 import { deepReportEnabled } from "@/lib/deep/config";
 import { WaitlistForm } from "@/components/waitlist-form";
+import { monitoringEnabled } from "@/lib/monitoring/config";
+import { monitoringPlans } from "@/lib/monitoring/plans";
 
 const signals = [
   {
@@ -178,6 +180,7 @@ export default function Home() {
               )}
             </div>
           </div>
+          {monitoringEnabled() ? <MonitoringCard /> : (
           <div className="flex flex-col rounded-2xl border border-dashed border-line bg-surface p-8">
             <h3 className="text-xl font-semibold">Monitoring</h3>
             <p className="mt-1 text-3xl font-semibold">
@@ -193,6 +196,7 @@ export default function Home() {
               <WaitlistForm source="monitoring" compact cta="I'm interested" />
             </div>
           </div>
+          )}
         </div>
       </section>
 
@@ -428,5 +432,29 @@ function GscShowcase() {
         </figure>
       </div>
     </section>
+  );
+}
+
+/** The Monitoring plan once it is open: the whole card leads to /monitoring. */
+function MonitoringCard() {
+  const from = Math.min(...monitoringPlans().map((p) => p.priceCents)) / 100;
+  return (
+    <Link href="/monitoring" className="group flex flex-col rounded-2xl border border-line bg-surface p-8 transition hover:border-accent">
+      <h3 className="text-xl font-semibold">Monitoring</h3>
+      <p className="mt-1 text-3xl font-semibold">
+        From ${from} <span className="text-base font-normal text-muted">/ month</span>
+      </p>
+      <ul className="mt-6 space-y-2 text-muted">
+        <li>Starts with a Deep Report, included</li>
+        <li>Clickable action plan with the pages to fix</li>
+        <li>Your fixes re-checked</li>
+        <li>New analyses of your site, including when Google rolls out an update</li>
+      </ul>
+      <span className="mt-auto pt-8">
+        <span className="block rounded-full border border-line px-5 py-2.5 text-center font-medium transition group-hover:border-accent">
+          See how it works
+        </span>
+      </span>
+    </Link>
   );
 }

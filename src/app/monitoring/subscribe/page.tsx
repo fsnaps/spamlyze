@@ -30,9 +30,13 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
   if (!monitoringEnabled()) notFound();
   const params = await searchParams;
   const deepParam = typeof params.deep === "string" ? params.deep : null;
+  const planParam = typeof params.plan === "string" ? params.plan : null;
   const email = await accountEmail();
   if (!email) {
-    const next = `/monitoring/subscribe${deepParam ? `?deep=${encodeURIComponent(deepParam)}` : ""}`;
+    const query = new URLSearchParams();
+    if (deepParam) query.set("deep", deepParam);
+    if (planParam) query.set("plan", planParam);
+    const next = `/monitoring/subscribe${query.size ? `?${query}` : ""}`;
     return (
       <div className="mx-auto max-w-md text-center">
         <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
@@ -92,10 +96,13 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
           ? `Keep ${offer.domain} under watch, starting from the Deep Report you just bought. `
           : "We start with a Deep Report of your site. "}
         Spamlyze then re-checks the actions you mark as done and runs new analyses of your site, including when Google
-        rolls out an update. Cancel anytime.
+        rolls out an update. Cancel anytime.{" "}
+        <Link href="/monitoring" className="font-medium text-foreground underline underline-offset-4">
+          How it works
+        </Link>
       </p>
       {typeof params.canceled === "string" && <p className="mt-3 text-sm text-muted">Payment canceled. You can try again below.</p>}
-      <SubscribeForm plans={monitoringPlans()} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? 0} />
+      <SubscribeForm plans={monitoringPlans()} initialPlan={planParam ?? undefined} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? 0} />
     </div>
   );
 }

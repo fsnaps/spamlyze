@@ -31,6 +31,7 @@ export function MonitorBoard({
   marks: initial,
   update,
   lossNote,
+  demo = false,
 }: {
   siteId: string;
   header: ReactNode;
@@ -40,6 +41,8 @@ export function MonitorBoard({
   marks: { actions: Marks; pages: Marks };
   update?: string;
   lossNote?: string;
+  /** Sample board on the /monitoring page: ticks are shown but never saved. */
+  demo?: boolean;
 }) {
   const [marks, setMarks] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +60,7 @@ export function MonitorBoard({
     const before = marks[list][input.ref];
     put(input.status ? { status: input.status, reason: input.reason ?? null } : undefined);
     setError(null);
+    if (demo) return;
     const failed = await setMarkAction(siteId, input).catch(() => "Network error. Please try again.");
     if (failed) {
       put(before);
@@ -122,10 +126,12 @@ export function MonitorBoard({
         </section>
       )}
 
+      {!demo && (
       <p className="mt-8 text-xs text-muted">
         Spamlyze suggests preventive actions. It can&apos;t guarantee that a site won&apos;t be affected by a Google update, and is not
         affiliated with Google.
       </p>
+      )}
 
       {error && (
         <p

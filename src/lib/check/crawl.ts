@@ -1,6 +1,6 @@
 import "server-only";
-import * as cheerio from "cheerio";
 import { FetchBlockedError, safeFetch, USER_AGENT } from "./safe-fetch";
+import { loadHtml } from "./streamed-html";
 
 export const SAMPLE_SIZE = 15;
 const MAX_SITEMAP_URLS = 5000;
@@ -196,7 +196,7 @@ async function readSitemaps(
 // --- HTML extraction ---------------------------------------------------------
 
 function extract(url: string, status: number, html: string, origin: string): PageData {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const host = new URL(origin).hostname.replace(/^www\./, "");
   let internalLinks = 0;
   const externalLinks: PageData["externalLinks"] = [];
@@ -232,7 +232,7 @@ function extract(url: string, status: number, html: string, origin: string): Pag
 }
 
 function internalLinksFrom(html: string, pageUrl: string, origin: string): string[] {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const out = new Set<string>();
   $("a[href]").each((_, el) => {
     try {

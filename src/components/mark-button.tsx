@@ -35,8 +35,9 @@ export function MarkButton({ mark, label, onClick }: { mark?: Mark; label: strin
   );
 }
 
-const CHOICES: { status: MarkStatus; text: string; icon: string; on: string }[] = [
-  { status: "done", text: "Done", icon: CHECK, on: "border-emerald-600 bg-emerald-600 text-white" },
+const CHOICES: { status: MarkStatus; text: string; onText?: string; icon: string; on: string }[] = [
+  // Once ticked, "Done" says what pressing it again does.
+  { status: "done", text: "Done", onText: "Undone", icon: CHECK, on: "border-emerald-600 bg-emerald-600 text-white" },
   { status: "not_applicable", text: "Doesn't apply", icon: CROSS, on: "border-foreground bg-foreground text-background" },
 ];
 
@@ -61,7 +62,7 @@ export function MarkChoice({ mark, label, onPick }: { mark?: Mark; label: string
             }`}
           >
             <Icon d={c.icon} />
-            {c.text}
+            {on ? (c.onText ?? c.text) : c.text}
           </button>
         );
       })}

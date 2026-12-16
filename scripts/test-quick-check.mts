@@ -160,4 +160,45 @@ assert.equal(streamed("main").text().trim(), "GuideFull text.Late part.End.", "p
 assert.equal(streamed("div[hidden]").length, 0);
 assert.equal(loadHtml("<main><p>Plain</p></main>")("main").text(), "Plain");
 
+// A sitemap index split per language and section (48 files): every file is read, in parallel, and
+// the URLs keep the index order so a spread sample reaches every language.
+{
+  const langs = ["de", "en", "fr", "es", "it", "pl", "pt", "nl", "sv", "fi", "no", "da"];
+  const kinds = ["pages", "help", "guides", "planning"];
+  const files = langs.flatMap((l) => kinds.map((k) => `https://shop.test/sitemaps/${l}-${k}.xml`));
+  const xml = (inner: string) => new Response(`<?xml version="1.0"?>${inner}`, { headers: { "content-type": "application/xml" } });
+  const prev = globalThis.fetch;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input.toString();
+    if (url === "https://shop.test/sitemap.xml") return xml(`<sitemapindex>${files.map((f) => `<sitemap><loc>${f}</loc></sitemap>`).join("")}</sitemapindex>`);
+    const m = url.match(/sitemaps\/(\w+)-(\w+)\.xml$/);
+    if (m) {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return xml(`<urlset>${Array.from({ length: 12 }, (_, i) => `<url><loc>https://shop.test/${m[1]}/${m[2]}/${i}</loc></url>`).join("")}</urlset>`);
+    }
+    return prev(input, init);
+  }) as typeof fetch;
+  const { readSitemaps, spreadSample, fairShare } = await import("../src/lib/check/crawl");
+  const sm = await readSitemaps(["https://shop.test/sitemap.xml"], "https://shop.test");
+  assert.equal(sm.count, 48 * 12, "all 48 files read");
+  assert.ok(maxInFlight > 1, "files read in parallel");
+  const sampled = new Set(spreadSample(sm.urls, 100).map((u) => new URL(u).pathname.split("/")[1]));
+  assert.equal(sampled.size, langs.length, "a 100-page sample covers every language");
+  // Over maxUrls: a fair share per file, and the count stays the real one.
+  const capped = await readSitemaps(["https://shop.test/sitemap.xml"], "https://shop.test", { maxFiles: 60, maxUrls: 96, childrenPerIndex: 50, concurrency: 8 });
+  assert.equal(capped.count, 576);
+  assert.equal(capped.urls.length, 96);
+  assert.equal(new Set(capped.urls.map((u) => new URL(u).pathname.split("/").slice(1, 3).join("/"))).size, 48, "2 URLs from each file");
+  // An index with more files than childrenPerIndex: a spread, not the first ones.
+  const few = await readSitemaps(["https://shop.test/sitemap.xml"], "https://shop.test", { maxFiles: 20, maxUrls: 5000, childrenPerIndex: 12, concurrency: 4 });
+  assert.equal(new Set(few.urls.map((u) => new URL(u).pathname.split("/")[1])).size, 12, "one file per language");
+  assert.deepEqual(fairShare([[1, 2, 3, 4, 5], [6], [7, 8, 9]], 6), [[1, 2, 3], [6], [7, 8]]);
+  globalThis.fetch = prev;
+}
+
 console.log("all quick-check tests passed", JSON.stringify({ pages: result.pages.length, metrics: m }, null, 0).slice(0, 400));

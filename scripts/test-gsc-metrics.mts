@@ -107,4 +107,17 @@ assert.deepEqual(losses[0], { url: "https://ex.com/best-a", before: 280, after: 
 assert.equal(calls.length, 1 + 4 * 2);
 assert.equal(quickCalls, 3, "Quick Checks: daily + pages of the worst update");
 assert.equal(data.daily.find((d) => d.d === "2026-10-20")?.p, 14);
+
+// A brand-new site: data starts 4 days before a core update, impressions collapse, almost no clicks.
+const { trafficSummary } = await import("../src/lib/gsc/data");
+const young = Array.from({ length: 40 }, (_, k) => {
+  const d = iso(Date.parse("2026-11-06T00:00:00Z") + k * DAY);
+  return { d, c: k < 8 ? 1 : 0, i: k < 8 ? 120 : 2 };
+});
+const t = trafficSummary([{ d: "2026-11-01", c: 0, i: 0 }, ...young]);
+assert.equal(t.firstDataDay, "2026-11-06", "starts at the first impression, not the first row");
+assert.equal(t.daysOfData, 40);
+assert.equal(t.weekly.reduce((s, w) => s + w.impressions, 0), 8 * 120 + 32 * 2);
+assert.equal(t.weekly[t.weekly.length - 1].impressions, 14, "last week: 7 days × 2");
+assert.deepEqual(trafficSummary([]), { firstDataDay: null, daysOfData: 0, weekly: [] });
 console.log("gsc metrics tests passed");

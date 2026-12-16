@@ -7,7 +7,7 @@ import { SIGNAL_IDS } from "@/lib/check/analyze";
 import { levelFor, normalizeSignal, overallScore, RUBRIC, SCORE_VERSION } from "@/lib/check/scoring";
 import type { PageData } from "@/lib/check/crawl";
 import type { Metrics } from "@/lib/check/metrics";
-import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
+import { pageKey, trafficSummary, WINDOW_DAYS, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { statusOf, type RankingUpdate } from "@/lib/gsc/updates";
 import { track } from "@/lib/stats";
 import { actionId, withActionIds } from "./actions";
@@ -188,13 +188,34 @@ export type SiteSummaryInput = {
   googleUpdates?: { name: string; kind: string; start: string; end: string | null; status: string }[];
   /** Present when the site owner connected Search Console. */
   searchConsole?: {
-    updates: { name: string; kind: string; clicksChange: string; verdict: string; overlapsWith?: string[] }[];
+    updates: { name: string; kind: string; clicksChange: string; impressionsChange: string; clicksPerDayBefore: number; verdict: string; overlapsWith?: string[] }[];
+    /**
+     * Finished spam and core updates that couldn't be measured: the site's data starts less than
+     * 28 days before them, so there is no "before" to compare with.
+     */
+    notMeasured: { name: string; kind: string; start: string; reason: string }[];
+    /** First day with impressions, days of data since, and clicks and impressions per week (the last 16). */
+    traffic: ReturnType<typeof trafficSummary>;
     worstUpdate: string | null;
     pagesThatLostClicks: number;
     /** Losing pages we reviewed, biggest losses first, with our verdict. */
     losingPages: { url: string; before: number; after: number; quality: string; signals: string[]; note: string }[];
   };
 };
+
+/** Finished spam and core updates since the site's data starts, with too little data before them to measure. */
+function notMeasured(gsc: GscData, firstDataDay: string | null, all: RankingUpdate[]): NonNullable<SiteSummaryInput["searchConsole"]>["notMeasured"] {
+  if (!firstDataDay) return [];
+  const measured = new Set(gsc.updates.map((u) => u.name));
+  const first = Date.parse(firstDataDay);
+  return all
+    .filter((u) => (u.kind === "spam" || u.kind === "core") && statusOf(u) === "done" && !measured.has(u.name))
+    .filter((u) => Date.parse(u.end ?? u.start) >= first && Date.parse(u.start) - first < WINDOW_DAYS * 86_400_000)
+    .map((u) => {
+      const days = Math.max(0, Math.round((Date.parse(u.start) - first) / 86_400_000));
+      return { name: u.name, kind: u.kind, start: u.start, reason: `the site's search data starts ${days} day${days === 1 ? "" : "s"} before it` };
+    });
+}
 
 /** Spam and core updates of the last 16 months, as the model sees them. */
 function recentUpdates(all: RankingUpdate[]): NonNullable<SiteSummaryInput["googleUpdates"]> {
@@ -254,6 +275,7 @@ export function buildSummaryInput(
   let sc: SiteSummaryInput["searchConsole"];
   if (searchConsole) {
     const { gsc } = searchConsole;
+    const traffic = trafficSummary(gsc.daily ?? []);
     const losingPages = pages
       .filter(({ page, verdict }) => verdict && lossByKey.has(pageKey(page.url)))
       .map(({ page, verdict }) => {
@@ -267,9 +289,13 @@ export function buildSummaryInput(
         name: u.name,
         kind: u.kind,
         clicksChange: `${Math.round(u.clicksChange * 100)}%`,
+        impressionsChange: `${Math.round(u.impressionsChange * 100)}%`,
+        clicksPerDayBefore: Math.round(u.beforeClicks * 10) / 10,
         verdict: u.verdict,
         ...(u.overlapsWith?.length ? { overlapsWith: u.overlapsWith } : {}),
       })),
+      notMeasured: notMeasured(gsc, traffic.firstDataDay, googleUpdates ?? []),
+      traffic,
       worstUpdate: gsc.losers?.update ?? null,
       pagesThatLostClicks: gsc.lostPages ?? 0,
       losingPages,
@@ -312,6 +338,8 @@ Rules:
 - If coverage.pagesNotLoaded shows many pages we couldn't load, say how many and why in plain words, and don't draw site-wide conclusions from the pages we could read.
 - Only cite URLs and numbers from the input.
 - If searchConsole is present, it is the site's real Google traffic: say in the summary whether the site lost clicks after spam or core updates, and tie each finding to it when the pages that lost clicks show that signal (e.g. "12 of the 20 pages that lost the most clicks after the March 2024 spam update are thin"). A traffic drop on pages that look fine may come from something else (a core update, competition): say so instead of raising the risk.
+- searchConsole.traffic is the site's search traffic week by week; firstDataDay is when it first appears in Google. Read it before concluding anything. When the site had almost no clicks (clicksPerDayBefore under 1, or a few clicks a week in traffic.weekly), "no pages lost clicks" proves nothing: look at impressions instead, and if they fell sharply, say so with the numbers. Never reassure the owner that their traffic is fine because no page lost clicks when there were barely any clicks to lose.
+- searchConsole.notMeasured lists updates that came too soon after the site's data starts to compare before and after. Say that plainly, then use traffic.weekly around their dates. A site whose impressions rise in its first weeks and then fall back is a common pattern for new sites while Google settles on how to rank them; a core update in that period makes it sharper. It isn't evidence of a spam problem on its own: say so rather than raising spam scores.
 - googleUpdates are Google's official update dates. A drop that lines up with a spam update (and not a core update) points to a spam policy problem. A drop that lines up with a core update points to how Google judges overall quality and relevance, not to a spam violation: say so and don't raise spam scores for it. When searchConsole.updates lists overlapsWith, the updates rolled out too close together to tell which one caused the change: say it's ambiguous. If an update has status "rolling", it isn't finished: a recent drop may still move, say so. Never invent update names or dates that aren't in googleUpdates.
 - If ownerSaysHitBySpamUpdate is "yes", the owner told us their traffic dropped after a spam update. It is context, not evidence: never raise a score because of it. If the data shows little spam risk, say so plainly in the summary and explain that the drop may come from pages we didn't review, or from a core update, a technical issue or competition rather than spam; if searchConsole is present, compare the drop with the update dates; if it is absent, recommend connecting Search Console to see which pages lost clicks and when.
 ${UNTRUSTED}`;
@@ -330,6 +358,7 @@ Rules:
 - If coverage.pagesNotLoaded shows many pages we couldn't load, say how many and why in plain words, and don't draw site-wide conclusions from the pages we could read.
 - Only cite URLs and numbers from the input. Plain English, short sentences.
 - If searchConsole is present, pages that both lost clicks after an update and were rated weak or spammy come first ("now"): list them in affectedUrls and name the update in "why" (e.g. "Most of these pages lost nearly all their clicks after the March 2024 spam update"). Flagged pages without a traffic loss come after.
+- searchConsole.traffic and searchConsole.notMeasured: when the site had almost no clicks, or is too new for a before/after comparison, judge the drop on impressions week by week (traffic.weekly). If impressions collapsed on a young site around a core update with little spam risk in the review, the first action targets how Google sees a new site (focus on the pages and languages that matter, real usefulness, links and mentions), not spam clean-up.
 - Use googleUpdates for dates: if the clicks lost line up with a core update rather than a spam update, the plan targets overall quality and usefulness, not spam clean-up. If an update is still "rolling", advise waiting until Google says it's finished before big changes made only because of a recent drop.
 - previousPlan, when present, is the plan the owner is already working from: update it, don't rewrite it. Keep an action that still applies, with its title and steps unless the data calls for a change, and set previousId to its id. Two actions are the same when they fix the same problem on the same group of pages, even if you would word them differently. Never use one id twice. Drop an action only when the data shows its problem is gone, and add an action (previousId null) only for a problem the previous plan doesn't cover. Keep the previous order unless the impact has changed. Without previousPlan, previousId is always null.
 - If ownerSaysHitBySpamUpdate is "yes" and the review shows little spam risk, the first action is to find where the drop comes from: compare the drop dates with Google's update dates in Search Console (connect it if searchConsole is absent) and review the pages that lost the most clicks. Don't invent spam problems to explain the drop.

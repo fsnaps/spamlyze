@@ -71,6 +71,8 @@ const fakeStripe = {
 (dns as any).lookup = async () => [{ address: "93.184.215.14", family: 4 }];
 syncBuiltinESMExports();
 const emails: string[] = [];
+let lastEmailHtml = "";
+const lastHtml = () => lastEmailHtml;
 let brevoDown = false;
 // Pages of a followed site, changed by the tests as its owner would, and a Claude that answers for changed ones.
 const livePages = new Map<string, () => Response>();
@@ -85,7 +87,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : input.toString();
   if (url === "https://api.brevo.com/v3/smtp/email") {
     if (brevoDown) return new Response("down", { status: 500 });
-    emails.push((JSON.parse(String(init?.body)) as { subject: string }).subject);
+    const sent = JSON.parse(String(init?.body)) as { subject: string; htmlContent: string };
+    emails.push(sent.subject);
+    lastEmailHtml = sent.htmlContent;
     return Response.json({ messageId: "x" }, { status: 201 });
   }
   if (url.startsWith("https://api.anthropic.com/")) {
@@ -434,6 +438,33 @@ assert.equal(safeNext("/monitor?site=abc"), "/monitor?site=abc");
 assert.equal(safeNext("/monitor?add=1"), "/monitor?add=1");
 assert.equal(safeNext("/monitoring/subscribe"), "/monitoring/subscribe");
 for (const bad of ["/monitor.evil.com", "//evil.com", "/monitor/../admin", "https://evil.com/monitor"]) assert.equal(safeNext(bad), null);
+
+// The pitch after a Deep Report bought on the site: offer while it lasts, never on API or follow-up reports.
+const { monitoringUpsellFor } = await import("../src/lib/monitoring/upsell");
+const { sendDeepReady } = await import("../src/lib/deep/emails");
+const paid = (daysAgo: number) => Timestamp.fromMillis(Date.now() - daysAgo * 86_400_000);
+const fresh = monitoringUpsellFor("deep-upsell-0000001", { domain: "u.test", source: "site", maxPages: 500, paidAt: paid(1) } as never)!;
+assert.equal(fresh.percentOff, 40);
+assert.equal(fresh.firstMonthCents, 2340);
+assert.equal(fresh.subscribePath, "/monitoring/subscribe?plan=solo&deep=deep-upsell-0000001");
+assert.equal(fresh.learnPath, "/monitoring?deep=deep-upsell-0000001");
+const late = monitoringUpsellFor("deep-upsell-0000001", { domain: "u.test", source: "site", paidAt: paid(6) } as never)!;
+assert.equal(late.percentOff, 0);
+assert.equal(late.subscribePath, "/monitoring/subscribe?plan=solo");
+const used = monitoringUpsellFor("d", { domain: "u.test", paidAt: paid(1), monitoringOfferUsedAt: paid(0), monitoringSubscriptionId: "sub_1" } as never)!;
+assert.equal(used.percentOff, 0);
+assert.equal(used.subscribed, true);
+assert.equal(monitoringUpsellFor("d", { domain: "u.test", maxPages: 2500, paidAt: paid(1) } as never)!.plan.id, "xl");
+for (const r of [{ source: "api" }, { source: "monitoring" }, { siteId: "s" }, { test: true }]) {
+  assert.equal(monitoringUpsellFor("d", { domain: "u.test", paidAt: paid(1), ...r } as never), null);
+}
+const readySent = emails.length;
+await sendDeepReady("buyer@u.test", "deep-upsell-0000001", "u.test", 50, "moderate", true, fresh);
+assert.equal(emails.length, readySent + 1);
+const readyHtml = lastHtml();
+assert.match(readyHtml, /\$23\.40/);
+assert.match(readyHtml, /monitoring\/subscribe\?plan=solo&deep=deep-upsell-0000001/);
+assert.doesNotMatch(readyHtml, /every \d|daily|weekly|guarantee/i, "no frequency or guarantee in public copy");
 
 console.log("monitoring: all tests passed");
 process.exit(0);

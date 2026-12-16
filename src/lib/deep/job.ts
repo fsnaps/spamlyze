@@ -10,6 +10,7 @@ import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { sendDeepReady, sendDeepStarted } from "./emails";
+import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 import { enqueueDeepStep } from "./tasks";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { refundCharge } from "@/lib/api/credits";
@@ -389,7 +390,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       const analysis = (patch.analysis ?? report.analysis) as { riskScore: number; riskLevel: string } | undefined;
       await Promise.all([
         // Follow-ups: nothing is sent to the customer automatically.
-        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc)) : null,
+        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), monitoringUpsellFor(id, report)) : null,
         track({ deepDone: 1 }),
         report.accountId && patch.robotsBlocked !== true ? queueReportEvent(id, report.accountId, "report.done") : null,
       ]);

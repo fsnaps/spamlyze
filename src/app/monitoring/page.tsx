@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { PlanLink } from "@/components/plan-link";
 import { MonitoringDemo } from "@/components/monitoring-demo";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { monitoringPlans, type MonitoringPlan } from "@/lib/monitoring/plans";
@@ -142,32 +144,44 @@ export default function MonitoringPage() {
         <h2 className="text-3xl font-semibold tracking-tight">Plans</h2>
         <p className="mt-3 max-w-2xl text-muted">Billed monthly. Cancel anytime.</p>
         <div className="mt-10 grid gap-4 lg:grid-cols-3">
-          {plans.map((p) => (
-            <Link
-              key={p.id}
-              href={`/monitoring/subscribe?plan=${p.id}`}
-              className={`group flex flex-col rounded-2xl bg-surface p-8 transition hover:-translate-y-0.5 hover:shadow-md ${p.id === "solo" ? "border-2 border-accent" : "border border-line hover:border-accent"}`}
-            >
-              <h3 className="text-xl font-semibold">{p.name}</h3>
-              <p className="mt-1 text-sm text-muted">{PLAN_NOTES[p.id]}</p>
-              <p className="mt-4 text-3xl font-semibold">
-                {usd(p.priceCents)} <span className="text-base font-normal text-muted">/ month</span>
-              </p>
-              <ul className="mt-6 space-y-2 text-muted">
-                {planPerks(p).map((perk) => (
-                  <li key={perk} className="flex gap-2">
-                    <span aria-hidden className="text-accent">✓</span>
-                    {perk}
-                  </li>
-                ))}
-              </ul>
-              <span className="mt-auto pt-8">
-                <span className="block rounded-full bg-accent px-5 py-2.5 text-center font-medium text-white transition group-hover:opacity-90">
-                  Choose {p.name}
+          {plans.map((p) => {
+            const className = `group flex flex-col rounded-2xl bg-surface p-8 transition hover:-translate-y-0.5 hover:shadow-md ${p.id === "solo" ? "border-2 border-accent" : "border border-line hover:border-accent"}`;
+            const card = (
+              <>
+                <h3 className="text-xl font-semibold">{p.name}</h3>
+                <p className="mt-1 text-sm text-muted">{PLAN_NOTES[p.id]}</p>
+                <p className="mt-4 text-3xl font-semibold">
+                  {usd(p.priceCents)} <span className="text-base font-normal text-muted">/ month</span>
+                </p>
+                <ul className="mt-6 space-y-2 text-muted">
+                  {planPerks(p).map((perk) => (
+                    <li key={perk} className="flex gap-2">
+                      <span aria-hidden className="text-accent">✓</span>
+                      {perk}
+                    </li>
+                  ))}
+                </ul>
+                <span className="mt-auto pt-8">
+                  <span className="block rounded-full bg-accent px-5 py-2.5 text-center font-medium text-white transition group-hover:opacity-90">
+                    Choose {p.name}
+                  </span>
                 </span>
-              </span>
-            </Link>
-          ))}
+              </>
+            );
+            // Without JavaScript, or while the query is read: the plain link, without the Deep Report offer.
+            const plain = (
+              <Link href={`/monitoring/subscribe?plan=${p.id}`} className={className}>
+                {card}
+              </Link>
+            );
+            return (
+              <Suspense key={p.id} fallback={plain}>
+                <PlanLink plan={p.id} className={className}>
+                  {card}
+                </PlanLink>
+              </Suspense>
+            );
+          })}
         </div>
         <p className="mt-6 text-sm text-muted">
           More sites, or several large ones?{" "}

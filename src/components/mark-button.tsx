@@ -2,6 +2,7 @@ import type { Mark, MarkStatus } from "@/lib/monitoring/mark-types";
 
 const CHECK = "m3.5 8.5 3 3 6-7";
 const CROSS = "m4.5 4.5 7 7m0-7-7 7";
+const UNDO = "M5.5 3.5 2.5 6.5l3 3M2.5 6.5h7a3.5 3.5 0 0 1 0 7H7";
 
 function Icon({ d }: { d: string }) {
   return (
@@ -35,14 +36,16 @@ export function MarkButton({ mark, label, onClick }: { mark?: Mark; label: strin
   );
 }
 
-const CHOICES: { status: MarkStatus; text: string; onText?: string; icon: string; on: string }[] = [
-  // Once ticked, "Done" says what pressing it again does.
-  { status: "done", text: "Done", onText: "Undone", icon: CHECK, on: "border-emerald-600 bg-emerald-600 text-white" },
+type Choice = { status: MarkStatus; text: string; icon: string; on: string; onText?: string; onIcon?: string };
+const CHOICES: Choice[] = [
+  // Once ticked, "Done" turns into a plain "Undone" button with an undo arrow: the tick in front of the
+  // action already shows it's done.
+  { status: "done", text: "Done", icon: CHECK, on: "border-line bg-surface text-muted hover:border-foreground/50 hover:text-foreground", onText: "Undone", onIcon: UNDO },
   { status: "not_applicable", text: "Doesn't apply", icon: CROSS, on: "border-foreground bg-foreground text-background" },
 ];
 
 /**
- * The owner's answer: two buttons of equal weight, the chosen one filled, pressed again to undo.
+ * The owner's answer: two buttons of equal weight, pressed again to undo ("Doesn't apply" fills, "Done" turns into "Undone").
  * Buttons on purpose, never badges: badges are what Spamlyze says about the page.
  */
 export function MarkChoice({ mark, label, onPick }: { mark?: Mark; label: string; onPick: (status: MarkStatus | null) => void }) {
@@ -61,7 +64,7 @@ export function MarkChoice({ mark, label, onPick }: { mark?: Mark; label: string
               on ? c.on : "border-line bg-background text-foreground hover:border-foreground/50"
             }`}
           >
-            <Icon d={c.icon} />
+            <Icon d={on ? (c.onIcon ?? c.icon) : c.icon} />
             {on ? (c.onText ?? c.text) : c.text}
           </button>
         );

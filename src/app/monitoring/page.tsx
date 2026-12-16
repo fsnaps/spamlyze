@@ -86,7 +86,6 @@ export default function MonitoringPage() {
   return (
     <main className="flex-1">
       <section className="mx-auto w-full max-w-5xl px-4 pb-16 pt-12 sm:px-6 sm:pt-20">
-        <p className="mb-5 inline-flex rounded-full border border-line bg-surface px-3 py-1 text-sm text-muted">Monitoring</p>
         <h1 className="max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
           A monthly subscription to fix what Google&apos;s spam policies target, and stay on top of it
         </h1>

@@ -25,6 +25,7 @@ import { DeepPrivacyToggle, DeepPrivateGate } from "@/components/deep-privacy";
 import { HitQuestion } from "@/components/hit-question";
 import { MonitoringUpsellCard } from "@/components/monitoring-upsell";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
+import { compareSignals, priorQuickCheck, type ComparableSignal, type PriorQuickCheck } from "@/lib/deep/quick-compare";
 
 export const metadata: Metadata = {
   title: "Deep Report",
@@ -240,7 +241,10 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
       </p>
     );
   }
-  const pages = await getDeepPages(id);
+  const [pages, quick] = await Promise.all([
+    getDeepPages(id),
+    priorQuickCheck(report.domain, report.createdAt?.toDate?.() ?? new Date()).catch(() => null),
+  ]);
   const counts = { good: 0, ok: 0, weak: 0, spammy: 0 } as Record<string, number>;
   for (const p of pages) if (p.verdict) counts[p.verdict.quality] = (counts[p.verdict.quality] ?? 0) + 1;
   const { flagged, update, lossNote, flaggedWith, qualityOf, losingReviewed, examples } = reviewOf(report, pages);
@@ -352,6 +356,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
 
       <section id="signals" className="mt-12 scroll-mt-16">
         <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Spam signals</h2>
+        {quick && <QuickCheckComparison quick={quick} signals={a.signals} reviewed={pages.length} />}
         <div className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
           {signals.map((s) => (
             <details key={s.id} open={s.level === "high" || s.level === "moderate"} className="group">
@@ -412,6 +417,81 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   );
 }
 
+const signalNames = (ids: string[]) => {
+  const names = ids.map((id) => (SIGNAL_LABELS[id] ?? id).toLowerCase());
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+};
+
+/**
+ * What became of the Quick Check's ratings once every page was read. Without it, a warning the sample
+ * raised and this report doesn't confirm looks like something the paid report missed.
+ */
+function QuickCheckComparison({ quick, signals, reviewed }: { quick: PriorQuickCheck; signals: ComparableSignal[]; reviewed: number }) {
+  const changes = compareSignals(quick.analysis, { signals });
+  if (!changes.length) return null;
+  const ids = (kind: string) => changes.filter((c) => c.kind === kind).map((c) => c.id);
+  const cleared = ids("cleared");
+  const confirmed = ids("confirmed");
+  const raised = ids("raised");
+  const date = quick.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" });
+  return (
+    <div className="mt-4 break-inside-avoid rounded-2xl border border-line bg-surface p-4 sm:p-5">
+      <h3 className="font-semibold">Compared with your Quick Check</h3>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
+        Your{" "}
+        <a href={`/report/${quick.id}`} className="text-foreground underline decoration-line underline-offset-4 hover:decoration-foreground">
+          Quick Check
+        </a>{" "}
+        of {date} rated {quick.pagesAnalyzed} sampled {quick.pagesAnalyzed === 1 ? "page" : "pages"}. This report read{" "}
+        {reviewed.toLocaleString("en-US")} pages one by one, so its ratings replace the Quick Check&apos;s.
+      </p>
+      <ul className="mt-2 space-y-1.5 text-sm leading-relaxed">
+        {cleared.length > 0 && (
+          <li>
+            <span className="font-semibold">Not confirmed: </span>
+            {signalNames(cleared)}. The sample suggested a problem, but it doesn&apos;t hold up across your whole site. That&apos;s
+            good news, and the details are below.
+          </li>
+        )}
+        {confirmed.length > 0 && (
+          <li>
+            <span className="font-semibold">Confirmed: </span>
+            {signalNames(confirmed)}. The action plan lists the exact pages.
+          </li>
+        )}
+        {raised.length > 0 && (
+          <li>
+            <span className="font-semibold">New: </span>
+            {signalNames(raised)}, which the sample didn&apos;t show.
+          </li>
+        )}
+      </ul>
+      <table className="mt-4 w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted">
+            <th className="pb-1.5 font-medium">Signal</th>
+            <th className="pb-1.5 font-medium">Quick Check</th>
+            <th className="pb-1.5 font-medium">This report</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {changes.map((c) => (
+            <tr key={c.id}>
+              <td className="py-1.5 pr-2">{SIGNAL_LABELS[c.id] ?? c.id}</td>
+              <td className="py-1.5 pr-2">
+                <Badge value={c.quick.level} />
+              </td>
+              <td className="py-1.5">
+                <Badge value={c.deep.level} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 const QUALITY_BARS = [
   { id: "good", label: "good", cls: "bg-emerald-500" },
   { id: "ok", label: "OK", cls: "bg-stone-400 dark:bg-stone-500" },
@@ -462,7 +542,11 @@ function Coverage({ report, reviewed, losingReviewed }: { report: DeepReport; re
     <div className="space-y-1 text-sm leading-relaxed text-muted">
       <p>
         {reviewed.toLocaleString("en-US")} pages reviewed
-        {report.sitemapUrlCount ? ` of ${report.sitemapUrlCount.toLocaleString("en-US")} in your sitemap` : ""}
+        {!report.sitemapUrlCount
+          ? ""
+          : reviewed > report.sitemapUrlCount
+            ? ` (your sitemap lists ${report.sitemapUrlCount.toLocaleString("en-US")}; the others came from your links${losing > 0 ? " and Search Console" : ""})`
+            : ` of ${report.sitemapUrlCount.toLocaleString("en-US")} in your sitemap`}
         {losing > 0 ? `, including ${losingReviewed} of the ${losing} that lost the most clicks` : ""}.
       </p>
       {missing > 0 && (

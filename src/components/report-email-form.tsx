@@ -111,11 +111,14 @@ export function LockedLines({ lines = 2 }: { lines?: number }) {
   );
 }
 
-/** Stand-in for a signal's rating while locked: a blurred pill, no icon. */
+/**
+ * Stand-in for a signal's rating while locked: a blurred pill, no icon. Never a level word: a blurred
+ * "Moderate" reads as a warning, and a Deep Report that later rates the signal low looks like it lost it.
+ */
 export function LockedBadge() {
   return (
     <span aria-label="Rating hidden" className="select-none rounded-full bg-stone-500/10 px-2.5 py-0.5 text-xs font-semibold text-muted">
-      <span aria-hidden className="blur-[3px]">Moderate</span>
+      <span aria-hidden className="blur-[3px]">Rating</span>
     </span>
   );
 }

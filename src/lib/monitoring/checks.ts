@@ -9,6 +9,7 @@ import { getDeepReport } from "@/lib/deep/job";
 import { reviewOf, type ReviewedPage } from "@/lib/deep/review";
 import type { DeepPage } from "@/lib/deep/types";
 import { pageKey } from "@/lib/gsc/data";
+import { logCheck } from "./history";
 import { allMarks, type MarkDoc } from "./marks";
 import { sitesCol, type MonitoredSite } from "./store";
 
@@ -146,7 +147,7 @@ export async function checkAction(siteId: string, ref: string): Promise<ActionCh
   });
 
   for (const p of pages) if (p.print) read.set(p.url, p);
-  await checkDoc(siteId, ref).set({
+  const check: Omit<ActionCheck, "checkedAt"> = {
     ref,
     deepId: mark.deepId,
     label: action.title,
@@ -156,7 +157,9 @@ export async function checkAction(siteId: string, ref: string): Promise<ActionCh
     totalPages: targets.length,
     pagesJudged: toJudge.length,
     usage,
-    checkedAt: FieldValue.serverTimestamp(),
-  });
+  };
+  await checkDoc(siteId, ref).set({ ...check, checkedAt: FieldValue.serverTimestamp() });
+  // The check above only keeps the latest result of each action; the customer's history keeps them all.
+  await logCheck(siteId, check);
   return (await checkDoc(siteId, ref).get()).data() as ActionCheck;
 }

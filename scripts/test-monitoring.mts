@@ -385,6 +385,25 @@ await deeps.doc("fixReportFollow01").set({
 });
 await fixRef.update({ currentDeepId: "fixReportFollow01" });
 assert.equal((await checkAction(fixRef.id, "thin")).status, "confirmed", "still compared with the report it was ticked on");
+// The customer's history keeps every pass, newest first; the latest check only overwrote the previous one.
+const { siteHistory, lastPasses } = await import("../src/lib/monitoring/history");
+const history = await siteHistory(await fixSite());
+const checksLogged = history.filter((h) => h.kind === "check");
+assert.deepEqual(
+  checksLogged.map((h) => h.kind === "check" && h.status),
+  ["confirmed", "manual", "confirmed", "unreachable", "partial", "partial", "not_detected"],
+  "one entry per check, newest first",
+);
+const fulls = history.filter((h) => h.kind === "full");
+assert.deepEqual(fulls.map((h) => h.kind === "full" && [h.id, h.first, h.score, h.previousScore]), [
+  ["fixReportFollow01", false, 41, 66],
+  ["fixReportStart0001", true, 66, null],
+]);
+assert.ok(!JSON.stringify(history).includes("usage") && !JSON.stringify(history).includes("print"), "no cost or internals for the customer");
+const passes = lastPasses(history);
+assert.equal(passes.last, checksLogged[0].at);
+assert.equal(passes.lastFull, fulls[0].at);
+assert.equal(lastPasses([]).last, null);
 const draft = (await draftNow())!;
 assert.match(draft.body, /Confirmed fixed\n- Fix thin pages \(5 pages checked\)/);
 assert.match(draft.body, /New problems we found\n- Qualify <paid> links/);

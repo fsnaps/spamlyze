@@ -131,7 +131,7 @@ env:
       - RUNTIME
   # Stripe ids created by hand in the dashboard (recurring monthly USD prices, and a coupon
   # "40% off, duration once"). Created by fs on 2026-12-15 (coupon limited to the 3
-  # Monitoring products).
+  # Monitoring products). Monitoring XL price recreated at $69 on 2026-12-17.
   - variable: MONITORING_STRIPE_PRICE_SOLO
     value: "price_1UmwS1Lmfqg0mpaPVdRtyD6w"
     availability:
@@ -141,7 +141,7 @@ env:
     availability:
       - RUNTIME
   - variable: MONITORING_STRIPE_PRICE_XL
-    value: "price_1UmwSkLmfqg0mpaPGeNT8DRj"
+    value: "price_1UnZqcLmfqg0mpaPuAkz5x07"
     availability:
       - RUNTIME
   - variable: MONITORING_STRIPE_COUPON_FIRST_MONTH

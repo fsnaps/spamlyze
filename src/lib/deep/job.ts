@@ -8,7 +8,7 @@ import { computeMetrics } from "@/lib/check/metrics";
 import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { stripe } from "@/lib/stripe";
-import { buildSummaryInput, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
+import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { sendDeepReady, sendDeepStarted } from "./emails";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 import { enqueueDeepStep } from "./tasks";
@@ -17,6 +17,7 @@ import { refundCharge } from "@/lib/api/credits";
 import { queueReportEvent } from "@/lib/api/webhook-events";
 import { recordApiClaudeCost } from "@/lib/api/costs";
 import { notifyAdmin } from "@/lib/notify";
+import { alertClaudeOutage } from "@/lib/claude-outage";
 import { cancelFollowUp } from "@/lib/check/follow-up";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
@@ -49,6 +50,12 @@ const MATCH_BATCH = 60;
 const MATCH_BATCHES_PER_STEP = 4;
 const LEASE_MS = 75_000;
 const MAX_FAILURES = 5;
+/**
+ * Claude API out of credits or overloaded: the step waits and tries again, longer each time, without
+ * counting as a failure. Past OUTAGE_MAX_MS the report fails and is refunded like any other.
+ */
+const OUTAGE_BACKOFF_MS = [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000];
+const OUTAGE_MAX_MS = 12 * 60 * 60_000;
 /** Losing pages from Search Console put first in any tier, and the most added on top of a finished crawl. */
 const MAX_GSC_EXTRA = 100;
 const DEEP_SITEMAP_LIMITS = { maxFiles: 220, maxUrls: 20_000, childrenPerIndex: 200, timeoutMs: 20_000, maxBytes: 15_000_000, concurrency: 8, budgetMs: 120_000 };
@@ -317,6 +324,7 @@ async function acquireLease(id: string): Promise<DeepReport | null> {
     const data = snap.data() as DeepReport | undefined;
     if (!data || data.status !== "running") return null;
     if ((data.leaseUntil ?? 0) > Date.now()) return null;
+    if ((data.retryAt ?? 0) > Date.now()) return null;
     tx.update(ref, { leaseUntil: Date.now() + LEASE_MS });
     return data;
   });
@@ -371,7 +379,12 @@ export async function runStep(id: string): Promise<DeepReport | null> {
   try {
     const patch = report.gscPending ? mergeGsc(report) : await PHASES[report.phase](id, report);
     const write = db().batch();
-    write.update(ref, { ...patch, leaseUntil: 0, error: FieldValue.delete() });
+    write.update(ref, {
+      ...patch,
+      leaseUntil: 0,
+      error: FieldValue.delete(),
+      ...(report.outageSince ? { outageSince: FieldValue.delete(), outagePauses: FieldValue.delete(), retryAt: FieldValue.delete() } : {}),
+    });
     // A follow-up replaces the report on the customer's dashboard only once it is complete.
     if (report.siteId && patch.status === "done" && !report.finishedAt && patch.robotsBlocked !== true) {
       write.update(db().collection("monitoredSites").doc(report.siteId), { currentDeepId: id });
@@ -396,11 +409,24 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       ]);
     }
   } catch (err) {
+    if (err instanceof ClaudeOutageError) {
+      const since = report.outageSince ?? Date.now();
+      if (Date.now() - since < OUTAGE_MAX_MS) {
+        const pauses = report.outagePauses ?? 0;
+        const wait = OUTAGE_BACKOFF_MS[Math.min(pauses, OUTAGE_BACKOFF_MS.length - 1)];
+        console.error("deep step paused: claude", err.kind, id, report.phase, err.detail);
+        await ref.update({ leaseUntil: 0, retryAt: Date.now() + wait, outageSince: since, outagePauses: pauses + 1, error: err.message });
+        await alertClaudeOutage(err.kind, `the Deep Report of ${report.domain}`, err.detail);
+        return getDeepReport(id);
+      }
+    }
     const userFacing = err instanceof CrawlError || err instanceof FetchBlockedError;
-    const message = err instanceof Error ? err.message : "Unexpected error";
+    // Still out of credits or overloaded after OUTAGE_MAX_MS: give up now.
+    const outageOver = err instanceof ClaudeOutageError;
+    const message = outageOver ? `Claude API ${err.kind === "billing" ? "out of credits" : "overloaded"} for 12 hours (${err.detail})` : err instanceof Error ? err.message : "Unexpected error";
     console.error("deep step failed", id, report.phase, message);
     const failures = (report.failures ?? 0) + 1;
-    const failed = userFacing || failures >= MAX_FAILURES;
+    const failed = userFacing || outageOver || failures >= MAX_FAILURES;
     if (failed && report.finishedAt) {
       // The Search Console update of a delivered report failed: keep the report as it was, no refund.
       await ref.update({ leaseUntil: 0, failures: 0, status: "done", phase: "done", gscPending: false, error: FieldValue.delete() });
@@ -410,7 +436,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       leaseUntil: 0,
       failures,
       error: userFacing ? message : failed ? "We couldn't finish this report." : "A step failed. Retrying…",
-      ...(failed ? { status: "failed" } : {}),
+      ...(failed ? { status: "failed", retryAt: FieldValue.delete(), outageSince: FieldValue.delete(), outagePauses: FieldValue.delete() } : {}),
     });
     if (failed) {
       await refund(id, report);
@@ -479,6 +505,9 @@ async function matchStep(id: string, r: DeepReport, cursor: number): Promise<Pat
   );
   const write = db().batch();
   const usage = { input: 0, output: 0 };
+  // Out of credits or overloaded: wait and match these pages later rather than leave them unmatched.
+  const outage = results.find((res) => res.status === "rejected" && res.reason instanceof ClaudeOutageError);
+  if (outage) throw (outage as PromiseRejectedResult).reason;
   results.forEach((res, bi) => {
     if (res.status === "rejected") {
       console.error("deep: pages not matched to actions", id, batches[bi].length, res.reason instanceof Error ? res.reason.message : res.reason);

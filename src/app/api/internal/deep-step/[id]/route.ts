@@ -17,7 +17,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/internal/de
     if (report.status === "running") {
       // Another worker (the buyer's page) may hold the lease: then this step did nothing and
       // the next task simply tries again a bit later.
-      await enqueueDeepStep(id, (report.leaseUntil ?? 0) > Date.now() ? 5_000 : 1_000);
+      const now = Date.now();
+      // Paused while the Claude API is out of credits or overloaded: come back when the pause ends.
+      const delay = (report.retryAt ?? 0) > now ? report.retryAt! - now + 1_000 : (report.leaseUntil ?? 0) > now ? 5_000 : 1_000;
+      await enqueueDeepStep(id, delay);
     }
     return Response.json({ status: report.status, phase: report.phase });
   } catch (err) {

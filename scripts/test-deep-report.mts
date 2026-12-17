@@ -33,8 +33,16 @@ const sitemap = [
 const claudeCalls: string[] = [];
 let lastPlanInput = "";
 let matchFails = false;
+let noCredits = false;
 function claudeReply(body: { system: string; messages: { content: string }[] }) {
   const input = body.messages[0].content;
+  if (noCredits) {
+    claudeCalls.push("refused");
+    return Response.json(
+      { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } },
+      { status: 400 },
+    );
+  }
   let out: unknown;
   if (body.system.includes("Match every flagged page")) {
     claudeCalls.push("match");
@@ -462,6 +470,43 @@ for (let i = 0; i < 10 && g.status === "running"; i++) g = (await runStep(failin
 assert.equal(g.status, "failed");
 assert.equal(deepIdOf(await followedSite()), followId);
 assert.notEqual(await startFollowUp("followedSite01"), failing);
+
+// Out of Claude credits: the report pauses (no failure, no refund), the team gets one email,
+// and it resumes once credits are back. Past 12 hours it fails and is refunded.
+{
+  const paused = await startPaid("https://shop.test/");
+  let p = (await getDeepReport(paused))!;
+  for (let i = 0; i < 10 && p.phase !== "analyze"; i++) p = (await runStep(paused))!;
+  assert.equal(p.phase, "analyze");
+  noCredits = true;
+  const alertsBefore = emails.filter((e) => e.subject.includes("credit balance")).length;
+  p = (await runStep(paused))!;
+  assert.equal(p.status, "running", "paused, not failed");
+  assert.ok(p.retryAt! > Date.now() + 30_000, "waits before the next try");
+  assert.equal(p.failures ?? 0, 0, "a pause isn't a failure");
+  const refusedCalls = claudeCalls.filter((c) => c === "refused").length;
+  p = (await runStep(paused))!;
+  assert.equal(claudeCalls.filter((c) => c === "refused").length, refusedCalls, "no Claude call during the pause");
+  await db().collection("deepReports").doc(paused).update({ retryAt: 0 });
+  p = (await runStep(paused))!;
+  assert.equal(p.outagePauses, 2, "longer pause the second time");
+  assert.equal(emails.filter((e) => e.subject.includes("credit balance")).length - alertsBefore, alertsBefore ? 0 : 1, "one alert per hour");
+  noCredits = false;
+  await db().collection("deepReports").doc(paused).update({ retryAt: 0 });
+  for (let i = 0; i < 30 && p.status === "running"; i++) p = (await runStep(paused))!;
+  assert.equal(p.status, "done", `resumed and ended in ${p.status}: ${p.error}`);
+  assert.equal(p.outageSince, undefined, "pause cleared");
+
+  const late = await startPaid("https://shop.test/");
+  let q = (await getDeepReport(late))!;
+  for (let i = 0; i < 10 && q.phase !== "analyze"; i++) q = (await runStep(late))!;
+  noCredits = true;
+  await db().collection("deepReports").doc(late).update({ outageSince: Date.now() - 13 * 3_600_000, outagePauses: 20 });
+  q = (await runStep(late))!;
+  noCredits = false;
+  assert.equal(q.status, "failed", "gives up after 12 hours");
+  assert.ok(emails.some((e) => e.subject.includes(`failed: shop.test`) && e.html.includes("out of credits")), "the team is told why");
+}
 
 // The report explains a score that lands in a higher level than its worst signal.
 const { raisedFrom } = await import("../src/lib/check/scoring");

@@ -76,6 +76,11 @@ export type DeepReport = {
   /** Free test report started from /admin: no payment, nothing to refund. */
   test?: boolean;
   leaseUntil?: number;
+  /** Claude API out of credits or overloaded: no step runs before this time (ms). */
+  retryAt?: number;
+  /** When the current Claude outage started for this report, and how many times it paused since. */
+  outageSince?: number;
+  outagePauses?: number;
   usage?: { input: number; output: number };
   /** Search Console figures, imported once when the buyer connects their property. */
   gsc?: GscData;

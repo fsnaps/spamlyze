@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { alertClaudeOutage, claudeOutageOf } from "@/lib/claude-outage";
 import { z } from "zod";
 import type { CrawlResult } from "./crawl";
 import type { Metrics } from "./metrics";
@@ -117,6 +118,11 @@ export async function analyze(
     if (err instanceof Anthropic.RateLimitError) throw new AnalysisError("Our analysis service is busy. Please try again in a minute.");
     if (err instanceof Anthropic.APIError) {
       console.error("claude api error", err.status, err.message);
+      const outage = claudeOutageOf(err);
+      if (outage) {
+        await alertClaudeOutage(outage, "a Quick Check", (err.message ?? "").slice(0, 300));
+        throw new AnalysisError("Our analysis service is busy. Please try again in a few minutes.");
+      }
       throw new AnalysisError("The analysis failed on our side. Please try again later.");
     }
     throw err;

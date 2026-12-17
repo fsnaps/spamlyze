@@ -2,6 +2,7 @@ import "server-only";
 import { humanize } from "@/lib/check/labels";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { claudeOutageOf, type ClaudeOutage } from "@/lib/claude-outage";
 import { z } from "zod";
 import { SIGNAL_IDS } from "@/lib/check/analyze";
 import { levelFor, normalizeSignal, overallScore, RUBRIC, SCORE_VERSION } from "@/lib/check/scoring";
@@ -15,6 +16,15 @@ import { actionId, withActionIds } from "./actions";
 export const DEEP_MODEL = () => process.env.DEEP_REPORT_MODEL || "claude-opus-5-5";
 
 export class DeepAnalysisError extends Error {}
+/** The Claude API can't serve us right now (no credits, overloaded): the job pauses and tries again later. */
+export class ClaudeOutageError extends DeepAnalysisError {
+  constructor(
+    readonly kind: ClaudeOutage,
+    readonly detail: string,
+  ) {
+    super("Our analysis service is paused for a moment. Your report will resume automatically.");
+  }
+}
 
 const POLICIES = `Google spam policies to judge against:
 - scaled_content: many pages generated (by AI, templates or spinning) mainly to rank, adding little original value.
@@ -84,6 +94,8 @@ async function call<T extends z.ZodType>(
   } catch (err) {
     if (err instanceof Anthropic.APIError) {
       console.error("deep: claude api error", err.status, err.message);
+      const outage = claudeOutageOf(err);
+      if (outage) throw new ClaudeOutageError(outage, (err.message ?? "").slice(0, 300));
       throw new DeepAnalysisError("The analysis service is unavailable. We'll retry automatically.");
     }
     throw err;

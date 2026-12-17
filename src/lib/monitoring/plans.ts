@@ -25,7 +25,7 @@ export function monitoringPlans(): MonitoringPlan[] {
   return [
     { id: "solo", name: "Monitoring", sites: 1, pagesPerSite: 500, priceCents: cents("MONITORING_SOLO_PRICE_CENTS", 3900) },
     { id: "trio", name: "Monitoring 3 sites", sites: 3, pagesPerSite: 500, priceCents: cents("MONITORING_TRIO_PRICE_CENTS", 8900) },
-    { id: "xl", name: "Monitoring XL", sites: 1, pagesPerSite: 2500, priceCents: cents("MONITORING_XL_PRICE_CENTS", 7900) },
+    { id: "xl", name: "Monitoring XL", sites: 1, pagesPerSite: 2500, priceCents: cents("MONITORING_XL_PRICE_CENTS", 6900) },
   ];
 }
 

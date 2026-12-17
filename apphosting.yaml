@@ -75,7 +75,7 @@ env:
       - BUILD
       - RUNTIME
   - variable: DEEP_REPORT_XL_PRICE_CENTS
-    value: "7900"
+    value: "5900"
     availability:
       - BUILD
       - RUNTIME
@@ -117,7 +117,7 @@ env:
     availability:
       - RUNTIME
   - variable: MONITORING_XL_PRICE_CENTS
-    value: "7900"
+    value: "6900"
     availability:
       - RUNTIME
   # First month discount after a Deep Report (percent, "0" = off) and how many days it stays valid.

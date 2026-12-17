@@ -35,7 +35,7 @@ type Sub = {
 const prices: Record<string, { unit_amount: number; currency: string; recurring: { interval: string }; active: boolean }> = {
   price_solo: { unit_amount: 3900, currency: "usd", recurring: { interval: "month" }, active: true },
   price_trio: { unit_amount: 8900, currency: "usd", recurring: { interval: "month" }, active: true },
-  price_xl: { unit_amount: 7900, currency: "usd", recurring: { interval: "month" }, active: true },
+  price_xl: { unit_amount: 6900, currency: "usd", recurring: { interval: "month" }, active: true },
 };
 const subs = new Map<string, Sub>();
 const sessions = new Map<string, { id: string; metadata: Record<string, string>; subscription: string; args: Record<string, unknown> }>();
@@ -228,7 +228,7 @@ assert.equal(await offerFromDeep("deepFresh1"), null, "offer used");
 
 // A failed renewal emails the admin; unrelated invoices are ignored.
 const before = emails.length;
-assert.equal(await handleMonitoringEvent(event("invoice.payment_failed", { amount_due: 7900, parent: { subscription_details: { subscription: sub2.id } } })), true);
+assert.equal(await handleMonitoringEvent(event("invoice.payment_failed", { amount_due: 6900, parent: { subscription_details: { subscription: sub2.id } } })), true);
 assert.equal(emails.length, before + 1);
 assert.equal(await handleMonitoringEvent(event("invoice.payment_failed", { parent: null })), false);
 // Deep Report checkouts still go to the existing handler.

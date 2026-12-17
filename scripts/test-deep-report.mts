@@ -359,7 +359,7 @@ assert.equal(r.priceCents, 1400);
 
 // XL tier: 2,500 pages reviewed on a 3,000-page site, four judge batches per step.
 const judgesBefore = claudeCalls.filter((c) => c === "judge").length;
-const xl = await startPaid("https://big.test/", { tier: "xl", maxPages: 2500, priceCents: 7900 });
+const xl = await startPaid("https://big.test/", { tier: "xl", maxPages: 2500, priceCents: 5900 });
 r = (await runStep(xl))!; // discover
 assert.equal(r.sitemapUrlCount, 3000);
 assert.equal(r.urls!.length, 2500, "capped at the XL tier's pages");
@@ -416,8 +416,8 @@ assert.equal(deepPricing(during, "large").cents, 2900, "$39 at -25% is $29");
 assert.equal(deepPricing(after, "small").cents, 1900);
 assert.equal(deepPricing(after, "large").cents, 3900);
 assert.equal(deepPricing(after, "large").promo, null);
-assert.equal(deepPricing(after, "xl").cents, 7900, "XL tier: $79 by default");
-assert.equal(deepPricing(during, "xl").cents, 5900, "$79 at -25% is $59");
+assert.equal(deepPricing(after, "xl").cents, 5900, "XL tier: $59 by default");
+assert.equal(deepPricing(during, "xl").cents, 4400, "$59 at -25% is $44");
 
 // Action ids: known ones are kept once, invented ones are replaced.
 const { actionId, withActionIds } = await import("../src/lib/deep/actions");

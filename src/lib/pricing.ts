@@ -50,7 +50,7 @@ export const regularPriceCents = (tier: DeepTier = "large") =>
     ? Number(process.env.DEEP_REPORT_SMALL_PRICE_CENTS ?? 1900)
     : tier === "large"
       ? Number(process.env.DEEP_REPORT_PRICE_CENTS ?? 3900)
-      : Number(process.env.DEEP_REPORT_XL_PRICE_CENTS ?? 7900);
+      : Number(process.env.DEEP_REPORT_XL_PRICE_CENTS ?? 5900);
 
 /** Promo settings from the environment, or null when none is configured. */
 export function promoSchedule() {

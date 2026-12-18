@@ -22,6 +22,8 @@ export type DeepReport = {
   sitemapUrlCountAtCheckout?: number | null;
   createdAt: FirebaseFirestore.Timestamp;
   paidAt?: FirebaseFirestore.Timestamp;
+  /** Hours after paidAt the Monitoring first month offer lasts. Absent on reports paid before 2026-12-18: 5 days. */
+  monitoringOfferHours?: number;
   /** When a report that waited for Search Console started. */
   startedAt?: FirebaseFirestore.Timestamp;
   finishedAt?: FirebaseFirestore.Timestamp;

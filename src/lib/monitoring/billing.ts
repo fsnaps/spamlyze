@@ -12,7 +12,7 @@ import {
   getMonitoringPlan,
   monitoringPlans,
   NO_GUARANTEE_VERSION,
-  offerDays,
+  offerUntilMs,
   type MonitoringPlan,
   type MonitoringPlanId,
 } from "./plans";
@@ -76,15 +76,15 @@ async function checkedPrice(plan: MonitoringPlan): Promise<string> {
 
 /**
  * The first month discount a Deep Report gives: its buyer (whoever holds the report link) can
- * use it once, within MONITORING_OFFER_DAYS of paying. Returns the coupon id, or null.
+ * use it once, within the window stored when it was paid (MONITORING_OFFER_HOURS). Returns the coupon id, or null.
  */
 export async function offerFromDeep(deepId: unknown): Promise<{ deepId: string; domain: string; couponId: string; percentOff: number } | null> {
   const percentOff = firstMonthPercentOff();
   const couponId = process.env.MONITORING_STRIPE_COUPON_FIRST_MONTH;
   if (!percentOff || !couponId || typeof deepId !== "string" || !/^[A-Za-z0-9_-]{6,40}$/.test(deepId)) return null;
   const deep = (await db().collection("deepReports").doc(deepId).get()).data();
-  const paidAt = deep?.paidAt?.toMillis?.() as number | undefined;
-  if (!deep || !paidAt || deep.monitoringOfferUsedAt || Date.now() - paidAt > offerDays() * 86_400_000) return null;
+  const until = deep ? offerUntilMs(deep) : null;
+  if (!deep || !until || deep.monitoringOfferUsedAt || Date.now() > until) return null;
   return { deepId, domain: deep.domain as string, couponId, percentOff };
 }
 

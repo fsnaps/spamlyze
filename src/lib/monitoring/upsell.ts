@@ -1,11 +1,11 @@
 import "server-only";
 import type { DeepReport } from "@/lib/deep/types";
 import { monitoringEnabled } from "./config";
-import { discountedCents, firstMonthPercentOff, getMonitoringPlan, offerDays, type MonitoringPlan } from "./plans";
+import { discountedCents, firstMonthPercentOff, getMonitoringPlan, offerUntilMs, type MonitoringPlan } from "./plans";
 
 // The Monitoring pitch after a Deep Report bought on the site: on the finished report and in the
 // "report ready" email. With the first month discount while the buyer can still use it (same rules
-// as offerFromDeep in billing.ts: MONITORING_OFFER_DAYS after payment, once).
+// as offerFromDeep in billing.ts: the window stored at payment, once).
 // Public copy rule: never state how often sites are re-checked, and never promise a result.
 
 export type MonitoringUpsell = {
@@ -32,8 +32,7 @@ export function monitoringUpsellFor(id: string, report: DeepReport, now = Date.n
     monitoringSubscriptionId?: string;
     monitoringOfferUsedAt?: unknown;
   };
-  const paidAt = report.paidAt?.toMillis?.();
-  const until = paidAt ? paidAt + offerDays() * 86_400_000 : null;
+  const until = offerUntilMs(report);
   const pct = firstMonthPercentOff();
   const offer =
     pct > 0 &&
@@ -56,10 +55,12 @@ export function monitoringUpsellFor(id: string, report: DeepReport, now = Date.n
 
 export const usd = (cents: number) => (cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`);
 
-/** "Dec 21" style date of the offer's end, in UTC (the email and the page say the same day). */
+/** "Dec 21, 7:12 PM UTC" style end of the offer (the window is short, so the hour matters; the email and the page say the same). */
 export const offerEnds = (ms: number) =>
-  new Date(ms).toLocaleDateString("en-US", {
+  `${new Date(ms).toLocaleString("en-US", {
     month: "short",
     day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
     timeZone: "UTC",
-  });
+  })} UTC`;

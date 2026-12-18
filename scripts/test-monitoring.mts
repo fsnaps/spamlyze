@@ -212,6 +212,13 @@ const deeps = db().collection("deepReports");
 await deeps.doc("deepFresh1").set({ domain: "shop.example", paidAt: Timestamp.now(), status: "done" });
 await deeps.doc("deepOld001").set({ domain: "old.example", paidAt: Timestamp.fromMillis(Date.now() - 6 * 86_400_000), status: "done" });
 assert.equal(await offerFromDeep("deepOld001"), null, "expired after 5 days");
+// Reports paid before the window was stored keep 5 days; new ones get what was stored (48 h).
+await deeps.doc("deepLegacy4d").set({ domain: "legacy.example", paidAt: Timestamp.fromMillis(Date.now() - 4 * 86_400_000), status: "done" });
+assert.equal((await offerFromDeep("deepLegacy4d"))?.percentOff, 40, "old reports keep 5 days");
+await deeps.doc("deepNew49h0").set({ domain: "new.example", paidAt: Timestamp.fromMillis(Date.now() - 49 * 3_600_000), monitoringOfferHours: 48, status: "done" });
+assert.equal(await offerFromDeep("deepNew49h0"), null, "48 h window over");
+await deeps.doc("deepNew47h0").set({ domain: "new2.example", paidAt: Timestamp.fromMillis(Date.now() - 47 * 3_600_000), monitoringOfferHours: 48, status: "done" });
+assert.equal((await offerFromDeep("deepNew47h0"))?.percentOff, 40, "within 48 h");
 assert.equal(await offerFromDeep("nope"), null);
 assert.equal((await offerFromDeep("deepFresh1"))?.percentOff, 40);
 const url2 = await createMonitoringCheckout({ email: "b@example.com", planId: "xl", acceptedNoGuarantee: true, fromDeepId: "deepFresh1" });

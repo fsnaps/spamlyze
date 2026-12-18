@@ -38,10 +38,25 @@ export function firstMonthPercentOff(): number {
   return v > 0 && v < 100 ? v : 0;
 }
 
-/** Days after a Deep Report is paid during which the first month discount can be used. */
-export function offerDays(): number {
-  const v = Number(process.env.MONITORING_OFFER_DAYS ?? 5);
-  return v > 0 ? v : 5;
+/** Hours after a Deep Report is paid during which the first month discount can be used (new purchases). */
+export function offerHours(): number {
+  const v = Number(process.env.MONITORING_OFFER_HOURS ?? 48);
+  return v > 0 ? v : 48;
+}
+
+/** Window of reports paid before the window was stored with each report (it was 5 days then). */
+const LEGACY_OFFER_HOURS = 120;
+
+/**
+ * Last moment a Deep Report's first month discount can be used, in ms. The window is stored at
+ * payment (monitoringOfferHours), so changing MONITORING_OFFER_HOURS never shortens an offer
+ * already given.
+ */
+export function offerUntilMs(deep: { paidAt?: { toMillis?: () => number } | null; monitoringOfferHours?: unknown }): number | null {
+  const paidAt = deep.paidAt?.toMillis?.();
+  if (!paidAt) return null;
+  const h = typeof deep.monitoringOfferHours === "number" && deep.monitoringOfferHours > 0 ? deep.monitoringOfferHours : LEGACY_OFFER_HOURS;
+  return paidAt + h * 3_600_000;
 }
 
 /** First month price with the offer: what the Stripe percent-off coupon charges ($39 at -40% is $23.40). */

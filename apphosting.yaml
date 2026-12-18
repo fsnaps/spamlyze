@@ -120,13 +120,14 @@ env:
     value: "6900"
     availability:
       - RUNTIME
-  # First month discount after a Deep Report (percent, "0" = off) and how many days it stays valid.
+  # First month discount after a Deep Report (percent, "0" = off) and how many hours it stays valid
+  # (stored on each report at payment: a change only affects reports paid afterwards).
   - variable: MONITORING_FIRST_MONTH_PERCENT_OFF
     value: "40"
     availability:
       - RUNTIME
-  - variable: MONITORING_OFFER_DAYS
-    value: "5"
+  - variable: MONITORING_OFFER_HOURS
+    value: "48"
     availability:
       - RUNTIME
   # Stripe ids created by hand in the dashboard (recurring monthly USD prices, and a coupon

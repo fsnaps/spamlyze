@@ -11,6 +11,7 @@ import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { sendDeepReady, sendDeepStarted } from "./emails";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
+import { offerHours } from "@/lib/monitoring/plans";
 import { enqueueDeepStep } from "./tasks";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { refundCharge } from "@/lib/api/credits";
@@ -188,6 +189,8 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       phase: "discover",
       ...(waitMs ? { gscWait: { until: Date.now() + waitMs, onTimeout: "run" } } : {}),
       paidAt: FieldValue.serverTimestamp(),
+      // The Monitoring first month offer's window, fixed now so a later change never shortens it.
+      monitoringOfferHours: offerHours(),
       stripeSessionId: session.id,
       email,
       failures: 0,

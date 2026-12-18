@@ -50,7 +50,20 @@ async function Lists() {
     const t = (d.get("createdAt") as Timestamp | undefined)?.toMillis() ?? 0;
     paidAt.set(d.get("domain"), Math.max(paidAt.get(d.get("domain")) ?? 0, t));
   }
-  const abandoned = deeps.docs.filter((d) => d.get("status") === "awaiting_payment").slice(0, 50);
+  // One quote opens a session per size the buyer can pick: list it once, at its biggest size.
+  const abandoned = deeps.docs
+    .filter((d) => d.get("status") === "awaiting_payment")
+    .filter((d, i, all) => {
+      const t = (d.get("createdAt") as Timestamp | undefined)?.toMillis() ?? 0;
+      return !all.some((o, j) => {
+        if (j === i || o.get("domain") !== d.get("domain")) return false;
+        const ot = (o.get("createdAt") as Timestamp | undefined)?.toMillis() ?? 0;
+        if (Math.abs(ot - t) > 60_000) return false;
+        const diff = (o.get("maxPages") ?? 0) - (d.get("maxPages") ?? 0);
+        return diff > 0 || (diff === 0 && j < i);
+      });
+    })
+    .slice(0, 50);
 
   return (
     <div className="mt-8 space-y-12">

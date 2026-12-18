@@ -42,23 +42,24 @@ export async function POST(request: Request) {
   }
 
   try {
-    const tier = tierFor(sitemapUrlCount, body?.large === true);
-    // A site over 500 pages gets the XL tier by default, and can choose to review only 500 of them instead.
+    // The tier that fits the site's size is recommended and pre-selected; the buyer can still pick a
+    // smaller one (never a larger one than the site needs). Without a count, 100 or 500 pages, 100 by default.
+    const counted = typeof sitemapUrlCount === "number" && sitemapUrlCount > 0;
+    const recommended = tierFor(sitemapUrlCount, body?.large === true);
+    const tiers = sizeChoices(counted ? recommended : "large");
     // A second Deep Report of the same site is never refused (it's paid for), but the form suggests
     // Monitoring first. Checked before createOffer, which adds a pending report of this domain.
     const repeat = monitoringEnabled() && (await hasDeepReport(url.hostname.toLowerCase().replace(/^www\./, "")));
-    const [offer, alternative] = await Promise.all([
-      createOffer(url, tier, sitemapUrlCount),
-      tier === "xl" ? createOffer(url, tierFor(sitemapUrlCount, false, true), sitemapUrlCount) : null,
-    ]);
+    const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount)));
+    const offer = options.find((o) => o.tier === recommended) ?? options[0];
     await track({ deepCheckouts: 1 });
-    // The form shows this before sending the buyer to Stripe: the exact price for the size we found.
+    // The form shows this before sending the buyer to Stripe: every size, the right one pre-selected.
     return Response.json({
       ...offer,
       // null: no sitemap, 0: a sitemap we couldn't read. Either way we couldn't count.
       sitemapUrlCount,
       domain: url.hostname,
-      alternative,
+      options,
       ...(repeat && { monitoringSuggested: true }),
     });
   } catch (err) {
@@ -66,6 +67,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Payments are temporarily unavailable. Please try again later." }, { status: 500 });
   }
 }
+
+/** Every tier up to `top`, smallest first. */
+const sizeChoices = (top: DeepTier): DeepTier[] =>
+  top === "xl" ? ["small", "large", "xl"] : top === "large" ? ["small", "large"] : ["small"];
 
 /** A pending Deep Report and its Stripe session, for one size tier. */
 async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null) {

@@ -18,18 +18,18 @@ type Offer = {
 type Quote = Offer & {
   sitemapUrlCount: number | null;
   domain: string;
-  /** Sites over 500 pages: the cheaper 500-page review, offered next to the XL tier. */
-  alternative?: Offer | null;
+  /** Every size the buyer can pick, smallest first. The top-level offer is the recommended one. */
+  options?: Offer[];
   /** The site already has a Deep Report: the card suggests Monitoring, without blocking the purchase. */
   monitoringSuggested?: boolean;
 };
 
 /**
  * Starts a Stripe Checkout for the Deep Report. With `url`, the site is already known.
- * The server counts the site's pages and picks the size tier, so the buyer never chooses one.
- * Before paying, the buyer sees the exact price for the size we found and confirms it.
- * When the page already showed that exact price (`expectedCents`), we go straight to Stripe,
- * unless the site is big enough to choose between the XL tier and a 500-page review.
+ * The server counts the site's pages and recommends the size that covers them. Before paying, the
+ * buyer sees every size up to that one, the recommended one pre-selected, and can pick a smaller one.
+ * When there is a single size and the page already showed its exact price (`expectedCents`), we go
+ * straight to Stripe.
  */
 export function DeepCheckout({ url, price, expectedCents }: { url?: string; price?: string; expectedCents?: number }) {
   const [pending, setPending] = useState(false);
@@ -49,7 +49,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
       if (data.url && typeof data.cents === "number") {
         const q = data as Quote;
         const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
-        if (!large && counted && !q.alternative && !q.monitoringSuggested && expectedCents === q.cents) {
+        if (!large && counted && (q.options?.length ?? 1) === 1 && !q.monitoringSuggested && expectedCents === q.cents) {
           goToStripe(q);
           return;
         }
@@ -124,7 +124,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
   );
 }
 
-/** What we found and what it costs, with one button to pay. Big sites choose between two sizes. */
+/** What we found and what it costs, with one button to pay. Bigger sites choose a size, the right one pre-selected. */
 function QuoteCard({
   quote: q,
   pending,
@@ -140,11 +140,14 @@ function QuoteCard({
   onLarger: () => void;
   onChange?: () => void;
 }) {
-  // The XL tier stays the default: the 500-page review is the buyer's explicit choice.
-  const [sample, setSample] = useState(false);
-  const alt = q.alternative ?? null;
-  const chosen: Offer = alt && sample ? alt : q;
   const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
+  // Biggest first when we counted (the recommended size leads), smallest first when we couldn't.
+  const options = [...(q.options?.length ? q.options : [q])].sort((a, b) =>
+    counted ? b.maxPages - a.maxPages : a.maxPages - b.maxPages,
+  );
+  // The size that fits the site stays the default: a smaller one is the buyer's explicit choice.
+  const [tier, setTier] = useState<Offer["tier"]>(q.tier);
+  const chosen: Offer = options.find((o) => o.tier === tier) ?? q;
   // The homepage is analyzed on top of the sitemap's URLs.
   const pages = counted ? (q.sitemapUrlCount as number) + 1 : null;
   const found = !counted
@@ -172,28 +175,21 @@ function QuoteCard({
           )}
         </p>
         <p className="mt-1 text-sm text-muted">{found}</p>
-        {alt ? (
+        {options.length > 1 ? (
           <fieldset className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
             <legend className="sr-only">Report size</legend>
-            <SizeOption
-              offer={q}
-              checked={!sample}
-              onSelect={() => setSample(false)}
-              title={`Up to ${formatPages(q.maxPages)} pages`}
-              badge="Recommended"
-              note={
-                pages !== null && pages <= q.maxPages
-                  ? "Every page of your site, reviewed one by one."
-                  : `${formatPages(q.maxPages)} pages, picked across all the sections of your site.`
-              }
-            />
-            <SizeOption
-              offer={alt}
-              checked={sample}
-              onSelect={() => setSample(true)}
-              title={`${formatPages(alt.maxPages)} pages only`}
-              note="Pages losing clicks in your Search Console first, then a sample across your sections."
-            />
+            {options.map((o) => (
+              <SizeOption
+                key={o.tier}
+                offer={o}
+                checked={o.tier === chosen.tier}
+                onSelect={() => setTier(o.tier)}
+                title={`Up to ${formatPages(o.maxPages)} pages`}
+                badge={counted && o.tier === q.tier ? "Recommended" : undefined}
+                note={sizeNote(o, pages, o.tier === q.tier)}
+                warn={pages !== null && pages > o.maxPages && o.tier !== q.tier}
+              />
+            ))}
           </fieldset>
         ) : (
           <>
@@ -204,7 +200,7 @@ function QuoteCard({
             <p className="mt-1 text-sm text-muted">{scope}</p>
           </>
         )}
-        {!counted && q.tier === "small" && (
+        {!counted && options.length === 1 && q.tier === "small" && (
           <p className="mt-2 text-sm text-muted">
             More than {SMALL_TIER_MAX_PAGES} pages?{" "}
             <button
@@ -239,6 +235,18 @@ function QuoteCard({
   );
 }
 
+/** What a size covers of this site: "Covers all 1,201 of your pages", "Covers only 100 of your 1,201 pages…". */
+function sizeNote(o: Offer, pages: number | null, recommended: boolean) {
+  if (pages === null) {
+    return o.tier === "small"
+      ? `For sites up to ${formatPages(o.maxPages)} pages.`
+      : `For bigger sites: pages found by following your links.`;
+  }
+  if (pages <= o.maxPages) return `Covers all ${formatPages(pages)} of your pages, one by one.`;
+  if (recommended) return `Covers ${formatPages(o.maxPages)} of your ${formatPages(pages)} pages, picked across all your sections.`;
+  return `Covers only ${formatPages(o.maxPages)} of your ${formatPages(pages)} pages: those losing clicks in Search Console first, then a sample.`;
+}
+
 function Price({ offer, small = false }: { offer: Offer; small?: boolean }) {
   return (
     <span className={`flex items-baseline gap-2 whitespace-nowrap font-semibold ${small ? "text-xl" : "text-2xl"}`}>
@@ -256,6 +264,7 @@ function SizeOption({
   title,
   note,
   badge,
+  warn = false,
 }: {
   offer: Offer;
   checked: boolean;
@@ -263,6 +272,8 @@ function SizeOption({
   title: string;
   note: string;
   badge?: string;
+  /** Doesn't cover the whole site: the note stands out once picked. */
+  warn?: boolean;
 }) {
   return (
     <label
@@ -279,7 +290,7 @@ function SizeOption({
         {badge && (
           <span className="mt-0.5 inline-block rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">{badge}</span>
         )}
-        <span className="mt-1 block text-sm text-muted">{note}</span>
+        <span className={`mt-1 block text-sm ${warn && checked ? "font-medium text-amber-800 dark:text-amber-300" : "text-muted"}`}>{note}</span>
       </span>
     </label>
   );

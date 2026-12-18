@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // Public API: https://spamlyze.com/v1/... is served by the route handlers in src/app/api/v1.
+  redirects() {
+    // The free checker's page moved to a URL that says what it is.
+    return [{ source: "/check", destination: "/spam-update-risk-checker", permanent: true }];
+  },
   rewrites() {
     return [
       { source: "/v1/:path*", destination: "/api/v1/:path*" },

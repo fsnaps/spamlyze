@@ -4,8 +4,9 @@ import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { hasPage, updatePath, UPDATES_PATH } from "@/lib/gsc/update-pages";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { site } from "@/lib/site";
+import { CHECKER_PATH } from "@/lib/spam-signals";
 
-const STATIC = ["", "/check", UPDATES_PATH, "/privacy", "/terms", "/legal", "/docs/api", "/docs/mcp"];
+const STATIC = ["", CHECKER_PATH, UPDATES_PATH, "/privacy", "/terms", "/legal", "/docs/api", "/docs/mcp"];
 
 /** Rendered per request: one URL per Google update page, so a new update is listed as soon as it's synced. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

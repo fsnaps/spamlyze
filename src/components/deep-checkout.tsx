@@ -20,6 +20,8 @@ type Quote = Offer & {
   domain: string;
   /** Sites over 500 pages: the cheaper 500-page review, offered next to the XL tier. */
   alternative?: Offer | null;
+  /** The site already has a Deep Report: the card suggests Monitoring, without blocking the purchase. */
+  monitoringSuggested?: boolean;
 };
 
 /**
@@ -47,7 +49,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
       if (data.url && typeof data.cents === "number") {
         const q = data as Quote;
         const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
-        if (!large && counted && !q.alternative && expectedCents === q.cents) {
+        if (!large && counted && !q.alternative && !q.monitoringSuggested && expectedCents === q.cents) {
           goToStripe(q);
           return;
         }
@@ -159,6 +161,7 @@ function QuoteCard({
 
   return (
     <div className="flex w-full flex-col gap-3" aria-live="polite">
+      {q.monitoringSuggested && <MonitoringHint domain={q.domain} />}
       <div className="rounded-xl border border-line bg-background p-4">
         <p className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate font-semibold">{q.domain}</span>
@@ -279,5 +282,27 @@ function SizeOption({
         <span className="mt-1 block text-sm text-muted">{note}</span>
       </span>
     </label>
+  );
+}
+
+/**
+ * Above the price when the site already has a Deep Report: Monitoring follows a site over time, a
+ * second one-off report doesn't. Only a suggestion: the buyer can still pay below.
+ * Public copy rule: never state how often Monitoring re-checks a site, and never promise a result.
+ */
+function MonitoringHint({ domain }: { domain: string }) {
+  return (
+    <div className="rounded-xl border border-accent/40 bg-accent/5 p-4 text-sm leading-relaxed">
+      <p className="font-semibold">{domain.replace(/^www\./, "")} already has a Deep Report</p>
+      <p className="mt-1 text-muted">
+        To follow your site over time, Monitoring is usually the smarter choice: it starts from a Deep Report, turns its
+        action plan into a dashboard you tick off, re-checks your fixes and runs new analyses of your site, including
+        when Google rolls out an update.
+      </p>
+      <a href="/monitoring" className="mt-2 inline-block font-semibold text-accent underline-offset-4 hover:underline">
+        See Monitoring →
+      </a>
+      <p className="mt-2 text-xs text-muted">Or get another one-off Deep Report below.</p>
+    </div>
   );
 }

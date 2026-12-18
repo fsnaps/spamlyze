@@ -7,6 +7,7 @@ import { analyze, type Analysis } from "./analyze";
 import { crawl } from "./crawl";
 import { computeMetrics, type Metrics } from "./metrics";
 import { cachedCheck, takeQuota } from "./guard";
+import { priorSiteCheck } from "./history";
 import { notifyAdmin } from "@/lib/notify";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
@@ -29,11 +30,13 @@ export type StoredCheck = {
 export const domainOf = (url: URL) => url.hostname.toLowerCase().replace(/^www\./, "");
 
 /**
- * Runs (or reuses) a quick check for the free site and returns its id. `cached` is true when the
- * same domain was checked in the last 24 h and that result is served again. Throws user-facing errors.
+ * Runs (or reuses) a quick check for the free site and returns its id. `cached` is true when an
+ * earlier result is served again: any check of the domain from the last 24 h, or, after that, the
+ * latest one run from the site in the last year (the free check runs once per site per year). Throws user-facing errors.
  */
 export async function runQuickCheck(url: URL, ip: string): Promise<{ id: string; cached: boolean }> {
-  const cached = await cachedCheck(domainOf(url));
+  const domain = domainOf(url);
+  const cached = (await cachedCheck(domain)) ?? (await priorSiteCheck(domain));
   if (cached) {
     await track({ quickChecksCached: 1 });
     return { id: cached, cached: true };

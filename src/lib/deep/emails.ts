@@ -1,5 +1,5 @@
 import "server-only";
-import { sendEmail } from "@/lib/brevo";
+import { sendEmail, sendEmailDetailed } from "@/lib/brevo";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
 import { offerEnds, usd, type MonitoringUpsell } from "@/lib/monitoring/upsell";
@@ -134,4 +134,51 @@ export function sendDeepSignIn(to: string, id: string, domain: string, token: st
       "Open my report",
     ),
   );
+}
+
+/** Deep Reports scoring at least this get the Monitoring reminder (decided by fs: over 40/100). */
+export const monitoringReminderMinScore = () => Number(process.env.MONITORING_REMINDER_MIN_SCORE ?? 40);
+
+/** When the reminder goes out: 12 h before the first month offer ends, else 2 days after the report. */
+export function monitoringReminderAt(upsell: MonitoringUpsell, now = Date.now()): number {
+  if (upsell.percentOff && upsell.offerUntil) {
+    const at = upsell.offerUntil - 12 * 3_600_000;
+    // Report finished late in the window: still send it, a couple of hours after the report email.
+    return Math.max(at, Math.min(now + 2 * 3_600_000, upsell.offerUntil - 3_600_000));
+  }
+  return now + 48 * 3_600_000;
+}
+
+export function monitoringReminderHtml(id: string, domain: string, score: number, level: string, upsell: MonitoringUpsell) {
+  const d = escape(domain);
+  return layout(
+    upsell.percentOff ? `Your Monitoring offer for ${d} ends soon` : `Keep ${d}'s action plan on track`,
+    `<p style="margin:0 0 12px;line-height:1.6">Your Deep Report gave ${d} a risk score of <strong>${score}/100</strong> (${escape(level)}), so its action plan has real work in it.</p>
+<p style="margin:0;line-height:1.6;color:#57534e">Monitoring starts from that report: tick each action off as you fix it, Spamlyze re-checks what you mark as done and runs new analyses of your site, including when Google rolls out an update. You see what's left on one dashboard.</p>
+<p style="margin:12px 0 0;line-height:1.6;color:#57534e;font-size:14px">${
+      upsell.percentOff
+        ? `<strong style="color:#1c1917">${usd(upsell.firstMonthCents)}</strong> for your first month instead of ${usd(upsell.plan.priceCents)}, then ${usd(upsell.plan.priceCents)}/month. Cancel anytime.${upsell.offerUntil ? ` Offer ends ${offerEnds(upsell.offerUntil)}.` : ""}`
+        : `${usd(upsell.plan.priceCents)}/month. Cancel anytime.`
+    } <a href="${site.url}${upsell.learnPath}" style="color:#57534e">How it works</a></p>`,
+    `${site.url}${upsell.subscribePath}`,
+    upsell.percentOff ? `Start Monitoring for ${usd(upsell.firstMonthCents)}` : "Start Monitoring",
+  );
+}
+
+/** Schedules the Monitoring reminder through Brevo and returns its message id (to cancel it on subscription). */
+export async function scheduleMonitoringReminder(
+  to: string,
+  id: string,
+  domain: string,
+  score: number,
+  level: string,
+  upsell: MonitoringUpsell,
+): Promise<string | undefined> {
+  const subject = upsell.percentOff
+    ? `Your ${upsell.percentOff}% off Monitoring for ${domain} ends soon`
+    : `Keep ${domain}'s action plan on track`;
+  const res = await sendEmailDetailed(to, subject, monitoringReminderHtml(id, domain, score, level, upsell), {
+    scheduledAt: new Date(monitoringReminderAt(upsell)),
+  });
+  return res.messageId;
 }

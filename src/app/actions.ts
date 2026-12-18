@@ -14,6 +14,7 @@ import { db } from "@/lib/firebase-admin";
 import { isHitAnswer, recordHitAnswer } from "@/lib/hit";
 import { getDeepReport, isDeepId } from "@/lib/deep/job";
 import { canViewDeep } from "@/lib/deep/access";
+import { hasDeepReport } from "@/lib/check/history";
 
 export type WaitlistState = {
   status: "idle" | "success" | "error";
@@ -202,9 +203,11 @@ export async function emailQuickReport(
   await unlockInBrowser(checkId);
   // One follow-up per person: a newer Quick Check replaces a pending one.
   await cancelFollowUp(email);
+  // A site that already has a Deep Report gets Monitoring in the email, and no follow-up selling a Deep Report.
+  const hasDeep = await hasDeepReport(check.domain).catch(() => false);
   const [sent, followUpId] = await Promise.all([
-    sendQuickReport(email, checkId, check),
-    scheduleFollowUp(email, checkId, check),
+    sendQuickReport(email, checkId, check, hasDeep),
+    hasDeep ? undefined : scheduleFollowUp(email, checkId, check),
     addToBrevoWaitlist(email, "alerts"),
     track({ reportEmails: 1 }),
   ]);

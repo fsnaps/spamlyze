@@ -8,6 +8,21 @@ import { humanize, SIGNAL_LABELS } from "./labels";
 import { unlockToken } from "./unlock";
 import type { StoredCheck } from "./run";
 import { benchmarkFor, rankHeadline, type Benchmark } from "./benchmark";
+import { monitoringEnabled } from "@/lib/monitoring/config";
+import { monitoringPlans } from "@/lib/monitoring/plans";
+
+/**
+ * In place of the Deep Report offer when the site already has a Deep Report: Monitoring follows it.
+ * Public copy rule: never state how often Monitoring re-checks a site, and never promise a result.
+ */
+function monitoringOffer(check: StoredCheck) {
+  const from = Math.min(...monitoringPlans().map((p) => p.priceCents));
+  return `<div style="background:#fef2f2;border-radius:12px;padding:20px;margin:24px 0 0">
+<p style="margin:0 0 6px;font-weight:600;font-size:17px">${escape(check.domain)} already has a Deep Report</p>
+<p style="margin:0 0 14px;line-height:1.5;font-size:14px;${muted}">Monitoring turns its action plan into a dashboard you tick off, re-checks your fixes and runs new analyses of your site, including when Google rolls out an update. From ${formatUsd(from)}/month, cancel anytime.</p>
+<a href="${site.url}/monitoring" style="background:#dc2626;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;display:inline-block">See Monitoring</a>
+</div>`;
+}
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -133,7 +148,17 @@ ${rankBox(benchmark, a.riskScore)}${coverageBox(check)}`;
 ${rankBox(benchmark, a.riskScore).replace("of the sites analysed on Spamlyze", "of the sites analysed on Spamlyze (sample score)")}`;
 }
 
-export function quickReportHtml(id: string, check: StoredCheck, now = Date.now(), benchmark: Benchmark | null = null): string {
+/**
+ * `hasDeep`: the site already has a paid Deep Report, so the email points to Monitoring instead of
+ * selling another one (no offer at all while Monitoring is off).
+ */
+export function quickReportHtml(
+  id: string,
+  check: StoredCheck,
+  now = Date.now(),
+  benchmark: Benchmark | null = null,
+  hasDeep = false,
+): string {
   const a = check.analysis;
   const link = `${site.url}/report/${id}?u=${unlockToken(id)}`;
   const d = escape(check.domain);
@@ -170,20 +195,26 @@ ${a.signals
 </div>`,
   )
   .join("")}
-${deepOffer(
-  id,
-  check,
-  now,
-  wholeSite(check)
-    ? "Now add your traffic data"
-    : `These ${a.topIssues.length} fixes come from ${check.pagesAnalyzed} ${pagesWord(check.pagesAnalyzed)}. What about the rest?`,
-)}
+${
+  hasDeep
+    ? monitoringEnabled()
+      ? monitoringOffer(check)
+      : ""
+    : deepOffer(
+        id,
+        check,
+        now,
+        wholeSite(check)
+          ? "Now add your traffic data"
+          : `These ${a.topIssues.length} fixes come from ${check.pagesAnalyzed} ${pagesWord(check.pagesAnalyzed)}. What about the rest?`,
+      )
+}
 <p style="margin:20px 0 0;font-size:14px"><a href="${link}" style="color:#dc2626">Open this Quick Check on Spamlyze</a></p>`;
 
   return layout(
     `Your detailed Quick Check for ${d}`,
     body,
-    `You asked for this detailed Quick Check on spamlyze.com. We'll also email you when Google rolls out a spam update, so you can check ${d} again. Every alert has a one-click unsubscribe link.`,
+    `You asked for this detailed Quick Check on spamlyze.com. We'll also email you when Google rolls out a spam update, so you can keep an eye on ${d}. Every alert has a one-click unsubscribe link.`,
   );
 }
 
@@ -198,7 +229,9 @@ export function followUpHtml(id: string, check: StoredCheck, at: number): string
     : c.total
     ? `Your Quick Check looked at ${check.pagesAnalyzed} of the ${n(c.total)} pages of ${d}. The other ${n(c.unseen)} ${c.unseen === 1 ? "has" : "have"} never been checked: if the same patterns are there, Google can see them too.`
     : `Your Quick Check looked at ${check.pagesAnalyzed} pages of ${d}. The rest of the site has never been checked: if the same patterns are there, Google can see them too.`;
-  const body = `<p style="margin:0 0 12px;line-height:1.6">A few days ago, your Quick Check flagged these on ${d}:</p>
+  // A Quick Check served again can be months old: only say "a few days ago" when it's true.
+  const recent = at - (check.createdAt?.toMillis?.() ?? 0) < 7 * 86_400_000;
+  const body = `<p style="margin:0 0 12px;line-height:1.6">${recent ? "A few days ago, your" : "Your"} Quick Check flagged these on ${d}:</p>
 <ol style="margin:0 0 16px;padding-left:20px;line-height:1.6">${a.topIssues.map((t) => `<li>${escape(t.title)}</li>`).join("")}</ol>
 <p style="margin:0 0 12px;line-height:1.6">${rest}</p>
 ${deepOffer(id, check, at, whole ? "See which pages are losing traffic" : "See what's left across the whole site")}`;
@@ -219,10 +252,10 @@ export function quickSubject(check: StoredCheck): string {
   return `Your detailed Quick Check for ${check.domain}: ${signs} on ${check.pagesAnalyzed}${c.total !== null ? ` of ${n(c.total)}` : ""} pages`;
 }
 
-export async function sendQuickReport(to: string, id: string, check: StoredCheck) {
+export async function sendQuickReport(to: string, id: string, check: StoredCheck, hasDeep = false) {
   const benchmark = check.analysis ? await benchmarkFor(check.analysis.riskScore, check.analysis.scoreVersion) : null;
   const subject = check.analysis ? quickSubject(check) : `Your Quick Check for ${check.domain}`;
-  return sendEmail(to, subject, quickReportHtml(id, check, Date.now(), benchmark));
+  return sendEmail(to, subject, quickReportHtml(id, check, Date.now(), benchmark, hasDeep));
 }
 
 /** Schedules the follow-up through Brevo and returns its message id, to cancel it if they buy. */

@@ -1,4 +1,5 @@
 import "server-only";
+import { cancelScheduledEmail } from "@/lib/brevo";
 import type Stripe from "stripe";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
@@ -179,9 +180,22 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<boole
     let domain: string | null = null;
     if (deepId) {
       const ref = db().collection("deepReports").doc(deepId);
-      domain = ((await ref.get()).get("domain") as string | undefined) ?? null;
+      const deep = await ref.get();
+      domain = (deep.get("domain") as string | undefined) ?? null;
+      // Subscribed: the scheduled "Monitoring offer ends soon" reminder must not go out.
+      const reminder = deep.get("monitoringReminderId") as string | undefined;
+      if (reminder) await cancelScheduledEmail(reminder);
       await ref.update({ monitoringOfferUsedAt: FieldValue.serverTimestamp(), monitoringSubscriptionId: snap.id });
       if (domain) await addSite(snap.id, domain, deepId).catch((err) => console.error("monitoring first site failed", err));
+    }
+    // Subscribed without the report's link: cancel the reminders of their other reports too.
+    if (snap.metadata.email) {
+      const others = await db().collection("deepReports").where("email", "==", snap.metadata.email).get().catch(() => null);
+      await Promise.all(
+        (others?.docs ?? [])
+          .filter((d) => d.id !== deepId && d.get("monitoringReminderId"))
+          .map((d) => cancelScheduledEmail(d.get("monitoringReminderId") as string)),
+      );
     }
     const pct = Number(snap.metadata.firstMonthPercentOff) || 0;
     const first = pct ? discountedCents(plan.priceCents, pct) : plan.priceCents;

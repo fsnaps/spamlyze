@@ -129,7 +129,7 @@ async function Dashboard() {
     <>
       <p className="mt-2 text-sm text-muted">Last 30 days (UTC). Counting started when this page shipped.</p>
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Quick Checks" value={String(t.quickChecks)} hint={`${t7.quickChecks} in the last 7 days · ${t.quickChecksCached} served from cache`} />
+        <Tile label="Quick Checks" value={String(t.quickChecks)} hint={`${t7.quickChecks} in the last 7 days · ${t.quickChecksCached} served again (cache or earlier check)`} />
         <Tile label="Deep Reports sold" value={String(t.deepPaid)} hint={`${t.deepCheckouts} checkouts opened`} />
         <Tile label="Revenue" value={usd(revenue)} hint={`API cost ${usd(cost)} · net ${usd(revenue - cost)}`} />
         <Tile

@@ -6,6 +6,8 @@ import { track } from "@/lib/stats";
 import { recordCheckoutBlock } from "@/lib/deep/blocks";
 import { deepPricing, tierFor, tierMaxPages, type DeepTier } from "@/lib/pricing";
 import { stripe } from "@/lib/stripe";
+import { hasDeepReport } from "@/lib/check/history";
+import { monitoringEnabled } from "@/lib/monitoring/config";
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { url?: unknown; large?: unknown } | null;
@@ -42,6 +44,9 @@ export async function POST(request: Request) {
   try {
     const tier = tierFor(sitemapUrlCount, body?.large === true);
     // A site over 500 pages gets the XL tier by default, and can choose to review only 500 of them instead.
+    // A second Deep Report of the same site is never refused (it's paid for), but the form suggests
+    // Monitoring first. Checked before createOffer, which adds a pending report of this domain.
+    const repeat = monitoringEnabled() && (await hasDeepReport(url.hostname.toLowerCase().replace(/^www\./, "")));
     const [offer, alternative] = await Promise.all([
       createOffer(url, tier, sitemapUrlCount),
       tier === "xl" ? createOffer(url, tierFor(sitemapUrlCount, false, true), sitemapUrlCount) : null,
@@ -54,6 +59,7 @@ export async function POST(request: Request) {
       sitemapUrlCount,
       domain: url.hostname,
       alternative,
+      ...(repeat && { monitoringSuggested: true }),
     });
   } catch (err) {
     console.error("deep checkout failed", err instanceof Error ? err.message : err);

@@ -20,6 +20,8 @@ import { benchmarkFor } from "@/lib/check/benchmark";
 import { RiskRank } from "@/components/risk-rank";
 import { HitQuestion } from "@/components/hit-question";
 import { apiEnabled } from "@/lib/api/config";
+import { hasDeepReport } from "@/lib/check/history";
+import { monitoringEnabled } from "@/lib/monitoring/config";
 
 export const metadata: Metadata = {
   title: "Spam risk report",
@@ -184,30 +186,39 @@ function SiteWidePages({ total }: { total: number | null }) {
   );
 }
 
-/** True for a check made in the last 24 h, the only ones the form can get back from its cache. */
-function isRecent(at: FirebaseFirestore.Timestamp | undefined) {
-  return !!at?.toMillis && Date.now() - at.toMillis() < 24 * 3_600_000;
-}
-
 /**
- * Shown when the form got this result from the 24 h cache: the visitor asked for a new check and
- * got the earlier one, so say it plainly and point to what would actually tell them more.
+ * Shown when the form served an earlier result instead of running a new check (the free Quick Check
+ * runs once per site): say it plainly on top, then point to the next step. Once the site has a Deep
+ * Report, that step is Monitoring. Public copy rule: never state how often Monitoring re-checks a
+ * site, and never promise a result.
  */
-function AlreadyChecked({ domain, deepPages }: { domain: string; deepPages: number }) {
+function AlreadyChecked({
+  domain,
+  date,
+  deepPages,
+  monitoring,
+}: {
+  domain: string;
+  date: string;
+  deepPages: number;
+  monitoring: boolean;
+}) {
   return (
     <section className="sl-fade-up mt-6 flex flex-col gap-4 rounded-2xl border border-accent/40 bg-accent/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 print:hidden">
       <div className="min-w-0">
         <p className="font-semibold">You&apos;ve already run a Quick Check on {domain}.</p>
         <p className="mt-1 text-sm leading-relaxed text-muted">
-          Here is that result again. To go further, the Deep Report reviews up to {fmt(deepPages)} pages one by one and
-          uses your Search Console.
+          The free Quick Check runs once per site per year, so here is that result again{date ? `, from ${date}` : ""}.{" "}
+          {monitoring
+            ? `${domain} already has a Deep Report. Monitoring turns its action plan into a dashboard you tick off, re-checks your fixes and runs new analyses of your site, including when Google rolls out an update.`
+            : `To go further, the Deep Report reviews up to ${fmt(deepPages)} pages one by one and uses your Search Console.`}
         </p>
       </div>
       <a
-        href="#next-step"
+        href={monitoring ? "/monitoring" : "#next-step"}
         className="inline-flex shrink-0 items-center justify-center rounded-xl bg-accent px-5 py-2.5 font-semibold text-white transition hover:bg-accent-strong"
       >
-        See the Deep Report ↓
+        {monitoring ? "See Monitoring →" : "See the Deep Report ↓"}
       </a>
     </section>
   );
@@ -356,8 +367,9 @@ async function Report({
   const flagged = a ? a.signals.filter((s) => s.level === "moderate" || s.level === "high").length : 0;
   const head = quickHeadline(sampled, c, flagged);
   const date = check.createdAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) ?? "";
-  // ?again=1: the form asked for a new check and got this one back from the 24 h cache.
-  const again = query.again === "1" && isRecent(check.createdAt);
+  // ?again=1: the form asked for a new check and got this earlier one back (the free check runs once per site per year).
+  const again = query.again === "1";
+  const monitoringNext = again && monitoringEnabled() && (await hasDeepReport(check.domain));
   /** Search Console sits right under the score, merged with the traffic-drop question. */
   const gscOn = !!gsc || gscEnabled();
   // Signals, most serious first: the free preview shows the top half.
@@ -397,7 +409,7 @@ async function Report({
             do it for you.
           </>
         ),
-        no: "Good. Google runs several spam updates a year: run a Quick Check again after the next one.",
+        no: "Good. Google runs several spam updates a year: keep an eye on your Search Console after the next one.",
       }}
     />
   );
@@ -413,7 +425,7 @@ async function Report({
       </p>
       <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{check.domain}</h1>
       {again && a && !check.robotsBlocked && (
-        <AlreadyChecked domain={check.domain} deepPages={tierMaxPages(tier)} />
+        <AlreadyChecked domain={check.domain} date={date} deepPages={tierMaxPages(tier)} monitoring={monitoringNext} />
       )}
 
       {check.robotsBlocked || !a ? (

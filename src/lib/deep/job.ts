@@ -19,7 +19,7 @@ import { queueReportEvent } from "@/lib/api/webhook-events";
 import { recordApiClaudeCost } from "@/lib/api/costs";
 import { notifyAdmin } from "@/lib/notify";
 import { alertClaudeOutage } from "@/lib/claude-outage";
-import { cancelFollowUp } from "@/lib/check/follow-up";
+import { cancelFollowUp, cancelFollowUpsForDomain } from "@/lib/check/follow-up";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { LARGE_TIER_MAX_PAGES, tierOfMaxPages } from "@/lib/pricing";
@@ -205,6 +205,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       enqueueDeepStep(id, waitMs ? waitMs + 1_000 : 0),
       email ? sendDeepStarted(email, id, started.domain, started.maxPages, false, waitMs > 0) : null,
       email ? cancelFollowUp(email) : null,
+      cancelFollowUpsForDomain(started.domain),
       track({ deepPaid: 1, revenueCents: amount }),
       notifyAdmin(
         "deep",

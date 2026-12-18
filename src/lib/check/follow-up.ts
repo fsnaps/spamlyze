@@ -18,3 +18,20 @@ export async function cancelFollowUp(email: string): Promise<void> {
     console.error("follow-up cancel failed", err);
   }
 }
+
+/**
+ * Once a site has a Deep Report, nobody who checked it needs the follow-up selling one: cancel every
+ * pending follow-up about that domain (the buyer's and other people's). Never throws.
+ */
+export async function cancelFollowUpsForDomain(domain: string): Promise<void> {
+  try {
+    const snap = await db().collection("waitlist").where("site", "==", domain).get();
+    await Promise.all(
+      snap.docs
+        .filter((d) => d.get("followUpMessageId"))
+        .map((d) => cancelFollowUp(d.get("email") as string)),
+    );
+  } catch (err) {
+    console.error("follow-up cancel by domain failed", err);
+  }
+}

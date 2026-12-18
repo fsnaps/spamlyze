@@ -9,7 +9,7 @@ import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
-import { sendDeepReady, sendDeepStarted } from "./emails";
+import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 import { offerHours } from "@/lib/monitoring/plans";
 import { enqueueDeepStep } from "./tasks";
@@ -405,9 +405,19 @@ export async function runStep(id: string): Promise<DeepReport | null> {
     // A report updated with Search Console data was already delivered once: no second email.
     if (patch.status === "done" && !report.finishedAt && !report.rerunAt) {
       const analysis = (patch.analysis ?? report.analysis) as { riskScore: number; riskLevel: string } | undefined;
+      const upsell = monitoringUpsellFor(id, report);
+      // A site with real work in its action plan gets one Monitoring reminder, cancelled if they subscribe.
+      const remind =
+        report.email && !report.siteId && upsell && !upsell.subscribed && analysis && patch.robotsBlocked !== true &&
+        analysis.riskScore >= monitoringReminderMinScore();
       await Promise.all([
         // Follow-ups: nothing is sent to the customer automatically.
-        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), monitoringUpsellFor(id, report)) : null,
+        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell) : null,
+        remind
+          ? scheduleMonitoringReminder(report.email!, id, report.domain, analysis.riskScore, analysis.riskLevel, upsell)
+              .then((messageId) => (messageId ? ref.update({ monitoringReminderId: messageId }) : null))
+              .catch((err) => console.error("monitoring reminder failed", err))
+          : null,
         track({ deepDone: 1 }),
         report.accountId && patch.robotsBlocked !== true ? queueReportEvent(id, report.accountId, "report.done") : null,
       ]);

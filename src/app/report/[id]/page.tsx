@@ -348,14 +348,22 @@ async function Report({
   const sitemapCount = check.metrics.sitemapUrlCount;
   const tier = tierFor(sitemapCount);
   const pricing = await deepPricingNow(tier);
-  // Sites over 500 pages can also choose a 500-page review, picked in the checkout box.
-  const samplePrice = tier === "xl" ? formatUsd((await deepPricingNow("large")).cents) : null;
-  const deepPrice = formatUsd(pricing.cents);
+  // Bigger sites pick their size in the checkout box (the one that fits pre-selected): the card shows
+  // the entry price, "from $19", and names the recommended size next to it.
+  const fromPricing = tier === "small" ? pricing : await deepPricingNow("small");
+  const recommendedPrice = formatUsd(pricing.cents);
+  const deepPrice = tier === "small" && sitemapCount ? recommendedPrice : `from ${formatUsd(fromPricing.cents)}`;
   const deepCta = !deepReportEnabled()
     ? "Join the Deep Report waitlist"
     : pricing.promo
       ? `Get the Deep Report (${deepPrice}, ${pricing.promo.label} -${pricing.promo.percentOff}%)`
       : `Get the Deep Report (${deepPrice})`;
+  /** "Recommended for your 1,201 pages: up to 2,500 pages, $59." Only when there's a size to choose. */
+  const sizePages = sitemapCount ? sitemapCount + 1 : null;
+  const recommendedLine =
+    tier !== "small" && sizePages !== null
+      ? `Recommended for your ${fmt(sizePages)} pages: up to ${fmt(tierMaxPages(tier))} pages, ${recommendedPrice}.`
+      : null;
   const a = check.analysis;
   const sampled = check.pagesAnalyzed;
   const c = coverage(sampled, check.metrics);
@@ -554,7 +562,7 @@ async function Report({
             deepPages={tierMaxPages(tier)}
             action={
               deepReportEnabled() ? (
-                <DeepCheckout url={check.url} price={deepPrice} expectedCents={sitemapCount ? pricing.cents : undefined} />
+                <DeepCheckout url={check.url} price={deepPrice} expectedCents={sitemapCount && tier === "small" ? pricing.cents : undefined} />
               ) : (
                 <a
                   href="#deep-report"
@@ -572,7 +580,12 @@ async function Report({
                       {pricing.promo.label} −{pricing.promo.percentOff}%
                     </span>
                   )}
-                  {samplePrice && <>Up to {fmt(tierMaxPages(tier))} pages, or {fmt(LARGE_TIER_MAX_PAGES)} only for {samplePrice}: you choose before paying. </>}
+                  {recommendedLine && (
+                    <>
+                      <span className="font-semibold text-foreground">{recommendedLine}</span> Smaller sizes cost less:
+                      you choose before paying.{" "}
+                    </>
+                  )}
                   One-time payment, no subscription. Right after payment, connect Search Console (read-only) before
                   the report starts: it&apos;s what shows whether you were actually hit. Automatic refund if the report
                   can&apos;t be produced.
@@ -742,17 +755,18 @@ async function Report({
           {deepReportEnabled() ? (
             <>
               <p className="mb-3 text-sm text-muted">
-                {whole && c.total !== null
-                  ? `Your site has ${fmt(c.total)} ${pagesWord(c.total)}: this price covers up to ${fmt(tierMaxPages(tier))} pages.`
-                  : sitemapCount === null
-                  ? `We found no sitemap, so this price covers up to ${fmt(tierMaxPages(tier))} pages.`
-                  : `Your sitemap lists ${sitemapCount.toLocaleString("en-US")} pages: this price covers up to ${fmt(tierMaxPages(tier))} pages.`}
-                {samplePrice && ` You can also choose to review ${fmt(LARGE_TIER_MAX_PAGES)} pages only, for ${samplePrice}.`}
+                {recommendedLine
+                  ? `${recommendedLine} You choose the size before paying, from ${formatUsd(fromPricing.cents)}.`
+                  : whole && c.total !== null
+                    ? `Your site has ${fmt(c.total)} ${pagesWord(c.total)}: this price covers up to ${fmt(tierMaxPages(tier))} pages.`
+                    : sitemapCount === null
+                      ? `We found no sitemap: from ${formatUsd(fromPricing.cents)} for up to ${fmt(tierMaxPages("small"))} pages, or up to ${fmt(LARGE_TIER_MAX_PAGES)} pages if your site is bigger.`
+                      : `Your sitemap lists ${sitemapCount.toLocaleString("en-US")} pages: this price covers up to ${fmt(tierMaxPages(tier))} pages.`}
               </p>
               <DeepCheckout
                 url={check.url}
                 price={sitemapCount ? deepPrice : undefined}
-                expectedCents={sitemapCount ? pricing.cents : undefined}
+                expectedCents={sitemapCount && tier === "small" ? pricing.cents : undefined}
               />
             </>
           ) : (

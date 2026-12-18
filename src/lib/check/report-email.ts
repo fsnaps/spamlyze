@@ -96,16 +96,23 @@ function deepOffer(id: string, check: StoredCheck, at: number, heading: string) 
 <a href="${link}" style="color:#dc2626;font-weight:600">Join the Deep Report waitlist →</a>
 </div>`;
   }
-  const p = deepPricing(at, tier);
+  // One size for small counted sites; otherwise the entry price ("From $19"), the size is picked on the site.
+  const choice = tier !== "small" || !check.metrics.sitemapUrlCount;
+  const p = deepPricing(at, "small");
+  const from = choice ? `<span style="font-size:15px;font-weight:600">From</span> ` : "";
   const price = p.promo
-    ? `<span style="font-size:22px;font-weight:700">${formatUsd(p.cents)}</span> <s style="${muted}">${formatUsd(p.regularCents)}</s>
+    ? `${from}<span style="font-size:22px;font-weight:700">${formatUsd(p.cents)}</span> <s style="${muted}">${formatUsd(p.regularCents)}</s>
 <span style="display:inline-block;margin-left:6px;background:#dc2626;color:#fff;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600">${escape(p.promo.label)} -${p.promo.percentOff}%</span>
 <br><span style="font-size:13px;color:#b91c1c;font-weight:600">Until ${promoLastDay(p.promo.endsAt)} only</span>`
-    : `<span style="font-size:22px;font-weight:700">${formatUsd(p.cents)}</span>`;
+    : `${from}<span style="font-size:22px;font-weight:700">${formatUsd(p.cents)}</span>`;
+  const recommended =
+    choice && c.total
+      ? `<br><span style="font-size:13px;${muted}">Recommended for your ${n(c.total)} pages: up to ${n(tierMaxPages(tier))} pages, ${formatUsd(deepPricing(at, tier).cents)}.</span>`
+      : "";
   return `<div style="background:#fef2f2;border-radius:12px;padding:20px;margin:24px 0 0">
 <p style="margin:0 0 6px;font-weight:600;font-size:17px">${heading}</p>
 <p style="margin:0 0 14px;line-height:1.5;font-size:14px;${muted}">The Deep Report reviews ${pages} of ${escape(check.domain)} ${c.total === 1 ? "in depth" : "one by one"}, finds the pages losing clicks in your Search Console and gives you a prioritized action plan with the exact pages to fix. One-time payment, no subscription.</p>
-<p style="margin:0 0 14px;line-height:1.4">${price}</p>
+<p style="margin:0 0 14px;line-height:1.4">${price}${recommended}</p>
 <a href="${link}" style="background:#dc2626;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;display:inline-block">Get the Deep Report</a>
 </div>`;
 }

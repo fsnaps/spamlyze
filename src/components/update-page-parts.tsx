@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { QuickCheckForm } from "@/components/quick-check-form";
 import { DeepPriceText } from "@/components/deep-price";
 import { deepReportEnabled } from "@/lib/deep/config";
+import { CHECKER_PATH } from "@/lib/spam-signals";
 import { statusOf, type RankingUpdate, type UpdateStatus } from "@/lib/gsc/updates";
 
 const STATUS_STYLES: Record<UpdateStatus, string> = {
@@ -41,7 +42,11 @@ export function CheckCta({ title, body }: { title: string; body: ReactNode }) {
         <QuickCheckForm />
       </div>
       <p className="mt-3 text-sm text-muted">
-        Free, no sign-up: 15 sampled pages in about 30 seconds.
+        Free, no sign-up: 15 sampled pages in about 30 seconds.{" "}
+        <Link href={CHECKER_PATH} className="underline underline-offset-4 hover:text-foreground">
+          How the checker works
+        </Link>
+        .
         {deepReportEnabled() && (
           <>
             {" "}

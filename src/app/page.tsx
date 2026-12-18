@@ -6,33 +6,8 @@ import { deepReportEnabled } from "@/lib/deep/config";
 import { WaitlistForm } from "@/components/waitlist-form";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { monitoringPlans } from "@/lib/monitoring/plans";
-
-const signals = [
-  {
-    title: "Scaled content",
-    body: "Large batches of near-identical or AI-generated pages that add little beyond what already ranks.",
-  },
-  {
-    title: "Thin and doorway pages",
-    body: "Pages built to catch a keyword variant, with little original value for the visitor.",
-  },
-  {
-    title: "Site reputation abuse",
-    body: "Third-party sections that piggyback on your domain's authority, like coupon or casino directories.",
-  },
-  {
-    title: "Link schemes",
-    body: "Outbound link patterns that look paid or exchanged, and anchor text that looks engineered.",
-  },
-  {
-    title: "Expired domain signals",
-    body: "Content that has nothing to do with the domain's history, a classic expired-domain pattern.",
-  },
-  {
-    title: "Traffic drops around updates",
-    body: "Connect Search Console and we line up 16 months of your clicks with every spam and core update.",
-  },
-];
+import { SPAM_SIGNALS as signals } from "@/lib/spam-signals";
+import { site } from "@/lib/site";
 
 const steps = [
   {
@@ -83,9 +58,45 @@ const faqs = [
   },
 ];
 
+// Structured data for the home page: the product, the site, and the questions shown at the bottom.
+const HOME_JSON_LD = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: site.name,
+    url: site.url,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Any (web browser)",
+    description:
+      "Spam update risk checker: scans a website for the patterns Google's spam policies target (scaled content, thin and doorway pages, site reputation abuse, expired domain abuse, link schemes) and checks Search Console traffic around every Google update.",
+    offers: { "@type": "Offer", name: "Quick Check", price: "0", priceCurrency: "USD" },
+    publisher: { "@type": "Organization", name: site.name, url: site.url },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: site.name,
+    url: site.url,
+    logo: `${site.url}/apple-icon.png`,
+    email: site.contactEmail,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: site.name,
+    url: site.url,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+  },
+];
+
 export default function Home() {
   return (
     <main className="flex-1">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(HOME_JSON_LD).replace(/</g, "\\u003c") }} />
       {deepReportEnabled() && <PromoBanner />}
       <SpamUpdateBanner fallback={<ApiLaunchBanner />} />
       <section id="top" className="mx-auto w-full max-w-5xl scroll-mt-8 px-4 pb-20 pt-12 sm:px-6 sm:pt-20">
@@ -93,6 +104,9 @@ export default function Home() {
           New: Search Console traffic analysis, free
         </p>
         <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
+          <span className="mb-3 block text-base font-medium tracking-normal text-accent sm:text-lg">
+            Free Google spam update risk checker
+          </span>
           Will the next spam update hit your site?
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">

@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import nodemailer from "nodemailer";
 import { db } from "@/lib/firebase-admin";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
@@ -32,7 +33,11 @@ export type OutreachItem = Partial<Prospect> & {
   sentDay?: string;
   messageId?: string;
   error?: string;
+  /** One-off emails written by hand on /admin/outreach, keyed by recipient + subject. */
+  oneOffs?: Record<string, OneOffEmail>;
 };
+
+export type OneOffEmail = { to: string; subject: string; body: string; status: "sending" | "sent" | "failed"; at: string; messageId?: string; error?: string };
 
 export type OutreachSettings = {
   paused?: boolean;
@@ -287,6 +292,61 @@ async function readyItems(): Promise<OutreachItem[]> {
     .map((d) => d.data() as OutreachItem)
     .filter((i) => i.email && i.body)
     .sort((a, b) => (a.inspectedAt ?? "").localeCompare(b.inspectedAt ?? ""));
+}
+
+/** Same address line as the outreach template, added to one-off emails that do not have it yet. */
+export const OUTREACH_POSTAL_LINE = "21 rue des près, Maizières-lès-Metz, France · spamlyze.com/legal";
+
+export function withPostalLine(body: string): string {
+  const text = body.replace(/\r\n/g, "\n").trimEnd();
+  return text.includes("spamlyze.com/legal") ? `${text}\n` : `${text}\n${OUTREACH_POSTAL_LINE}\n`;
+}
+
+const EMAIL_RE = /^[^\s@]+@([^\s@]+\.[^\s@]+)$/;
+
+/**
+ * Sends one email written by hand (a follow-up, a reply...) from the outreach mailbox, with the
+ * same sender and address line as the template. Recorded on the recipient domain's doc, so the
+ * same recipient + subject is never sent twice and the domain is never cold-emailed afterwards.
+ * Does not count towards the daily limit.
+ */
+export async function sendOneOff(input: { to: string; subject: string; body: string }): Promise<{ ok: boolean; note: string }> {
+  const to = input.to.trim().toLowerCase();
+  const subject = input.subject.trim();
+  const m = EMAIL_RE.exec(to);
+  if (!m) return { ok: false, note: "Not a valid email address." };
+  if (!subject || !input.body.trim()) return { ok: false, note: "Subject and text are both needed." };
+  if (!smtpConfigured()) return { ok: false, note: "SMTP not configured (OUTREACH_SMTP_USER / OUTREACH_SMTP_PASSWORD)." };
+  const domain = cleanDomain(m[1]) || m[1];
+  const body = withPostalLine(input.body);
+  const key = createHash("sha256").update(`${to}\n${subject.toLowerCase()}`).digest("hex").slice(0, 16);
+  const ref = col().doc(domain);
+  const now = new Date().toISOString();
+
+  const claimed = await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() as OutreachItem | undefined;
+    const prev = cur?.oneOffs?.[key];
+    // A send stuck in "sending" (crashed run) can be retried after 10 minutes.
+    const stuck = prev?.status === "sending" && Date.now() - Date.parse(prev.at) > 10 * 60_000;
+    if (prev && prev.status !== "failed" && !stuck) return prev;
+    const entry: OneOffEmail = { to, subject, body, status: "sending", at: now };
+    if (!cur) tx.set(ref, { domain, status: "sending", addedAt: now, email: to, oneOffs: { [key]: entry } } satisfies OutreachItem);
+    else tx.update(ref, { [`oneOffs.${key}`]: entry, ...(cur.status === "sent" ? {} : { status: "sending" }) });
+    return null;
+  });
+  if (claimed) return { ok: false, note: `Already ${claimed.status === "sending" ? "being sent" : "sent"} to ${to} with this subject (${claimed.at.slice(0, 16).replace("T", " ")} UTC). Nothing sent.` };
+
+  try {
+    const messageId = await sendMail(to, subject, body);
+    const sentAt = new Date().toISOString();
+    await ref.update({ [`oneOffs.${key}.status`]: "sent", [`oneOffs.${key}.at`]: sentAt, [`oneOffs.${key}.messageId`]: messageId, status: "sent", sentAt });
+    return { ok: true, note: `Sent to ${to}.` };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    // Back to "sent" so the domain is still never cold-emailed; the one-off can be retried.
+    await ref.update({ [`oneOffs.${key}.status`]: "failed", [`oneOffs.${key}.error`]: error, status: "sent" });
+    return { ok: false, note: `Failed: ${error}` };
+  }
 }
 
 /** SMTP transport factory (replaced in tests). */

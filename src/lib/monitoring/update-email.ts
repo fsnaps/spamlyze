@@ -9,8 +9,8 @@ import type { ActionCheck } from "./checks";
 import { deepIdOf, sitesCol, type MonitoredSite } from "./store";
 import type { UpdateFacts } from "./update-types";
 
-// The update email of a followed site: drafted from what we stored (no Claude call), read and edited by
-// an admin, then sent by them. Nothing here runs on its own.
+// The update email of a followed site: drafted from what we stored (no Claude call). An admin can read,
+// edit and send it; with MONITORING_AUTO_EMAILS on, auto-updates.ts sends it as drafted.
 //   monitoredSites/{site}/updates/{n}   the emails sent, so that the next draft only holds what is new
 // Public copy rule: never say how often we check, never promise a result.
 
@@ -30,6 +30,9 @@ const pathOf = (url: string) => {
   return `${u.pathname}${u.search}`;
 };
 const checkKey = (c: ActionCheck) => `${c.deepId}:${c.ref}`;
+const fixedCount = (c: ActionCheck) => c.pages.filter((p) => p.result === "fixed").length;
+/** One check result as the customer would hear it: the same action with the same result isn't news. */
+const resultKey = (c: ActionCheck) => `${checkKey(c)}|${c.status}|${fixedCount(c)}`;
 
 /** A draft with what is new since the last email, or null when there is nothing to tell. */
 export function draftUpdate(
@@ -41,7 +44,11 @@ export function draftUpdate(
   const last = sent.at(-1);
   const told = new Set(sent.flatMap((u) => u.confirmed));
   const confirmed = checks.filter((c) => c.status === "confirmed" && !told.has(checkKey(c)));
-  const pending = checks.filter((c) => !last || c.checkedAt.toMillis() > last.sentAt.toMillis());
+  const heard = new Set(sent.flatMap((u) => u.told ?? []));
+  // Emails from before `told` existed: anything checked since the last one counts as new.
+  const pending = checks.filter(
+    (c) => !heard.has(resultKey(c)) && (!last || last.told !== undefined || c.checkedAt.toMillis() > last.sentAt.toMillis()),
+  );
   const partial = pending.filter((c) => c.status === "partial");
   const missing = pending.filter((c) => c.status === "not_detected");
 
@@ -94,7 +101,12 @@ export function draftUpdate(
         ? `${site.domain}: new problems to look at`
         : `${site.domain}: your Monitoring update`,
     body: blocks.join("\n\n"),
-    facts: { n: (last?.n ?? 0) + 1, deepId: current?.id ?? null, confirmed: confirmed.map(checkKey) },
+    facts: {
+      n: (last?.n ?? 0) + 1,
+      deepId: current?.id ?? null,
+      confirmed: confirmed.map(checkKey),
+      told: [...confirmed, ...partial, ...missing].map(resultKey),
+    },
   };
 }
 

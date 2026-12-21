@@ -53,7 +53,7 @@ const Update = z.object({
   siteId: z.string().regex(/^[A-Za-z0-9]{10,40}$/),
   subject: z.string().trim().min(1).max(200),
   body: z.string().trim().min(1).max(10_000),
-  facts: z.object({ n: z.number().int().min(1), deepId: z.string().nullable(), confirmed: z.array(z.string()).max(100) }),
+  facts: z.object({ n: z.number().int().min(1), deepId: z.string().nullable(), confirmed: z.array(z.string()).max(100), told: z.array(z.string()).max(300).optional() }),
 });
 export type UpdateInput = z.infer<typeof Update>;
 

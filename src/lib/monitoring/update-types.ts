@@ -8,4 +8,7 @@ export type UpdateFacts = {
   deepId: string | null;
   /** Actions announced as fixed: report id and action id. */
   confirmed: string[];
+  /** Every check result the email told about (report id, action id, status, pages fixed), so that the
+   * next email only repeats an action when its result changed. Absent on emails sent before it existed. */
+  told?: string[];
 };

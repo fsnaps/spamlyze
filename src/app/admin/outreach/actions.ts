@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/require";
-import { addCandidates, discoverCandidates, inspectCandidates, markContacted, removeItem, requeueSkipped, sendNext, setPaused } from "@/lib/outreach/queue";
+import { addCandidates, discoverCandidates, inspectCandidates, markContacted, removeItem, requeueSkipped, sendNext, sendOneOff, setPaused } from "@/lib/outreach/queue";
 
 const PATH = "/admin/outreach";
 const lines = (formData: FormData, key: string) => String(formData.get(key) ?? "").split(/[\s,;]+/);
@@ -64,4 +64,12 @@ export async function recheckReadyAction(): Promise<void> {
   await requireAdmin();
   await requeueSkipped("ready");
   revalidatePath(PATH);
+}
+
+export async function sendOneOffAction(_prev: OutreachActionState, formData: FormData): Promise<OutreachActionState> {
+  await requireAdmin();
+  const get = (k: string) => String(formData.get(k) ?? "");
+  const r = await sendOneOff({ to: get("to"), subject: get("subject"), body: get("body") });
+  revalidatePath(PATH);
+  return { message: r.note };
 }

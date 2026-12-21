@@ -150,5 +150,24 @@ const readyBefore = (await q.listItems()).filter((i) => i.status === "ready").le
 assert.equal(await q.requeueSkipped("ready"), readyBefore);
 assert.equal((await q.listItems()).filter((i) => i.status === "ready").length, 0);
 
+// One-off email: template sender, address line added, never twice, domain never cold-emailed after.
+const before = sent.length;
+await q.addCandidates(["followup.com"]);
+const o1 = await q.sendOneOff({ to: " Contact@FollowUp.com ", subject: "A Spamlyze check on followup.com", body: "Hi,\r\n\nQuestion?\n\nBest,\nMike\nSpamlyze · https://spamlyze.com\n\n" });
+assert.ok(o1.ok, o1.note);
+assert.equal(sent.length, before + 1);
+assert.equal(sent.at(-1)!.to, "contact@followup.com");
+assert.equal(sent.at(-1)!.text, `Hi,\n\nQuestion?\n\nBest,\nMike\nSpamlyze · https://spamlyze.com\n${q.OUTREACH_POSTAL_LINE}\n`);
+assert.deepEqual(sent.at(-1)!.from, { name: "Mike from Spamlyze", address: "mike@spamlyze.com" });
+const o2 = await q.sendOneOff({ to: "contact@followup.com", subject: "a spamlyze check on followup.com", body: "again" });
+assert.equal(o2.ok, false);
+assert.match(o2.note, /Already sent/);
+assert.equal(sent.length, before + 1);
+const fu = (await q.listItems()).find((i) => i.domain === "followup.com")!;
+assert.equal(fu.status, "sent");
+assert.equal(Object.values(fu.oneOffs!)[0].status, "sent");
+assert.equal(q.withPostalLine("x\nspamlyze.com/legal"), "x\nspamlyze.com/legal\n");
+assert.match((await q.sendOneOff({ to: "nope", subject: "s", body: "b" })).note, /valid email/);
+
 console.log("outreach queue: ok");
 process.exit(0);

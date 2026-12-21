@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { dataForSeoConfigured } from "@/lib/outreach/prospect";
-import { dailyLimit, getSettings, listItems, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
+import { dailyLimit, getSettings, listItems, OUTREACH_POSTAL_LINE, outreachCronToken, smtpConfigured, type OutreachItem } from "@/lib/outreach/queue";
 import { discoverNowAction, pauseAction, recheckReadyAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
-import { AddDomainsForm, ContactedForm } from "./forms";
+import { AddDomainsForm, ContactedForm, OneOffForm } from "./forms";
 import { CheckAllButton } from "./check-all-button";
 import { SubmitButton } from "./submit-button";
 
@@ -12,7 +12,10 @@ export const metadata: Metadata = { title: "Admin · Outreach", robots: { index:
 
 const when = (iso?: string) => (iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : "never");
 
-export default function OutreachPage() {
+type Search = Promise<Record<string, string | string[] | undefined>>;
+
+/** ?to=…&subject=…&body=… prefills the one-off email form (nothing is sent until Send is clicked). */
+export default function OutreachPage({ searchParams }: { searchParams: Search }) {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
       <div className="flex items-baseline justify-between gap-4">
@@ -22,18 +25,23 @@ export default function OutreachPage() {
         </a>
       </div>
       <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
-        <Queue />
+        <Queue searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function Queue() {
+async function Queue({ searchParams }: { searchParams: Search }) {
   await connection();
+  const params = await searchParams;
+  const param = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : "");
   const [items, settings] = await Promise.all([listItems(), getSettings()]);
   const by = (s: OutreachItem["status"]) => items.filter((i) => i.status === s);
   const ready = by("ready").sort((a, b) => (a.inspectedAt ?? "").localeCompare(b.inspectedAt ?? ""));
   const sent = [...by("sent"), ...by("failed"), ...by("sending")].sort((a, b) => (b.sentAt ?? b.inspectedAt ?? "").localeCompare(a.sentAt ?? a.inspectedAt ?? ""));
+  const oneOffs = items
+    .flatMap((i) => Object.values(i.oneOffs ?? {}).map((o) => ({ ...o, domain: i.domain })))
+    .sort((a, b) => b.at.localeCompare(a.at));
   const skipped = by("skipped");
   const candidates = by("candidate");
   let token = "";
@@ -95,6 +103,14 @@ async function Queue() {
         <ContactedForm />
       </div>
 
+      <div className="mt-4">
+        <OneOffForm
+          from={process.env.OUTREACH_SMTP_USER ?? "the outreach mailbox"}
+          postalLine={OUTREACH_POSTAL_LINE}
+          initial={{ to: param("to"), subject: param("subject"), body: param("body") }}
+        />
+      </div>
+
       <h2 className="mt-10 text-lg font-semibold">Ready to send ({ready.length})</h2>
       <p className="mt-1 text-xs text-muted">Sent in this order. Remove one to never email it.</p>
       {ready.length > 0 && (
@@ -123,6 +139,23 @@ async function Queue() {
 
       <h2 className="mt-10 text-lg font-semibold">Sent ({sent.length})</h2>
       <Table rows={sent.map((i) => [i.domain, i.email ?? "", when(i.sentAt), i.status === "sent" ? (i.error ?? "sent") : `${i.status}${i.error ? `: ${i.error}` : ""}`])} head={["Domain", "Email", "When", "Status"]} />
+
+      {oneOffs.length > 0 && (
+        <>
+          <h2 className="mt-10 text-lg font-semibold">One-off emails ({oneOffs.length})</h2>
+          <div className="mt-3 space-y-2">
+            {oneOffs.map((o) => (
+              <details key={`${o.to}${o.at}`} className="rounded-xl border border-line bg-surface p-3 text-sm">
+                <summary className="cursor-pointer">
+                  <strong>{o.to}</strong> · {o.subject} · {when(o.at)} · {o.status}
+                  {o.error ? `: ${o.error}` : ""}
+                </summary>
+                <pre className="mt-2 whitespace-pre-wrap text-xs leading-relaxed">{o.body}</pre>
+              </details>
+            ))}
+          </div>
+        </>
+      )}
 
       <details className="mt-10">
         <summary className="cursor-pointer text-lg font-semibold">

@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { autoChecksEnabled, findDueChecks, lastAutoRun, monitoringChecksCronToken, recheckHours } from "@/lib/monitoring/auto-checks";
 import { checksFor, type ActionCheck, type CheckStatus, type PageResult } from "@/lib/monitoring/checks";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { reportHistory } from "@/lib/monitoring/follow-up";
 import { allMarks } from "@/lib/monitoring/marks";
 import { isLive, sitesFor, subscriptionsCol, type MonitoredSite, type MonitoringSubscription } from "@/lib/monitoring/store";
+import { monthSpendUsd, siteBudgetUsd } from "@/lib/monitoring/spend";
 import { draftUpdate, sentUpdates } from "@/lib/monitoring/update-email";
 import { PRICES } from "@/lib/stats";
 import { CheckButton } from "./check-button";
@@ -28,6 +30,7 @@ export default function MonitoringAdminPage() {
       </div>
       <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
         <Subscribers />
+        <AutoChecks />
       </Suspense>
     </main>
   );
@@ -64,7 +67,12 @@ async function Subscribers() {
 }
 
 async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
-  const [marks, history, sent] = await Promise.all([allMarks(site.id), reportHistory(site.id, site.startDeepId), sentUpdates(site.id)]);
+  const [marks, history, sent, spent] = await Promise.all([
+    allMarks(site.id),
+    reportHistory(site.id, site.startDeepId),
+    sentUpdates(site.id),
+    monthSpendUsd(site.id),
+  ]);
   const checks = await checksFor(site.id, marks);
   const actions = marks.filter((m) => m.kind === "action");
   const ticked = actions.filter((m) => m.status === "done");
@@ -85,6 +93,10 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
           )}
         </div>
       </div>
+      <p className="mt-1 text-muted tabular-nums">
+        Action checks this month: ${spent.toFixed(2)} of ${siteBudgetUsd().toFixed(2)} budget
+        {spent >= siteBudgetUsd() && " · automatic checks wait for next month"}
+      </p>
       <p className="mt-3 font-medium">Reports</p>
       <ul className="mt-1 space-y-1 tabular-nums">
         {history.map((r) => (
@@ -125,6 +137,47 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
         </>
       )}
     </li>
+  );
+}
+
+async function AutoChecks() {
+  await connection();
+  if (!monitoringEnabled()) return null;
+  const [{ due, overBudget }, last] = await Promise.all([findDueChecks(), lastAutoRun()]);
+  let token = "";
+  try {
+    token = monitoringChecksCronToken();
+  } catch {
+    token = "<API_KEY_PEPPER is not set>";
+  }
+  return (
+    <section className="mt-12 text-sm">
+      <h2 className="text-lg font-semibold">Automatic checks of ticked actions</h2>
+      <p className="mt-2 text-muted">
+        {autoChecksEnabled() ? "On" : "Off (MONITORING_AUTO_CHECKS is not \"true\"): only the button above checks actions"}. An
+        action not confirmed fixed is checked again after {recheckHours()} h; confirmed fixes and actions with no page are left
+        alone. Each site stops at ${siteBudgetUsd()} of Claude calls per month. Last run:{" "}
+        {last ? new Date(last).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "never"}.
+      </p>
+      <p className="mt-2">
+        Due now: {due.length}
+        {due.slice(0, 10).map((d) => (
+          <span key={d.siteId + d.ref} className="block text-muted">
+            {d.neverChecked ? "New" : "Again"}: {d.label}
+          </span>
+        ))}
+        {overBudget.length > 0 && <span className="block text-amber-800 dark:text-amber-300">Over budget: {overBudget.join(", ")}</span>}
+      </p>
+      <p className="mt-3 text-muted">Cloud Scheduler job, one-time setup (every 15 minutes; a call does nothing while it is off):</p>
+      <pre className="mt-2 overflow-x-auto rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed">
+        {`gcloud scheduler jobs create http monitoring-checks \\
+  --project=spamlyze --location=europe-west1 \\
+  --schedule="*/15 * * * *" --time-zone="Europe/Brussels" \\
+  --uri="https://spamlyze.com/api/internal/monitoring-checks" --http-method=POST \\
+  --headers="x-spamlyze-cron=${token}" \\
+  --attempt-deadline=180s`}
+      </pre>
+    </section>
   );
 }
 

@@ -107,6 +107,23 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Automatic checks of the actions customers tick "Done" (/api/internal/monitoring-checks, Cloud
+  # Scheduler job shown on /admin/monitoring). "false" = only the admin button checks them.
+  # An action not confirmed fixed is checked again after MONITORING_RECHECK_HOURS; automatic work
+  # stops for the month once a site has cost MONITORING_SITE_BUDGET_USD in Claude calls.
+  # Never quote these numbers in public copy.
+  - variable: MONITORING_AUTO_CHECKS
+    value: "false"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_RECHECK_HOURS
+    value: "48"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_SITE_BUDGET_USD
+    value: "15"
+    availability:
+      - RUNTIME
   # Monthly prices in cents. They must equal the Stripe prices below: checkout refuses a mismatch.
   - variable: MONITORING_SOLO_PRICE_CENTS
     value: "3900"

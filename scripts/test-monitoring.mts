@@ -473,5 +473,87 @@ assert.match(readyHtml, /\$23\.40/);
 assert.match(readyHtml, /monitoring\/subscribe\?plan=solo&deep=deep-upsell-0000001/);
 assert.doesNotMatch(readyHtml, /every \d|daily|weekly|guarantee/i, "no frequency or guarantee in public copy");
 
+// Automatic checks: off by default; then new ticks first, rechecks after the delay, never a confirmed fix,
+// never past a site's monthly budget, and one run at a time.
+{
+  const auto = await import("../src/lib/monitoring/auto-checks");
+  const { monthSpendUsd } = await import("../src/lib/monitoring/spend");
+  assert.deepEqual(await auto.runDueChecks(), { ran: false, reason: "off" });
+  process.env.MONITORING_AUTO_CHECKS = "true";
+  process.env.MONITORING_RECHECK_HOURS = "48";
+  process.env.MONITORING_SITE_BUDGET_USD = "15";
+  const a = (p: string) => `https://auto.test${p}`;
+  for (const p of ["/a1", "/a2", "/b1"]) livePages.set(a(p), () => html(p, 50));
+  livePages.set(a("/robots.txt"), () => new Response("User-agent: *\nAllow: /"));
+  const rep = deeps.doc("autoReportStart01");
+  await rep.set({
+    domain: "auto.test",
+    inputUrl: a("/"),
+    origin: "https://auto.test",
+    status: "done",
+    createdAt: Timestamp.now(),
+    finishedAt: Timestamp.now(),
+    analysis: { riskScore: 60, riskLevel: "high", scoreVersion: 2, actions: [planned("ta", "Fix A pages", [a("/a1"), a("/a2")]), planned("tb", "Fix B page", [a("/b1")])] },
+  });
+  for (const [index, p] of ["/a1", "/a2", "/b1"].entries()) {
+    const { page } = await fetchPage(a(p), "https://auto.test");
+    await rep.collection("pages").doc(String(index)).set({ ...page, index, verdict: { url: a(p), quality: "weak", signals: [], note: "Thin." } });
+  }
+  const autoRef = store.sitesCol().doc("autoSite000001");
+  await autoRef.set({ subscriptionId: "sub_auto", email: "auto@example.com", domain: "auto.test", maxPages: 500, status: "active", startDeepId: rep.id, addedAt: Timestamp.now() });
+  const autoSite = async () => ({ ...((await autoRef.get()).data() as Parameters<typeof setMark>[0]), id: autoRef.id });
+  const dueHere = async (now = Date.now()) => (await auto.findDueChecks(now)).due.filter((d) => d.siteId === autoRef.id).map((d) => d.ref);
+
+  assert.deepEqual(await dueHere(), [], "nothing ticked, nothing due");
+  await setMark(await autoSite(), { kind: "action", ref: "tb", status: "done" });
+  await setMark(await autoSite(), { kind: "action", ref: "ta", status: "done" });
+  assert.deepEqual(await dueHere(), ["tb", "ta"], "newly ticked, oldest tick first");
+  assert.ok(!(await auto.findDueChecks()).due.some((d) => d.siteId === "fixSite0000001"), "confirmed and page-less actions are left alone");
+
+  // A call while another one holds the lease does nothing.
+  const lease = db().collection("monitoringJobs").doc("autoChecks");
+  await lease.set({ leaseUntil: Timestamp.fromMillis(Date.now() + 60_000) });
+  assert.deepEqual(await auto.runDueChecks(), { ran: false, reason: "busy" });
+  await lease.set({ leaseUntil: Timestamp.fromMillis(0) });
+  livePages.set(a("/a1"), () => html("/a1", 400));
+  const judgedBefore = judged.length;
+  const run = await auto.runDueChecks();
+  assert.ok(run.ran);
+  assert.equal((await lease.get()).get("leaseUntil").toMillis(), 0, "released after the run");
+  const mine = (r: typeof run) => (r.ran ? r.checked.filter((c) => c.siteId === autoRef.id).map((c) => [c.ref, c.status]) : []);
+  assert.deepEqual(mine(run), [["tb", "not_detected"], ["ta", "partial"]]);
+  assert.equal(judged.length, judgedBefore + 1, "only the changed page went to Claude");
+  assert.ok(Math.abs((await monthSpendUsd(autoRef.id)) - (1000 * 4 + 100 * 20) / 1e6) < 1e-9, "its cost is counted on the site");
+  assert.deepEqual(await dueHere(), [], "just checked");
+  assert.deepEqual(await dueHere(Date.now() + 49 * 3_600_000), ["tb", "ta"], "rechecked after the delay, longest wait first");
+
+  // A fix confirmed is not checked again; unticking and ticking again starts over.
+  livePages.set(a("/a2"), () => html("/a2", 400));
+  const later = await auto.runDueChecks(Date.now() + 49 * 3_600_000);
+  assert.ok(later.ran);
+  assert.deepEqual(mine(later), [["tb", "not_detected"], ["ta", "confirmed"]]);
+  assert.deepEqual(await dueHere(Date.now() + 200 * 3_600_000), ["tb"], "confirmed: left alone");
+  await setMark(await autoSite(), { kind: "action", ref: "tb", status: null });
+  await setMark(await autoSite(), { kind: "action", ref: "tb", status: "done" });
+  assert.deepEqual(await dueHere(), ["tb"], "ticked again: checked again");
+
+  // Over budget: automatic checks wait, the admin button still works.
+  process.env.MONITORING_SITE_BUDGET_USD = "0.001";
+  const capped = await auto.runDueChecks();
+  assert.ok(capped.ran);
+  assert.deepEqual(capped.overBudget, ["auto.test"]);
+  assert.ok(!capped.checked.some((c) => c.siteId === autoRef.id));
+  assert.equal((await checkAction(autoRef.id, "tb")).status, "not_detected");
+  process.env.MONITORING_SITE_BUDGET_USD = "15";
+
+  // A paused site isn't checked.
+  await autoRef.update({ status: "paused" });
+  assert.deepEqual(await dueHere(Date.now() + 49 * 3_600_000), []);
+  const { POST } = await import("../src/app/api/internal/monitoring-checks/route");
+  assert.equal((await POST(new Request("http://x/api/internal/monitoring-checks", { method: "POST" }))).status, 404, "no token, no run");
+  const ok = await POST(new Request("http://x/api/internal/monitoring-checks", { method: "POST", headers: { "x-spamlyze-cron": auto.monitoringChecksCronToken() } }));
+  assert.equal(ok.status, 200);
+}
+
 console.log("monitoring: all tests passed");
 process.exit(0);

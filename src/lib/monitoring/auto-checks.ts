@@ -6,7 +6,7 @@ import { checkAction, CheckError, checksFor, type ActionCheck } from "./checks";
 import { monitoringEnabled } from "./config";
 import { sendDueUpdates, type AutoUpdateResult } from "./auto-updates";
 import { allMarks, type MarkDoc } from "./marks";
-import { costUsd, monthSpendUsd, siteBudgetUsd } from "./spend";
+import { alertOverBudget, costUsd, monthSpendUsd, siteBudgetUsd } from "./spend";
 import { sitesCol, type MonitoredSite } from "./store";
 
 // Checks the actions customers ticked "Done" without an admin clicking: Cloud Scheduler calls
@@ -97,6 +97,7 @@ export async function findDueChecks(now = Date.now()): Promise<{ due: DueCheck[]
         const list = dueActions(site.id, marks, checks, now, recheckMs);
         if (list.length && usd >= budget) {
           overBudget.push(site.domain);
+          await alertOverBudget(site.id, site.domain, usd);
           return [];
         }
         return list;

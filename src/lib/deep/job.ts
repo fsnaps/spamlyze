@@ -12,6 +12,8 @@ import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPage
 import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 import { offerHours } from "@/lib/monitoring/plans";
+import { recordSpend } from "@/lib/monitoring/spend";
+import { contentPrint } from "./print";
 import { enqueueDeepStep } from "./tasks";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { refundCharge } from "@/lib/api/credits";
@@ -120,6 +122,29 @@ export async function createSubscriberReport(url: URL, maxPages: number): Promis
 export async function startSubscriberReport(id: string, email: string) {
   await reports().doc(id).update({ status: "running", email, startedAt: FieldValue.serverTimestamp(), failures: 0 });
   await enqueueDeepStep(id, 0);
+}
+
+/**
+ * Verdicts of the previous report for the pages that read exactly the same now, by page index. Pages the
+ * owner has a note on are always read again: the note may change the verdict.
+ */
+async function unchangedVerdicts(previousDeepId: string, pages: DeepPage[], notes?: Map<string, string>): Promise<Map<number, PageVerdict>> {
+  const col = pagesOf(previousDeepId);
+  // Matched by page key: the same page may be written with or without www or the final slash.
+  const ids = new Map((await col.select("url").get()).docs.map((d) => [pageKey(d.get("url")), d.id]));
+  const wanted = [...new Set(pages.map((p) => ids.get(pageKey(p.url))).filter((x): x is string => Boolean(x)))];
+  const before = new Map<string, DeepPage>();
+  for (const d of wanted.length ? await db().getAll(...wanted.map((x) => col.doc(x))) : []) {
+    if (d.exists) before.set(pageKey(d.get("url")), d.data() as DeepPage);
+  }
+  const kept = new Map<number, PageVerdict>();
+  for (const page of pages) {
+    const key = pageKey(page.url);
+    const prev = before.get(key);
+    if (!prev?.verdict || notes?.has(key)) continue;
+    if (contentPrint(prev) === contentPrint(page)) kept.set(page.index, { ...prev.verdict, url: page.url });
+  }
+  return kept;
 }
 
 /** What we know about a followed site (monitoring/memory.ts), loaded lazily: that module imports this one. */
@@ -403,6 +428,11 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       write.update(db().collection("monitoredSites").doc(report.siteId), { currentDeepId: id });
     }
     await write.commit();
+    // What a follow-up cost counts toward its site's monthly budget (the automatic checks stop past it).
+    if (report.siteId && patch.status === "done" && !report.finishedAt) {
+      const usage = (await ref.get()).get("usage") as { input?: number; output?: number } | undefined;
+      await recordSpend(report.siteId, { input: usage?.input ?? 0, output: usage?.output ?? 0 }, "report");
+    }
     if (patch.robotsBlocked === true && report.accountId) {
       await refund(id, report);
       await queueReportEvent(id, report.accountId, "report.failed");
@@ -657,10 +687,13 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
     const pages = snap.docs.map((d) => d.data() as DeepPage);
     if (!pages.length) return { phase: "synthesize" };
     const homepage = homeSnap.data() as PageData;
-    const batches: DeepPage[][] = [];
-    for (let i = 0; i < pages.length; i += JUDGE_BATCH) batches.push(pages.slice(i, i + JUDGE_BATCH));
-    // A followed site: the owner's reasons for the pages they set aside go with those pages.
+    // A followed site: the owner's reasons for the pages they set aside go with those pages, and a page
+    // that reads exactly as in the previous report keeps its verdict without going to Claude again.
     const notes = r.siteId ? await followedPageNotes(r.siteId) : undefined;
+    const kept = r.siteId && r.previousDeepId ? await unchangedVerdicts(r.previousDeepId, pages, notes) : new Map<number, PageVerdict>();
+    const toJudge = pages.filter((p) => !kept.has(p.index));
+    const batches: DeepPage[][] = [];
+    for (let i = 0; i < toJudge.length; i += JUDGE_BATCH) batches.push(toJudge.slice(i, i + JUDGE_BATCH));
     const results = await Promise.all(batches.map((b) => judgePages(homepage, b, notes)));
     const write = db().batch();
     results.forEach((res, bi) =>
@@ -668,12 +701,14 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
         write.update(pagesOf(id).doc(String(batches[bi][i].index)), { verdict });
       }),
     );
+    for (const [index, verdict] of kept) write.update(pagesOf(id).doc(String(index)), { verdict });
     await write.commit();
     const usage = results.reduce((u, x) => ({ input: u.input + x.usage.input, output: u.output + x.usage.output }), { input: 0, output: 0 });
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);
     return {
       analyzeCursor: pages[pages.length - 1].index + 1,
       pagesAnalyzed: FieldValue.increment(pages.length),
+      ...(kept.size ? { pagesUnchanged: FieldValue.increment(kept.size) } : {}),
       "usage.input": FieldValue.increment(usage.input),
       "usage.output": FieldValue.increment(usage.output),
       ...(pages.length < limit ? { phase: "synthesize" } : {}),

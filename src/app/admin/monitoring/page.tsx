@@ -98,7 +98,7 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
         </div>
       </div>
       <p className="mt-1 text-muted tabular-nums">
-        Action checks this month: ${spent.toFixed(2)} of ${siteBudgetUsd().toFixed(2)} budget
+        Claude this month (action checks and follow-ups): ${spent.toFixed(2)} of ${siteBudgetUsd().toFixed(2)} budget
         {spent >= siteBudgetUsd() && " · automatic checks wait for next month"}
       </p>
       <p className="mt-3 font-medium">Reports</p>
@@ -109,6 +109,7 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
               {day(r.finishedAt ?? r.createdAt)}
             </a>{" "}
             {r.status === "done" && r.analysis ? `${r.analysis.riskScore}/100 (${r.analysis.riskLevel})` : r.status}
+            {r.pagesUnchanged ? <span className="text-muted"> · {r.pagesUnchanged} pages unchanged, verdict kept</span> : null}
           </li>
         ))}
         {!history.length && <li className="text-muted">None.</li>}

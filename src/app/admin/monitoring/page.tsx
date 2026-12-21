@@ -9,11 +9,13 @@ import { monitoringEnabled } from "@/lib/monitoring/config";
 import { reportHistory } from "@/lib/monitoring/follow-up";
 import { allMarks } from "@/lib/monitoring/marks";
 import { isLive, sitesFor, subscriptionsCol, type MonitoredSite, type MonitoringSubscription } from "@/lib/monitoring/store";
+import { MAX_MEMORY_NOTE, siteMemory } from "@/lib/monitoring/memory";
 import { monthSpendUsd, siteBudgetUsd } from "@/lib/monitoring/spend";
 import { draftUpdate, sentUpdates } from "@/lib/monitoring/update-email";
 import { PRICES } from "@/lib/stats";
 import { CheckButton } from "./check-button";
 import { FollowUpButton } from "./follow-up-button";
+import { MemoryNote } from "./memory-note";
 import { UpdateEmail } from "./update-email";
 
 export const metadata: Metadata = { title: "Admin · Monitoring", robots: { index: false, follow: false } };
@@ -68,11 +70,12 @@ async function Subscribers() {
 }
 
 async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
-  const [marks, history, sent, spent] = await Promise.all([
+  const [marks, history, sent, spent, memory] = await Promise.all([
     allMarks(site.id),
     reportHistory(site.id, site.startDeepId),
     sentUpdates(site.id),
     monthSpendUsd(site.id),
+    siteMemory(site.id),
   ]);
   const checks = await checksFor(site.id, marks);
   const actions = marks.filter((m) => m.kind === "action");
@@ -122,6 +125,18 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
         {!actions.length && <li className="text-muted">None yet.</li>}
       </ul>
       {pages > 0 && <p className="mt-2 text-muted">{pages} pages marked one by one</p>}
+      <p className="mt-3 font-medium">Site memory</p>
+      <p className="text-muted">
+        Sent to Claude with each new analysis of this site, with the customer&apos;s marks and the score history. Our note
+        (theme, the owner&apos;s choices):
+      </p>
+      <MemoryNote siteId={site.id} note={site.memoryNote ?? ""} max={MAX_MEMORY_NOTE} />
+      {memory && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-muted">What Claude gets</summary>
+          <pre className="mt-1 overflow-x-auto rounded border border-line p-2 text-xs">{JSON.stringify(memory, null, 1)}</pre>
+        </details>
+      )}
       {active && (
         <>
           <p className="mt-3 font-medium">Email to the customer</p>

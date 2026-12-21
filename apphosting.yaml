@@ -176,7 +176,13 @@ env:
     value: "BoYqOoRR"
     availability:
       - RUNTIME
+  # Deep Reports, follow-ups and Monitoring checks. To go back to Opus 5.5: set it to "claude-opus-5-5".
   - variable: DEEP_REPORT_MODEL
+    value: "claude-opus-5-6"
+    availability:
+      - RUNTIME
+  # Used once when the model above returns an answer that doesn't fit the schema (Opus 5.6 can).
+  - variable: DEEP_REPORT_FALLBACK_MODEL
     value: "claude-opus-5-5"
     availability:
       - RUNTIME

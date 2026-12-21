@@ -13,7 +13,7 @@ import { statusOf, type RankingUpdate } from "@/lib/gsc/updates";
 import { track } from "@/lib/stats";
 import { actionId, withActionIds } from "./actions";
 
-export const DEEP_MODEL = () => process.env.DEEP_REPORT_MODEL || "claude-opus-5-5";
+export const DEEP_MODEL = () => process.env.DEEP_REPORT_MODEL || "claude-opus-5-6";
 
 export class DeepAnalysisError extends Error {}
 /** The Claude API can't serve us right now (no credits, overloaded): the job pauses and tries again later. */
@@ -76,44 +76,77 @@ function compactPage(p: PageData) {
 
 type Usage = { input: number; output: number };
 
+/**
+ * Model used when the Deep Report model's answer doesn't fit the schema (Opus 5.6 can stop with
+ * `schema_enforcement_failed`). Opus 5.5 never stops that way. Same price as Opus 5.6.
+ */
+export const DEEP_FALLBACK_MODEL = () => process.env.DEEP_REPORT_FALLBACK_MODEL || "claude-opus-5-5";
+
+/** Stops after which the answer can't be used but a second try usually can. */
+const RETRY_STOPS = new Set(["schema_enforcement_failed", "max_tokens"]);
+
 async function call<T extends z.ZodType>(
   schema: T,
   system: string,
   input: string,
   opts: { effort: "low" | "medium" | "high"; maxTokens: number; timeoutMs: number },
 ): Promise<{ data: z.infer<T>; usage: Usage }> {
-  const client = new Anthropic({ timeout: opts.timeoutMs, maxRetries: 1 });
-  let response;
-  try {
-    response = await client.messages.parse({
-      model: DEEP_MODEL(),
-      max_tokens: opts.maxTokens,
-      system,
-      messages: [{ role: "user", content: input }],
-      output_config: { effort: opts.effort, format: zodOutputFormat(schema) },
-    });
-  } catch (err) {
-    if (err instanceof Anthropic.APIError) {
-      console.error("deep: claude api error", err.status, err.message);
-      const outage = claudeOutageOf(err);
-      if (outage) throw new ClaudeOutageError(outage, (err.message ?? "").slice(0, 300));
-      throw new DeepAnalysisError("The analysis service is unavailable. We'll retry automatically.");
+  const format = zodOutputFormat(schema);
+  const usage: Usage = { input: 0, output: 0 };
+  // First try on the Deep Report model; if its answer can't be used, one more on the fallback model.
+  const models = [DEEP_MODEL(), DEEP_FALLBACK_MODEL()];
+  for (let attempt = 0; attempt < models.length; attempt++) {
+    const model = models[attempt];
+    const last = attempt === models.length - 1;
+    const client = new Anthropic({ timeout: opts.timeoutMs, maxRetries: attempt === 0 ? 1 : 0 });
+    let response;
+    try {
+      // create() and not parse(): parse() throws on cut-off JSON and we would lose the usage we pay for.
+      response = await client.messages.create({
+        model,
+        max_tokens: opts.maxTokens,
+        system,
+        messages: [{ role: "user", content: input }],
+        output_config: { effort: opts.effort, format: { type: format.type, schema: format.schema } },
+      });
+    } catch (err) {
+      if (err instanceof Anthropic.APIError) {
+        console.error("deep: claude api error", model, err.status, err.message);
+        const outage = claudeOutageOf(err);
+        if (outage) throw new ClaudeOutageError(outage, (err.message ?? "").slice(0, 300));
+        throw new DeepAnalysisError("The analysis service is unavailable. We'll retry automatically.");
+      }
+      throw err;
     }
-    throw err;
+    usage.input += response.usage.input_tokens;
+    usage.output += response.usage.output_tokens;
+    const opus = response.model.includes("opus");
+    await track({
+      [opus ? "opusInputTokens" : "haikuInputTokens"]: response.usage.input_tokens,
+      [opus ? "opusOutputTokens" : "haikuOutputTokens"]: response.usage.output_tokens,
+    });
+    // The SDK's types don't know every stop reason yet (schema_enforcement_failed is new with Opus 5.6).
+    const stop = response.stop_reason as string | null;
+    if (stop === "refusal") {
+      console.error("deep: refusal", model);
+      throw new DeepAnalysisError("The analysis returned no result. We'll retry automatically.");
+    }
+    let data: z.infer<T> | undefined;
+    if (!RETRY_STOPS.has(stop ?? "")) {
+      // The JSON is in the last text block (thinking blocks come first).
+      const text = response.content.filter((b) => b.type === "text").at(-1)?.text;
+      if (text) {
+        try {
+          data = format.parse(text) as z.infer<T>;
+        } catch (err) {
+          console.error("deep: output did not parse", model, err instanceof Error ? err.message.slice(0, 300) : err);
+        }
+      }
+    }
+    if (data !== undefined) return { data, usage };
+    console.error("deep: unusable output", model, stop, last ? "giving up" : "retrying on " + models[attempt + 1]);
   }
-  const opus = response.model.includes("opus");
-  await track({
-    [opus ? "opusInputTokens" : "haikuInputTokens"]: response.usage.input_tokens,
-    [opus ? "opusOutputTokens" : "haikuOutputTokens"]: response.usage.output_tokens,
-  });
-  if (response.stop_reason === "refusal" || !response.parsed_output) {
-    console.error("deep: no parsed output", response.stop_reason);
-    throw new DeepAnalysisError("The analysis returned no result. We'll retry automatically.");
-  }
-  return {
-    data: response.parsed_output as z.infer<T>,
-    usage: { input: response.usage.input_tokens, output: response.usage.output_tokens },
-  };
+  throw new DeepAnalysisError("The analysis returned no result. We'll retry automatically.");
 }
 
 /** `ownerNotes`: on a followed site, what the owner told us about pages they set aside, by page key. */

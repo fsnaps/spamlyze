@@ -4,6 +4,7 @@ import { db } from "@/lib/firebase-admin";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
 import { checkAction, CheckError, checksFor, type ActionCheck } from "./checks";
 import { monitoringEnabled } from "./config";
+import { sendDueUpdates, type AutoUpdateResult } from "./auto-updates";
 import { allMarks, type MarkDoc } from "./marks";
 import { costUsd, monthSpendUsd, siteBudgetUsd } from "./spend";
 import { sitesCol, type MonitoredSite } from "./store";
@@ -65,6 +66,7 @@ export type AutoCheckResult =
       overBudget: string[];
       failed: number;
       left: number;
+      emails: AutoUpdateResult;
     };
 
 const leaseRef = () => db().collection("monitoringJobs").doc("autoChecks");
@@ -114,6 +116,7 @@ export async function runDueChecks(now = Date.now()): Promise<AutoCheckResult> {
     const budget = siteBudgetUsd();
     const checked: Extract<AutoCheckResult, { ran: true }>["checked"] = [];
     const skipped: Extract<AutoCheckResult, { ran: true }>["skipped"] = [];
+    const failedSites = new Set<string>();
     let failed = 0;
     let inARow = 0;
     let next = 0;
@@ -139,10 +142,14 @@ export async function runDueChecks(now = Date.now()): Promise<AutoCheckResult> {
         }
         failed++;
         inARow++;
+        failedSites.add(siteId);
         console.error("monitoring auto check failed", siteId, ref, err instanceof Error ? err.message : err);
       }
     }
-    return { ran: true, due: due.length, checked, skipped, overBudget, failed, left: due.length - next };
+    // Sites with checks not run yet (or that failed) wait for them before getting an email.
+    const waiting = new Set([...due.slice(next).map((d) => d.siteId), ...failedSites]);
+    const emails = await sendDueUpdates(waiting, now);
+    return { ran: true, due: due.length, checked, skipped, overBudget, failed, left: due.length - next, emails };
   } finally {
     await leaseRef().set({ leaseUntil: Timestamp.fromMillis(0), lastRunAt: Timestamp.now() }, { merge: true });
   }

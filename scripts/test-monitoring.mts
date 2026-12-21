@@ -553,6 +553,38 @@ assert.doesNotMatch(readyHtml, /every \d|daily|weekly|guarantee/i, "no frequency
   assert.equal((await POST(new Request("http://x/api/internal/monitoring-checks", { method: "POST" }))).status, 404, "no token, no run");
   const ok = await POST(new Request("http://x/api/internal/monitoring-checks", { method: "POST", headers: { "x-spamlyze-cron": auto.monitoringChecksCronToken() } }));
   assert.equal(ok.status, 200);
+
+  // Update emails on their own: only when something is new, never the same result twice, not too often.
+  await autoRef.update({ status: "active" });
+  const mailsTo = () => emails.filter((e) => e.startsWith("auto.test"));
+  const H = 3_600_000;
+  const t0 = Date.now();
+  await auto.runDueChecks(t0);
+  assert.deepEqual(mailsTo(), [], "off by default");
+  process.env.MONITORING_AUTO_EMAILS = "true";
+  process.env.MONITORING_EMAIL_MIN_HOURS = "24";
+  const first = await auto.runDueChecks(t0);
+  assert.ok(first.ran);
+  assert.deepEqual(mailsTo(), ["auto.test: 1 fix confirmed"]);
+  assert.match(lastHtml(), /Fix A pages/);
+  assert.match(lastHtml(), /don&#39;t see the change yet|don't see the change yet/);
+  assert.doesNotMatch(lastHtml(), /\b(daily|weekly|monthly|every \w+ (hours?|days?)|guaranteed?)\b(?! that)/i, "no frequency, no promise");
+  assert.equal((await sentUpdates(autoRef.id)).at(-1)?.sentBy, "auto");
+  await auto.runDueChecks(t0);
+  assert.equal(mailsTo().length, 1, "nothing new: no email");
+  const again = await auto.runDueChecks(t0 + 49 * H);
+  assert.ok(again.ran && again.checked.some((c) => c.siteId === autoRef.id && c.ref === "tb"), "rechecked");
+  assert.equal(mailsTo().length, 1, "same result as last told: no email");
+  livePages.set(a("/b1"), () => html("/b1", 400));
+  await checkAction(autoRef.id, "tb");
+  const soon = await auto.runDueChecks(t0 + 1 * H);
+  assert.ok(soon.ran && soon.emails.held.some((h) => h.siteId === autoRef.id && h.reason === "previous email too recent"));
+  assert.equal(mailsTo().length, 1);
+  await auto.runDueChecks(t0 + 25 * H);
+  assert.deepEqual(mailsTo(), ["auto.test: 1 fix confirmed", "auto.test: 1 fix confirmed"]);
+  assert.match(lastHtml(), /Fix B page/);
+  assert.doesNotMatch(lastHtml(), /Fix A pages/, "already told");
+  process.env.MONITORING_AUTO_EMAILS = "false";
 }
 
 console.log("monitoring: all tests passed");

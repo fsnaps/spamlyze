@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { autoEmailsEnabled, emailMinHours } from "@/lib/monitoring/auto-updates";
 import { autoChecksEnabled, findDueChecks, lastAutoRun, monitoringChecksCronToken, recheckHours } from "@/lib/monitoring/auto-checks";
 import { checksFor, type ActionCheck, type CheckStatus, type PageResult } from "@/lib/monitoring/checks";
 import { monitoringEnabled } from "@/lib/monitoring/config";
@@ -126,7 +127,8 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
           <p className="mt-3 font-medium">Email to the customer</p>
           {sent.map((u) => (
             <p key={u.n} className="mt-1 text-muted">
-              Sent {day(u.sentAt)}: {u.subject}
+              Sent {day(u.sentAt)}
+              {u.sentBy === "auto" ? " automatically" : ""}: {u.subject}
             </p>
           ))}
           {draft ? (
@@ -156,7 +158,11 @@ async function AutoChecks() {
       <p className="mt-2 text-muted">
         {autoChecksEnabled() ? "On" : "Off (MONITORING_AUTO_CHECKS is not \"true\"): only the button above checks actions"}. An
         action not confirmed fixed is checked again after {recheckHours()} h; confirmed fixes and actions with no page are left
-        alone. Each site stops at ${siteBudgetUsd()} of Claude calls per month. Last run:{" "}
+        alone. Each site stops at ${siteBudgetUsd()} of Claude calls per month. Update emails:{" "}
+        {autoEmailsEnabled()
+          ? `sent on their own when there is something new, at most one per ${emailMinHours()} h per site`
+          : "sent by hand (MONITORING_AUTO_EMAILS is not \"true\")"}
+        . Last run:{" "}
         {last ? new Date(last).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "never"}.
       </p>
       <p className="mt-2">

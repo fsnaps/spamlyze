@@ -116,6 +116,16 @@ env:
     value: "true"
     availability:
       - RUNTIME
+  # Update emails sent on their own after the automatic checks, only when there is something new
+  # (never sooner than MONITORING_EMAIL_MIN_HOURS after the previous one). "false" = admin sends them.
+  - variable: MONITORING_AUTO_EMAILS
+    value: "false"
+    availability:
+      - RUNTIME
+  - variable: MONITORING_EMAIL_MIN_HOURS
+    value: "24"
+    availability:
+      - RUNTIME
   - variable: MONITORING_RECHECK_HOURS
     value: "48"
     availability:

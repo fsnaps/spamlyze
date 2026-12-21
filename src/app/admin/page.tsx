@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/firebase-admin";
 import { RerunDeepButton } from "./rerun-deep-button";
 import { TestDeepForm } from "./test-deep-form";
+import { GscBadge, HitBadge } from "./badges";
 import { calibrationCounts } from "@/lib/check/calibration";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { apiCostUsd, lastDays, STAT_KEYS, type DayStats, type StatKey } from "@/lib/stats";
@@ -22,9 +23,12 @@ function sum(days: DayStats[]) {
 export default function AdminPage() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">Stats</h1>
-        <span className="flex gap-4 text-sm">
+        <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <a href="/admin/reports" className="text-accent underline">
+            All reports →
+          </a>
           <a href="/admin/checkouts" className="text-accent underline">
             Checkouts →
           </a>
@@ -51,44 +55,6 @@ export default function AdminPage() {
         <Dashboard />
       </Suspense>
     </main>
-  );
-}
-
-const AMBER = "bg-amber-500/15 text-amber-800 dark:text-amber-300";
-const FAILED: Record<string, string> = { denied: "GSC refused", no_property: "GSC no property", error: "GSC error" };
-
-/** Green when Search Console was connected; amber when someone tried and gave up or it failed. */
-function GscBadge({ doc, connected }: { doc: FirebaseFirestore.QueryDocumentSnapshot; connected: boolean }) {
-  const failure = doc.get("gscFailure") as string | undefined;
-  const [label, title, cls] = connected
-    ? ["GSC", "Search Console connected", "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"]
-    : failure && FAILED[failure]
-      ? [FAILED[failure], "Tried to connect Search Console, it didn't go through", AMBER]
-      : doc.get("gscStarts")
-        ? ["GSC abandoned", "Clicked Connect Search Console, never came back from Google", AMBER]
-        : [null, "", ""];
-  if (!label) return null;
-  return (
-    <span title={title} className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>
-      {label}
-    </span>
-  );
-}
-
-const HIT: Record<string, [string, string]> = {
-  yes: ["hit", "bg-red-500/10 text-red-700 dark:text-red-300"],
-  no: ["not hit", "bg-stone-500/10 text-muted"],
-  unsure: ["hit?", AMBER],
-};
-
-/** The visitor's answer to "Did your traffic drop after a spam update?" (latest one on a shared Quick Check). */
-function HitBadge({ doc }: { doc: FirebaseFirestore.QueryDocumentSnapshot }) {
-  const h = HIT[doc.get("hitAnswer") as string];
-  if (!h) return null;
-  return (
-    <span title="Did your traffic drop after a spam update?" className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${h[1]}`}>
-      {h[0]}
-    </span>
   );
 }
 
@@ -205,40 +171,60 @@ async function Dashboard() {
 
       <div className="mt-12 grid gap-8 lg:grid-cols-2">
         <section>
-          <h2 className="text-xl font-semibold">Latest Quick Checks</h2>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-xl font-semibold">Latest Quick Checks</h2>
+            <a href="/admin/reports?type=quick" className="text-sm text-accent underline">
+              All →
+            </a>
+          </div>
           <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface text-sm">
             {checks.docs.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <a href={`/report/${c.id}`} className="min-w-0 truncate text-accent underline">
-                  {c.get("domain")}
-                </a>
-                <span className="shrink-0 text-muted tabular-nums">
+              <li key={c.id} className="px-4 py-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <a href={`/report/${c.id}`} className="min-w-0 break-all text-accent underline">
+                    {c.get("domain")}
+                  </a>
+                  <span className="shrink-0 text-muted tabular-nums">{c.get("analysis.riskScore") ?? "–"}/100</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
                   <HitBadge doc={c} />
                   <GscBadge doc={c} connected={gscChecks.has(c.id)} />
-                  {c.get("analysis.riskScore") ?? "–"}/100 · {c.get("createdAt")?.toDate().toISOString().slice(0, 10)}
-                </span>
+                  {c.get("source") === "api" && <span>API</span>}
+                  <span>{c.get("createdAt")?.toDate().toISOString().slice(0, 16).replace("T", " ")}</span>
+                </div>
               </li>
             ))}
           </ul>
         </section>
         <section>
-          <h2 className="text-xl font-semibold">Latest Deep Reports</h2>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-xl font-semibold">Latest Deep Reports</h2>
+            <a href="/admin/reports?type=deep" className="text-sm text-accent underline">
+              All →
+            </a>
+          </div>
           <TestDeepForm />
           <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface text-sm">
             {paidDeeps.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <a href={`/deep/${d.id}`} className="min-w-0 truncate text-accent underline">
-                  {d.get("domain")}
-                </a>
-                <span className="shrink-0 text-muted">
+              <li key={d.id} className="px-4 py-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <a href={`/deep/${d.id}`} className="min-w-0 break-all text-accent underline">
+                    {d.get("domain")}
+                  </a>
+                  {(d.get("status") === "done" || d.get("status") === "failed") && <RerunDeepButton id={d.id} />}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
                   <HitBadge doc={d} />
                   <GscBadge doc={d} connected={d.get("gsc") != null} />
-                  {d.get("test") ? "test · " : ""}
-                  {d.get("status")}
-                  {d.get("refunded") ? " · refunded" : ""} · {d.get("email") ?? ""}
-                  {d.get("status") === "done" && typeof d.get("pagesCrawled") === "number" ? ` · ${d.get("pagesCrawled")} p.` : ""}
-                  {(d.get("status") === "done" || d.get("status") === "failed") && <RerunDeepButton id={d.id} />}
-                </span>
+                  <span>
+                    {d.get("test") ? "test · " : d.get("source") === "api" ? "API · " : d.get("source") === "monitoring" || d.get("siteId") ? "Monitoring · " : ""}
+                    {d.get("status")}
+                    {d.get("refunded") ? " · refunded" : ""}
+                    {d.get("status") === "done" && typeof d.get("pagesCrawled") === "number" ? ` · ${d.get("pagesCrawled")} p.` : ""}
+                    {d.get("status") === "done" && d.get("analysis.riskScore") != null ? ` · ${d.get("analysis.riskScore")}/100` : ""}
+                  </span>
+                  {d.get("email") ? <span className="break-all">{d.get("email")}</span> : null}
+                </div>
               </li>
             ))}
           </ul>

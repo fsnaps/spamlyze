@@ -12,7 +12,7 @@ export function RerunDeepButton({ id }: { id: string }) {
       <button
         disabled={pending || state.done}
         title="Run this report again (no email to the buyer)"
-        className="ml-2 rounded border border-line px-2 py-0.5 text-xs disabled:opacity-50"
+        className="shrink-0 rounded border border-line px-2 py-0.5 text-xs disabled:opacity-50"
       >
         {pending ? "Checking…" : state.done ? "Restarted" : "Rerun"}
       </button>

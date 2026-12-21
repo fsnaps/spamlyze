@@ -11,6 +11,7 @@ import type { DeepPage } from "@/lib/deep/types";
 import { pageKey } from "@/lib/gsc/data";
 import { logCheck } from "./history";
 import { allMarks, type MarkDoc } from "./marks";
+import { recordSpend } from "./spend";
 import { sitesCol, type MonitoredSite } from "./store";
 
 // Checks an action the customer ticked "Done": loads its pages again and compares them with the report
@@ -159,6 +160,7 @@ export async function checkAction(siteId: string, ref: string): Promise<ActionCh
     usage,
   };
   await checkDoc(siteId, ref).set({ ...check, checkedAt: FieldValue.serverTimestamp() });
+  if (toJudge.length) await recordSpend(siteId, usage);
   // The check above only keeps the latest result of each action; the customer's history keeps them all.
   await logCheck(siteId, check);
   return (await checkDoc(siteId, ref).get()).data() as ActionCheck;

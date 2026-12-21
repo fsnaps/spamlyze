@@ -113,7 +113,7 @@ env:
   # stops for the month once a site has cost MONITORING_SITE_BUDGET_USD in Claude calls.
   # Never quote these numbers in public copy.
   - variable: MONITORING_AUTO_CHECKS
-    value: "false"
+    value: "true"
     availability:
       - RUNTIME
   - variable: MONITORING_RECHECK_HOURS

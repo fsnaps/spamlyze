@@ -60,7 +60,7 @@ export async function lastDays(n: number): Promise<DayStats[]> {
   return snap.docs.map((d) => d.data() as DayStats);
 }
 
-// Per million tokens, in USD (Haiku 5.5 and Opus 5.5 list prices).
+// Per million tokens, in USD (Haiku 5.5 list price; Opus 5.5 and 5.6 have the same price).
 export const PRICES = { haiku: { input: 0.1, output: 0.5 }, opus: { input: 4, output: 20 } };
 
 export function apiCostUsd(s: Partial<Record<StatKey, number>>): number {

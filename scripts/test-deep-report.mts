@@ -34,8 +34,12 @@ const claudeCalls: string[] = [];
 let lastPlanInput = "";
 let matchFails = false;
 let noCredits = false;
-function claudeReply(body: { system: string; messages: { content: string }[] }) {
+// Overview calls that stop with schema_enforcement_failed (Opus 5.6) before a good answer comes back.
+let schemaFailsLeft = 0;
+const claudeModels: string[] = [];
+function claudeReply(body: { model: string; system: string; messages: { content: string }[] }) {
   const input = body.messages[0].content;
+  claudeModels.push(body.model);
   if (noCredits) {
     claudeCalls.push("refused");
     return Response.json(
@@ -84,6 +88,20 @@ function claudeReply(body: { system: string; messages: { content: string }[] }) 
       ],
     };
   } else {
+    if (schemaFailsLeft > 0) {
+      schemaFailsLeft--;
+      claudeCalls.push("overview-schema-failed");
+      return Response.json({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: body.model,
+        content: [{ type: "text", text: '{"riskScore": 14' }], // cut off: must not be parsed
+        stop_reason: "schema_enforcement_failed",
+        stop_sequence: null,
+        usage: { input_tokens: 1000, output_tokens: 50 },
+      });
+    }
     claudeCalls.push("overview");
     out = {
       riskScore: 140,
@@ -286,6 +304,41 @@ assert.equal(r.status, "done", `ended in ${r.status}: ${r.error}`);
 assert.equal((await matchedIn(unmatched)).length, 0);
 assert.equal(buyerEmails().length - readyBefore, 1, "the 'ready' email still goes out");
 matchFails = false;
+
+// Opus 5.6 can stop with schema_enforcement_failed: the call is sent again once on the fallback model
+// (Opus 5.5) and the report is delivered without a failed step.
+const { DEEP_MODEL, DEEP_FALLBACK_MODEL } = await import("../src/lib/deep/analyze");
+assert.equal(DEEP_MODEL(), "claude-opus-5-6", "Deep Reports run on Opus 5.6 by default");
+assert.equal(DEEP_FALLBACK_MODEL(), "claude-opus-5-5");
+schemaFailsLeft = 1;
+const schemaRetry = await startPaid("https://shop.test/");
+r = (await getDeepReport(schemaRetry))!;
+for (let i = 0; i < 30 && r.status === "running"; i++) {
+  r = (await runStep(schemaRetry))!;
+  assert.notEqual(r.status, "failed", `ended in ${r.status}: ${r.error}`);
+  assert.equal(r.failures ?? 0, 0, "no failed step");
+}
+assert.equal(r.status, "done");
+const failedAt = claudeCalls.lastIndexOf("overview-schema-failed");
+assert.ok(failedAt >= 0, "the failed answer was seen");
+assert.equal(claudeModels[failedAt], "claude-opus-5-6");
+assert.equal(claudeCalls.lastIndexOf("overview") > failedAt, true, "the overview was asked again");
+assert.equal(claudeModels[claudeCalls.lastIndexOf("overview")], "claude-opus-5-5", "…on the fallback model");
+assert.equal(r.analysis!.riskScore, 80, "the cut-off answer was not used");
+assert.ok(r.usage!.input >= 1000, "the failed attempt's tokens are counted too");
+
+// Both attempts fail: the step fails like any other and the next one succeeds.
+schemaFailsLeft = 2;
+const schemaTwice = await startPaid("https://shop.test/");
+let sawRetry = false;
+r = (await getDeepReport(schemaTwice))!;
+for (let i = 0; i < 30 && r.status === "running"; i++) {
+  r = (await runStep(schemaTwice))!;
+  if (r.error === "A step failed. Retrying…") sawRetry = true;
+}
+assert.equal(r.status, "done", `ended in ${r.status}: ${r.error}`);
+assert.ok(sawRetry, "the step was retried");
+assert.equal(schemaFailsLeft, 0);
 
 // Many flagged pages: 240 per step, in calls of 60.
 const many = await createDeepReport(new URL("https://shop.test/"));

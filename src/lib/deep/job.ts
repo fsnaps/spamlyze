@@ -122,6 +122,15 @@ export async function startSubscriberReport(id: string, email: string) {
   await enqueueDeepStep(id, 0);
 }
 
+/** What we know about a followed site (monitoring/memory.ts), loaded lazily: that module imports this one. */
+async function followedSiteMemory(siteId: string) {
+  return (await import("@/lib/monitoring/memory")).siteMemory(siteId);
+}
+async function followedPageNotes(siteId: string) {
+  const { ownerPageNotes, siteMemory } = await import("@/lib/monitoring/memory");
+  return ownerPageNotes(await siteMemory(siteId));
+}
+
 /**
  * A new analysis of a Monitoring site. The previous report stays as it is; the new one starts from its
  * plan, so actions keep their ids, and from its Search Console data. Started with startSubscriberReport.
@@ -650,7 +659,9 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
     const homepage = homeSnap.data() as PageData;
     const batches: DeepPage[][] = [];
     for (let i = 0; i < pages.length; i += JUDGE_BATCH) batches.push(pages.slice(i, i + JUDGE_BATCH));
-    const results = await Promise.all(batches.map((b) => judgePages(homepage, b)));
+    // A followed site: the owner's reasons for the pages they set aside go with those pages.
+    const notes = r.siteId ? await followedPageNotes(r.siteId) : undefined;
+    const results = await Promise.all(batches.map((b) => judgePages(homepage, b, notes)));
     const write = db().batch();
     results.forEach((res, bi) =>
       res.verdicts.forEach((verdict: PageVerdict, i) => {
@@ -698,7 +709,8 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       r.hitAnswer,
       await getRankingUpdates(),
     );
-    const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions ?? r.previousActions);
+    const memory = r.siteId ? await followedSiteMemory(r.siteId) : null;
+    const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions ?? r.previousActions, memory);
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);
     return {
       metrics,

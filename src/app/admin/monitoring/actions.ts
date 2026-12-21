@@ -7,6 +7,7 @@ import { discoverSite, probeCrawlable } from "@/lib/check/crawl";
 import { checkAction, CheckError } from "@/lib/monitoring/checks";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { followUpBase, startFollowUp } from "@/lib/monitoring/follow-up";
+import { setMemoryNote } from "@/lib/monitoring/memory";
 import { sitesCol } from "@/lib/monitoring/store";
 import { sendUpdate, updateHtml, UpdateError } from "@/lib/monitoring/update-email";
 
@@ -82,4 +83,13 @@ export async function sendUpdateAction(input: UpdateInput): Promise<{ to?: strin
     console.error("monitoring update failed", siteId, err instanceof Error ? err.message : err);
     return { error: "Could not send." };
   }
+}
+
+/** Saves our team's note about a site, sent to Claude with each new analysis of it. */
+export async function saveMemoryNoteAction(siteId: string, note: string): Promise<string | null> {
+  await requireAdmin();
+  if (!monitoringEnabled() || !/^[A-Za-z0-9]{10,40}$/.test(String(siteId))) return "Unknown site.";
+  await setMemoryNote(String(siteId), String(note ?? ""));
+  revalidatePath("/admin/monitoring");
+  return null;
 }

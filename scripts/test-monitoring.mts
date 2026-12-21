@@ -424,6 +424,52 @@ const preview = updateHtml(fixRef.id, "fix.test", draft.body);
 assert.ok(preview.includes("Qualify &#60;paid&#62; links") && preview.includes(`/monitor?site=${fixRef.id}`));
 assert.doesNotMatch(preview, /\b(daily|weekly|monthly|every \w+ days?|guaranteed?)\b(?! that)/i, "no frequency, no promise");
 
+// Site memory: what the owner told us, our checks, the score over time and our note go to Claude with the next analysis.
+{
+  const { siteMemory, ownerPageNotes, setMemoryNote } = await import("../src/lib/monitoring/memory");
+  await setMark(await fixSite(), { kind: "action", ref: "links", status: "not_applicable", reason: "These are our own partner sites." });
+  await setMemoryNote(fixRef.id, "  Recipe blog; short category pages are on purpose.  ");
+  const memory = (await siteMemory(fixRef.id))!;
+  assert.equal(memory.about, "Recipe blog; short category pages are on purpose.");
+  assert.deepEqual(memory.ownerSaysDone.map((a) => [a.id, a.lastCheck]).sort(), [["map", "manual"], ["thin", "confirmed"]]);
+  assert.deepEqual(memory.ownerSaysDoesNotApply.actions, [{ id: "links", title: "Qualify <paid> links", reason: "These are our own partner sites." }]);
+  assert.deepEqual(memory.ownerSaysDoesNotApply.pages, [{ page: "fix.test/aside", reason: null }]);
+  assert.deepEqual(memory.scoreHistory.map((h) => h.score), [66, 41]);
+  assert.equal(ownerPageNotes(memory).get("fix.test/aside"), "The owner says this page is fine as it is.");
+  await setMark(await fixSite(), { kind: "action", ref: "links", status: null });
+
+  // Both prompts carry it; the page review carries the owner's note on the page they set aside.
+  const { synthesize, judgePages } = await import("../src/lib/deep/analyze");
+  const { page: aside } = await fetchPage(at("/aside"), "https://fix.test");
+  const { page: other } = await fetchPage(at("/other"), "https://fix.test");
+  const bodies: string[] = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = input instanceof Request ? await input.clone().text() : String(init?.body);
+    const { model, messages } = JSON.parse(body) as { model: string; messages: { content: string }[] };
+    bodies.push(messages[0].content);
+    const out = messages[0].content.startsWith("<pages>") ? { pages: [] } : messages[0].content.includes("<previousPlan>") || bodies.length % 2 === 0 ? { actions: [] } : { signals: [], summary: "Fine." };
+    return Response.json({
+      id: "msg", type: "message", role: "assistant", model, stop_reason: "end_turn", stop_sequence: null,
+      content: [{ type: "text", text: JSON.stringify(out) }],
+      usage: { input_tokens: 10, output_tokens: 10 },
+    });
+  }) as typeof fetch;
+  try {
+    await synthesize({} as never, new Set(), [], memory).catch(() => null);
+    assert.ok(bodies.length >= 1 && bodies.every((b) => b.includes("<siteMemory>") && b.includes("partner sites")), "memory in every synthesis prompt");
+    bodies.length = 0;
+    await synthesize({} as never, new Set(), [], null).catch(() => null);
+    assert.ok(bodies.every((b) => !b.includes("<siteMemory>")), "no memory for a one-off report");
+    bodies.length = 0;
+    await judgePages(aside!, [aside!, other!], new Map([["fix.test/aside", "Contact page, short on purpose."]]));
+    const sentPages = JSON.parse(bodies[0].split("<pages>\n")[1].split("\n</pages>")[0]) as { pages: { url: string; ownerNote?: string }[] };
+    assert.deepEqual(sentPages.pages.map((p) => p.ownerNote ?? null), ["Contact page, short on purpose.", null]);
+  } finally {
+    globalThis.fetch = before;
+  }
+}
+
 // Nothing leaves before an admin sends it; a failed send can be tried again; two clicks send one email.
 const sentBefore = emails.length;
 const send = () => sendUpdate(fixRef.id, draft.facts, draft.subject, draft.body, "admin@example.com");

@@ -57,6 +57,8 @@ export type MonitoredSite = {
   currentDeepId?: string | null;
   /** Last follow-up started, finished or not. */
   followUpDeepId?: string | null;
+  /** Our team's note about the site, sent to Claude with each new analysis (memory.ts). */
+  memoryNote?: string | null;
   addedAt: Timestamp;
 };
 

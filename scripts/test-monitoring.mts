@@ -588,6 +588,10 @@ assert.doesNotMatch(readyHtml, /every \d|daily|weekly|guarantee/i, "no frequency
   const capped = await auto.runDueChecks();
   assert.ok(capped.ran);
   assert.deepEqual(capped.overBudget, ["auto.test"]);
+  const alerts = () => emails.filter((e) => e === "Monitoring: auto.test is over its Claude budget").length;
+  assert.equal(alerts(), 1, "the team is told");
+  await auto.runDueChecks();
+  assert.equal(alerts(), 1, "once a month");
   assert.ok(!capped.checked.some((c) => c.siteId === autoRef.id));
   assert.equal((await checkAction(autoRef.id, "tb")).status, "not_detected");
   process.env.MONITORING_SITE_BUDGET_USD = "15";

@@ -5,6 +5,7 @@ import { fetchPage, mapLimit, robotsFilter, type PageData } from "@/lib/check/cr
 import { db } from "@/lib/firebase-admin";
 import { actionId } from "@/lib/deep/actions";
 import { judgeFixes, type PageNow } from "@/lib/deep/analyze";
+import { contentPrint } from "@/lib/deep/print";
 import { getDeepReport } from "@/lib/deep/job";
 import { reviewOf, type ReviewedPage } from "@/lib/deep/review";
 import type { DeepPage } from "@/lib/deep/types";
@@ -64,15 +65,6 @@ export async function checksFor(siteId: string, marks: MarkDoc[]): Promise<Map<s
   );
 }
 
-/** Same print, same page, as far as we can tell from what we read of it. */
-function printOf(page: PageNow): string {
-  const seen =
-    "wordCount" in page
-      ? [page.title, page.metaDescription, page.h1, page.robots, page.wordCount, page.excerpt, page.internalLinks, page.externalLinks.map((l) => `${l.domain} ${l.rel}`).sort()]
-      : page;
-  return createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 32);
-}
-
 /** The page as it is now, or why we couldn't tell. */
 async function pageNow(before: PageData, origin: string): Promise<{ now: PageNow } | { now: null; error: string }> {
   const { page, error } = await fetchPage(before.url, origin, TIMEOUT_MS);
@@ -127,8 +119,8 @@ export async function checkAction(siteId: string, ref: string): Promise<ActionCh
       if (!allowed(page.url)) return { ...base, result: "unreachable", note: "robots.txt blocks our crawler." };
       const found = await pageNow(page, origin);
       if (!found.now) return { ...base, result: "unreachable", note: `We couldn't load it (${found.error}).` };
-      const print = printOf(found.now);
-      if (print === printOf(page)) return { ...base, print, result: "unchanged", note: "Nothing changed on this page." };
+      const print = contentPrint(found.now);
+      if (print === contentPrint(page)) return { ...base, print, result: "unchanged", note: "Nothing changed on this page." };
       const known = read.get(page.url);
       if (known?.print === print) return known;
       toJudge.push({ index, now: found.now });

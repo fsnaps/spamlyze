@@ -455,8 +455,20 @@ const followId = (await followedSite()).followUpDeepId!;
 assert.equal((await reportHistory("followedSite01", id)).length, 2, "the losing click leaves no report behind");
 assert.equal(deepIdOf(await followedSite()), id, "the customer keeps the old report while it runs");
 let f = (await getDeepReport(followId))!;
+const followJudges = claudeCalls.filter((c) => c === "judge").length;
 for (let i = 0; i < 30 && f.status === "running"; i++) f = (await runStep(followId))!;
 assert.equal(f.status, "done", `follow-up ended in ${f.status}: ${f.error}`);
+// Nothing changed on the site: every page keeps its verdict, no page goes to Claude again.
+assert.equal(claudeCalls.filter((c) => c === "judge").length, followJudges, "unchanged pages aren't judged again");
+assert.equal(f.pagesUnchanged, f.pagesAnalyzed, "all pages kept their verdict");
+assert.deepEqual(
+  (await getDeepPages(followId)).map((p) => p.verdict?.quality).sort(),
+  (await getDeepPages(id)).map((p) => p.verdict?.quality).sort(),
+  "same verdicts as before",
+);
+const spend = (await siteRef.collection("spend").get()).docs[0]?.data();
+assert.equal(spend?.reports, 1, "the follow-up's cost counts toward the site's budget");
+assert.ok(spend.usd > 0);
 assert.equal(deepIdOf(await followedSite()), followId, "then gets the new one");
 assert.equal(f.analysis!.actions[0].id, actionId(beforeFollowUp.analysis!.actions[0], 0), "the action keeps its id");
 assert.deepEqual(await getDeepReport(id), beforeFollowUp, "the old report is untouched");

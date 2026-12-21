@@ -53,6 +53,8 @@ export type DeepReport = {
   pagesCrawled?: number;
   analyzeCursor?: number;
   pagesAnalyzed?: number;
+  /** Follow-up of a followed site: pages that read as in the previous report and kept its verdict. */
+  pagesUnchanged?: number;
   robotsBlocked?: boolean;
   /**
    * Set once the plan is written, while its flagged pages are matched to its actions: how many are done.

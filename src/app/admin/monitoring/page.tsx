@@ -84,7 +84,7 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
   const active = site.status === "active";
   const draft = active ? draftUpdate(site, [...checks.values()], history, sent) : null;
   return (
-    <li className="rounded-2xl border border-line bg-surface p-4 text-sm">
+    <li id={`site-${site.id}`} className="scroll-mt-6 rounded-2xl border border-line bg-surface p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="min-w-0 break-words text-base font-medium">
           {site.domain}

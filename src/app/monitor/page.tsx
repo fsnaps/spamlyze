@@ -17,10 +17,12 @@ import { publicStatus } from "@/lib/deep/status";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { deepTasksEnabled } from "@/lib/deep/tasks";
 import { roomLeft } from "@/lib/monitoring/add-site";
-import { monitoringEnabled } from "@/lib/monitoring/config";
+import { checkViews } from "@/lib/monitoring/check-views";
+import { checksFor } from "@/lib/monitoring/checks";
+import { autoChecksEnabled, monitoringEnabled } from "@/lib/monitoring/config";
 import { dashboardFor, reviewedPages, type DashboardSite } from "@/lib/monitoring/dashboard";
 import { lastPasses, siteHistory } from "@/lib/monitoring/history";
-import { marksFor } from "@/lib/monitoring/marks";
+import { allMarks, marksFor } from "@/lib/monitoring/marks";
 import { deepIdOf } from "@/lib/monitoring/store";
 import { site as brand } from "@/lib/site";
 
@@ -245,6 +247,8 @@ async function SiteView({ site }: { site: DashboardSite }) {
     actions.map((t) => t.id),
     [...actions.flatMap((t) => t.pages), ...others].map((p) => p.url),
   );
+  const every = await allMarks(site.id);
+  const checks = checkViews(every, await checksFor(site.id, every), report);
   const { last, lastFull } = lastPasses(await siteHistory(site));
   return (
     <MonitorBoard
@@ -252,6 +256,10 @@ async function SiteView({ site }: { site: DashboardSite }) {
       actions={actions}
       otherPages={others}
       marks={marks}
+      checks={checks}
+      verifying={autoChecksEnabled()}
+      // Only on the report the site started from, not after a new analysis.
+      welcome={!site.currentDeepId}
       update={update}
       lossNote={lossNote}
       header={

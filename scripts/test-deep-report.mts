@@ -534,7 +534,59 @@ let g = (await getDeepReport(failing))!;
 for (let i = 0; i < 10 && g.status === "running"; i++) g = (await runStep(failing))!;
 assert.equal(g.status, "failed");
 assert.equal(deepIdOf(await followedSite()), followId);
-assert.notEqual(await startFollowUp("followedSite01"), failing);
+const runAll = async (x: string) => {
+  let z = (await getDeepReport(x))!;
+  for (let i = 0; i < 30 && z.status === "running"; i++) z = (await runStep(x))!;
+  return z;
+};
+const third = await startFollowUp("followedSite01");
+assert.notEqual(third, failing);
+assert.equal((await runAll(third)).status, "done");
+
+// A follow-up that started on its own stops before Claude when nothing changed, except after an update,
+// and is held when the pages to read would go past the site's budget.
+{
+  const spendNow = async () => ((await siteRef.collection("spend").get()).docs[0]?.get("usd") as number) ?? 0;
+  const calls = () => claudeCalls.length;
+  const [c0, usd0] = [calls(), await spendNow()];
+  const same = await runAll(await startFollowUp("followedSite01", { reason: "monthly", detail: "test" }));
+  assert.equal(same.status, "done");
+  assert.equal(same.unchanged, true);
+  assert.equal(same.analysis, undefined);
+  assert.equal(calls(), c0, "nothing changed: no Claude call");
+  assert.equal(await spendNow(), usd0, "and no cost");
+  assert.equal(deepIdOf(await followedSite()), third, "the customer keeps their report");
+
+  const afterUpdate = await runAll(await startFollowUp("followedSite01", { reason: "update", detail: "Some spam update" }));
+  assert.equal(afterUpdate.unchanged, undefined);
+  assert.ok(afterUpdate.analysis, "after an update the plan is written again");
+  const updateId = deepIdOf(await followedSite())!;
+  assert.notEqual(updateId, third);
+
+  // One page changed since: only that one is read, and the report is delivered.
+  const page = (await getDeepPages(updateId)).find((x) => x.index > 0)!;
+  const pageDoc = db().collection("deepReports").doc(updateId).collection("pages").doc(String(page.index));
+  await pageDoc.update({ excerpt: "it used to say something else" });
+  const c1 = calls();
+  const changed = await runAll(await startFollowUp("followedSite01", { reason: "actions", detail: "1 fix confirmed" }));
+  assert.ok(changed.analysis);
+  assert.equal(changed.pagesUnchanged, changed.pagesAnalyzed! - 1);
+  assert.equal(claudeCalls.slice(c1).filter((c) => c === "judge").length, 1);
+
+  // Held: over budget once the changed pages are counted. The admin's button isn't capped.
+  const currentId = deepIdOf(await followedSite())!;
+  await db().collection("deepReports").doc(currentId).collection("pages").doc(String(page.index)).update({ excerpt: "changed again" });
+  process.env.MONITORING_SITE_BUDGET_USD = String((await spendNow()) + 0.6);
+  const c2 = calls();
+  const held = await runAll(await startFollowUp("followedSite01", { reason: "monthly", detail: "test" }));
+  assert.equal(held.status, "failed");
+  assert.match(held.error!, /On hold/);
+  assert.equal(calls(), c2, "held before Claude");
+  assert.ok(emails.some((e) => e.subject === "Monitoring: follow-up of shop.test on hold"), "the team is told");
+  assert.equal(deepIdOf(await followedSite()), currentId);
+  assert.ok((await runAll(await startFollowUp("followedSite01"))).analysis, "an admin can still run it");
+  delete process.env.MONITORING_SITE_BUDGET_USD;
+}
 
 // Out of Claude credits: the report pauses (no failure, no refund), the team gets one email,
 // and it resumes once credits are back. Past 12 hours it fails and is refunded.

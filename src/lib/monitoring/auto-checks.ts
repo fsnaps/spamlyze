@@ -3,7 +3,8 @@ import { Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
 import { checkAction, CheckError, checksFor, type ActionCheck } from "./checks";
-import { monitoringEnabled } from "./config";
+import { autoChecksEnabled } from "./config";
+import { startDueFollowUps, type AutoFollowUpResult } from "./auto-follow-ups";
 import { sendDueUpdates, type AutoUpdateResult } from "./auto-updates";
 import { allMarks, type MarkDoc } from "./marks";
 import { alertOverBudget, costUsd, monthSpendUsd, siteBudgetUsd } from "./spend";
@@ -22,8 +23,6 @@ import { sitesCol, type MonitoredSite } from "./store";
 const CRON_SCOPE = "cron:monitoring-checks";
 export const monitoringChecksCronToken = () => signTask(CRON_SCOPE);
 export const verifyMonitoringChecksCron = (given: string | null) => verifySignedTask(CRON_SCOPE, given);
-
-export const autoChecksEnabled = () => monitoringEnabled() && process.env.MONITORING_AUTO_CHECKS === "true";
 
 const positive = (value: string | undefined, fallback: number) => {
   const n = Number(value);
@@ -66,6 +65,7 @@ export type AutoCheckResult =
       overBudget: string[];
       failed: number;
       left: number;
+      followUps: AutoFollowUpResult;
       emails: AutoUpdateResult;
     };
 
@@ -148,9 +148,12 @@ export async function runDueChecks(now = Date.now()): Promise<AutoCheckResult> {
       }
     }
     // Sites with checks not run yet (or that failed) wait for them before getting an email.
-    const waiting = new Set([...due.slice(next).map((d) => d.siteId), ...failedSites]);
+    const notRun = due.slice(next).map((d) => d.siteId);
+    // Before the emails, so that a site whose full analysis starts now gets one email, with its result.
+    const followUps = await startDueFollowUps(new Set(notRun), now);
+    const waiting = new Set([...notRun, ...failedSites]);
     const emails = await sendDueUpdates(waiting, now);
-    return { ran: true, due: due.length, checked, skipped, overBudget, failed, left: due.length - next, emails };
+    return { ran: true, due: due.length, checked, skipped, overBudget, failed, left: due.length - next, followUps, emails };
   } finally {
     await leaseRef().set({ leaseUntil: Timestamp.fromMillis(0), lastRunAt: Timestamp.now() }, { merge: true });
   }

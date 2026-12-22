@@ -126,6 +126,14 @@ env:
     value: "24"
     availability:
       - RUNTIME
+  # Full analyses (Deep Reports) of followed sites run again on their own: after a spam or core update,
+  # once enough fixes are confirmed, or when the last one is a month old. Limits in
+  # src/lib/monitoring/auto-follow-ups.ts, same budget as below. Needs MONITORING_AUTO_CHECKS.
+  # "false" = only the admin button runs them.
+  - variable: MONITORING_AUTO_FOLLOW_UPS
+    value: "false"
+    availability:
+      - RUNTIME
   - variable: MONITORING_RECHECK_HOURS
     value: "48"
     availability:

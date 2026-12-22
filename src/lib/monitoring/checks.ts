@@ -45,6 +45,8 @@ export type ActionCheck = {
   /** Pages Claude read this time, and the tokens it took. */
   pagesJudged: number;
   usage: { input: number; output: number };
+  /** When the fix was first confirmed since the action was ticked. Null or absent (older checks) when it isn't known. */
+  confirmedAt?: Timestamp | null;
   checkedAt: Timestamp;
 };
 
@@ -140,18 +142,25 @@ export async function checkAction(siteId: string, ref: string): Promise<ActionCh
   });
 
   for (const p of pages) if (p.print) read.set(p.url, p);
-  const check: Omit<ActionCheck, "checkedAt"> = {
+  const status = statusOf(pages);
+  // Checked again since (admin button): the fix keeps the date it was first confirmed.
+  const known = last?.status === "confirmed" && last.deepId === mark.deepId && last.checkedAt.toMillis() >= mark.markedAt.toMillis();
+  const check: Omit<ActionCheck, "checkedAt" | "confirmedAt"> = {
     ref,
     deepId: mark.deepId,
     label: action.title,
-    status: statusOf(pages),
+    status,
     pages,
     read: [...read.values()],
     totalPages: targets.length,
     pagesJudged: toJudge.length,
     usage,
   };
-  await checkDoc(siteId, ref).set({ ...check, checkedAt: FieldValue.serverTimestamp() });
+  await checkDoc(siteId, ref).set({
+    ...check,
+    confirmedAt: status !== "confirmed" ? null : known ? (last.confirmedAt ?? last.checkedAt) : FieldValue.serverTimestamp(),
+    checkedAt: FieldValue.serverTimestamp(),
+  });
   if (toJudge.length) await recordSpend(siteId, usage);
   // The check above only keeps the latest result of each action; the customer's history keeps them all.
   await logCheck(siteId, check);

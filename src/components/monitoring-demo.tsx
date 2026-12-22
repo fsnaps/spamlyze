@@ -117,8 +117,8 @@ function sampleHistory(now: number): HistoryEntry[] {
       ],
       totalPages: 2,
     },
-    { kind: "full", id: "f2", at: now - 9 * DAY, running: false, first: false, score: 48, level: "moderate", previousScore: 63, pages: 214 },
-    { kind: "full", id: "f1", at: now - 23 * DAY, running: false, first: true, score: 63, level: "high", previousScore: null, pages: 208 },
+    { kind: "full", id: "f2", at: now - 9 * DAY, running: false, unchanged: false, first: false, score: 48, level: "moderate", previousScore: 63, pages: 214 },
+    { kind: "full", id: "f1", at: now - 23 * DAY, running: false, unchanged: false, first: true, score: 63, level: "high", previousScore: null, pages: 208 },
   ];
 }
 
@@ -135,6 +135,8 @@ export function MonitoringDemo() {
       siteId="demo"
       actions={ACTIONS}
       otherPages={OTHERS}
+      verifying
+      checks={{ "demo-coupons": { status: "confirmed", fixed: 2, checked: 2, total: 2, left: [], foundAgain: false } }}
       marks={{ actions: { "demo-coupons": { status: "done", reason: null } }, pages: {} }}
       header={
         <>

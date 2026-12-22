@@ -233,6 +233,13 @@ function GscWhileRunning({ id, report, result }: { id: string; report: DeepRepor
 
 async function FinishedReport({ id, report, gscResult }: { id: string; report: DeepReport; gscResult?: string }) {
   const a = report.analysis;
+  if (report.unchanged) {
+    return (
+      <p className="rounded-2xl border border-line bg-surface p-6 text-muted">
+        We went over {report.domain} again and no page had changed, so the previous report still stands.
+      </p>
+    );
+  }
   if (report.robotsBlocked || !a) {
     return (
       <p className="rounded-2xl border border-line bg-surface p-6 text-muted">

@@ -1,10 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { setMarkAction } from "@/app/monitor/actions";
+import { verificationOf, type CheckView, type CheckViews } from "@/lib/monitoring/check-view";
 import { MAX_REASON, type Mark, type MarkInput, type Marks } from "@/lib/monitoring/mark-types";
 import { PageItem, PagesToReview, type ReviewPage } from "./deep-pages";
 import { Badge, Chevron, Label, PRIORITY_LABELS } from "./deep-report-parts";
+import { TONE } from "./monitor-history";
 import { MarkButton, MarkChoice } from "./mark-button";
 
 export type BoardAction = {
@@ -29,6 +31,9 @@ export function MonitorBoard({
   actions,
   otherPages,
   marks: initial,
+  checks: initialChecks = {},
+  verifying = false,
+  welcome = false,
   update,
   lossNote,
   demo = false,
@@ -39,13 +44,26 @@ export function MonitorBoard({
   /** Flagged pages that no action deals with. */
   otherPages: ReviewPage[];
   marks: { actions: Marks; pages: Marks };
+  /** What our last check of each ticked action found. */
+  checks?: CheckViews;
+  /** Ticked actions are checked on their own: only then do we say that one is queued. */
+  verifying?: boolean;
+  /** The site just started from its Deep Report: say what to do next, until a first action is ticked. */
+  welcome?: boolean;
   update?: string;
   lossNote?: string;
   /** Sample board on the /monitoring page: ticks are shown but never saved. */
   demo?: boolean;
 }) {
   const [marks, setMarks] = useState(initial);
+  const [checks, setChecks] = useState(initialChecks);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // Shown at once, then saved. A change that can't be saved goes back to what it was.
   async function mark(input: MarkInput) {
@@ -58,13 +76,31 @@ export function MonitorBoard({
         return { ...all, [list]: next };
       });
     const before = marks[list][input.ref];
+    // A new answer starts over: what we found about the previous one no longer counts.
+    const putCheck = (c: CheckView | undefined) => {
+      if (input.kind !== "action") return;
+      setChecks((all) => {
+        const next = { ...all };
+        if (c) next[input.ref] = c;
+        else delete next[input.ref];
+        return next;
+      });
+    };
+    const checkBefore = checks[input.ref];
     put(input.status ? { status: input.status, reason: input.reason ?? null } : undefined);
+    putCheck(undefined);
     setError(null);
-    if (demo) return;
-    const failed = await setMarkAction(siteId, input).catch(() => "Network error. Please try again.");
+    setNotice(null);
+    const failed = demo ? null : await setMarkAction(siteId, input).catch(() => "Network error. Please try again.");
     if (failed) {
       put(before);
+      putCheck(checkBefore);
       setError(failed);
+      return;
+    }
+    const action = input.kind === "action" && input.status === "done" ? actions.find((a) => a.id === input.ref) : undefined;
+    if (action && verificationOf(action.pages.map((p) => p.url), marks.pages, undefined, verifying)?.state === "queued") {
+      setNotice("Queued for verification. The result will show up on this action.");
     }
   }
 
@@ -76,6 +112,8 @@ export function MonitorBoard({
     number: i + 1,
     mark: marks.actions[a.id],
     pageMarks: marks.pages,
+    check: checks[a.id],
+    verifying,
     lossNote,
     onMark: mark,
   }));
@@ -101,6 +139,13 @@ export function MonitorBoard({
           </div>
         )}
       </div>
+
+      {welcome && actions.length > 0 && !Object.keys(marks.actions).length && (
+        <p role="status" className="mt-5 rounded-2xl border border-emerald-600/30 bg-emerald-500/10 px-4 py-3 text-sm">
+          <span className="font-semibold">Your Deep Report is loaded.</span> Mark actions as done
+          {verifying ? " and we'll check them." : " as you go."}
+        </p>
+      )}
 
       <section id="action-plan" className="mt-5 scroll-mt-4">
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>
@@ -133,6 +178,14 @@ export function MonitorBoard({
       </p>
       )}
 
+      {notice && !error && (
+        <p
+          role="status"
+          className="fixed inset-x-4 bottom-18 z-20 lg:bottom-4 mx-auto w-fit max-w-md rounded-xl bg-foreground px-4 py-3 text-center text-sm font-medium text-background shadow-lg print:hidden"
+        >
+          {notice}
+        </p>
+      )}
       {error && (
         <p
           role="alert"
@@ -153,6 +206,8 @@ type ActionProps = {
   number: number;
   mark?: Mark;
   pageMarks: Marks;
+  check?: CheckView;
+  verifying: boolean;
   lossNote?: string;
   onMark: (input: MarkInput) => void;
 };
@@ -271,8 +326,13 @@ function ActionPanes({ rows }: { rows: ActionProps[] }) {
 }
 
 /** Pages and effort, or what the owner answered. */
-function ActionMeta({ action: a, mark, pageMarks }: ActionProps) {
-  if (mark) return <span className="text-xs text-muted">{mark.status === "done" ? "You marked it done" : "You said it doesn't apply"}</span>;
+function ActionMeta({ action: a, mark, pageMarks, check, verifying }: ActionProps) {
+  if (mark?.status === "not_applicable") return <span className="text-xs text-muted">You said it doesn&apos;t apply</span>;
+  if (mark) {
+    const v = verificationOf(a.pages.map((p) => p.url), pageMarks, check, verifying);
+    if (!v) return <span className="text-xs text-muted">You marked it done</span>;
+    return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[v.tone]}`}>{v.label}</span>;
+  }
   const total = a.pages.length;
   const ticked = a.pages.filter((p) => pageMarks[p.url]).length;
   return (
@@ -288,9 +348,10 @@ function ActionMeta({ action: a, mark, pageMarks }: ActionProps) {
 }
 
 /** The owner's answer, then what to do, why, and the pages. */
-function ActionDetail({ action: a, mark, pageMarks, lossNote, onMark }: ActionProps) {
+function ActionDetail({ action: a, mark, pageMarks, check, verifying, lossNote, onMark }: ActionProps) {
   const [asking, setAsking] = useState(false);
   const fieldId = useId();
+  const verification = mark?.status === "done" ? verificationOf(a.pages.map((p) => p.url), pageMarks, check, verifying) : null;
   const set = (status: MarkInput["status"], reason?: string) => {
     setAsking(false);
     onMark({ kind: "action", ref: a.id, status, reason });
@@ -304,6 +365,11 @@ function ActionDetail({ action: a, mark, pageMarks, lossNote, onMark }: ActionPr
           // "Doesn't apply" asks why before it is saved.
           onPick={(status) => (status === "not_applicable" ? setAsking(true) : set(status))}
         />
+        {verification && !asking && (
+          <p className="mt-3 max-w-[72ch] text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">
+            <span className="font-semibold text-foreground">{verification.label}.</span> {verification.detail}
+          </p>
+        )}
         {mark?.reason && !asking && <p className="mt-2 text-sm text-muted">Your reason: “{mark.reason}”</p>}
         {asking && (
           <form

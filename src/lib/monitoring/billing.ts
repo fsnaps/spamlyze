@@ -29,6 +29,7 @@ import { addSite, customersCol, emailKey, isLive, subscriptionsFor, syncSubscrip
 export const billingDeps = { stripe };
 
 import { monitoringEnabled } from "./config";
+import { sendWelcome } from "./welcome-email";
 export { monitoringEnabled };
 
 const PRICE_ENV: Record<MonitoringPlanId, string> = {
@@ -200,6 +201,7 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<boole
     const pct = Number(snap.metadata.firstMonthPercentOff) || 0;
     const first = pct ? discountedCents(plan.priceCents, pct) : plan.priceCents;
     await Promise.all([
+      snap.metadata.email ? sendWelcome(snap.metadata.email, plan, domain) : null,
       track({ monitoringSubscribed: 1, revenueCents: first }),
       notifyAdmin(
         "deep",

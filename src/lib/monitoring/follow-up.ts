@@ -4,7 +4,7 @@ import { createFollowUpReport, deleteUnstartedReport, getDeepReport, startSubscr
 import type { DeepReport } from "@/lib/deep/types";
 import { deepIdOf, sitesCol, type MonitoredSite } from "./store";
 
-// Follow-up Deep Report of a followed site, started by an admin. Each one costs real Claude credits.
+// Follow-up Deep Report of a followed site, started by an admin or by auto-follow-ups.ts. Each one costs real Claude credits.
 
 export class FollowUpError extends Error {}
 
@@ -20,9 +20,9 @@ export async function followUpBase(siteId: string): Promise<{ site: MonitoredSit
 }
 
 /** Starts the follow-up and returns its id. One at a time per site. */
-export async function startFollowUp(siteId: string): Promise<string> {
+export async function startFollowUp(siteId: string, followUp?: DeepReport["followUp"]): Promise<string> {
   const { site, deepId, report } = await followUpBase(siteId);
-  const id = await createFollowUpReport(siteId, deepId, report, site.maxPages);
+  const id = await createFollowUpReport(siteId, deepId, report, site.maxPages, followUp);
   const ref = sitesCol().doc(siteId);
   const free = await db().runTransaction(async (tx) => {
     const last = (await tx.get(ref)).get("followUpDeepId") as string | undefined;

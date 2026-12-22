@@ -12,7 +12,7 @@ import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPage
 import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 import { offerHours } from "@/lib/monitoring/plans";
-import { recordSpend } from "@/lib/monitoring/spend";
+import { followUpCostUsd, monthSpendUsd, recordSpend, siteBudgetUsd } from "@/lib/monitoring/spend";
 import { contentPrint } from "./print";
 import { enqueueDeepStep } from "./tasks";
 import { gscEnabled } from "@/lib/gsc/oauth";
@@ -147,6 +147,38 @@ async function unchangedVerdicts(previousDeepId: string, pages: DeepPage[], note
   return kept;
 }
 
+/**
+ * An automatic follow-up, once its pages are loaded and before any Claude call: ends it when nothing changed
+ * since the previous report (unless a Google update is the reason to look again), and holds it when reading
+ * the changed pages could take the site past its monthly budget. Null: go on.
+ */
+async function endFollowUpEarly(id: string, r: DeepReport & { followUp: NonNullable<DeepReport["followUp"]>; siteId: string; previousDeepId: string }): Promise<Patch | null> {
+  const [previous, pages, notes] = await Promise.all([getDeepReport(r.previousDeepId), getDeepPages(id), followedPageNotes(r.siteId)]);
+  const same = await unchangedVerdicts(r.previousDeepId, pages);
+  const gone = (x: DeepReport | null) => (x?.crawlErrors?.http_404 ?? 0) + (x?.crawlErrors?.http_410 ?? 0);
+  // Only a site reviewed in full tells which pages left it: a sample moves on its own.
+  const listed = new Set((r.urls ?? []).map(pageKey));
+  const wholeSite = listed.size < maxPagesOf(r);
+  const removed = gone(r) > gone(previous) || (wholeSite && (previous?.urls ?? []).some((u) => !listed.has(pageKey(u))));
+  if (r.followUp.reason !== "update" && same.size === pages.length && !removed) {
+    return { status: "done", phase: "done", unchanged: true, finishedAt: FieldValue.serverTimestamp() };
+  }
+  // Pages the owner left a note on are read again even when they didn't change.
+  const toRead = pages.filter((p) => !same.has(p.index) || notes.has(pageKey(p.url))).length;
+  const [spent, cost] = [await monthSpendUsd(r.siteId), followUpCostUsd(toRead)];
+  if (spent + cost <= siteBudgetUsd()) return null;
+  await notifyAdmin(
+    "deep",
+    `Monitoring: follow-up of ${r.domain} on hold`,
+    [
+      `${toRead} of ${pages.length} pages to read again: about $${cost.toFixed(2)} in Claude calls, with $${spent.toFixed(2)} already spent this month (budget $${siteBudgetUsd().toFixed(2)}).`,
+      "Nothing was sent to Claude and the customer keeps their current report. The follow-up button on the admin page runs it anyway.",
+    ],
+    `${site.url}/admin/monitoring`,
+  );
+  return { status: "failed", error: "On hold: over the site's monthly budget." };
+}
+
 /** What we know about a followed site (monitoring/memory.ts), loaded lazily: that module imports this one. */
 async function followedSiteMemory(siteId: string) {
   return (await import("@/lib/monitoring/memory")).siteMemory(siteId);
@@ -160,7 +192,7 @@ async function followedPageNotes(siteId: string) {
  * A new analysis of a Monitoring site. The previous report stays as it is; the new one starts from its
  * plan, so actions keep their ids, and from its Search Console data. Started with startSubscriberReport.
  */
-export async function createFollowUpReport(siteId: string, previousDeepId: string, previous: DeepReport, maxPages: number): Promise<string> {
+export async function createFollowUpReport(siteId: string, previousDeepId: string, previous: DeepReport, maxPages: number, followUp?: DeepReport["followUp"]): Promise<string> {
   const id = await createSubscriberReport(new URL(previous.inputUrl), maxPages);
   await reports()
     .doc(id)
@@ -168,6 +200,7 @@ export async function createFollowUpReport(siteId: string, previousDeepId: strin
       siteId,
       previousDeepId,
       previousActions: previous.analysis?.actions ?? [],
+      ...(followUp ? { followUp } : {}),
       ...(previous.private ? { private: true } : {}),
       ...(previous.hitAnswer ? { hitAnswer: previous.hitAnswer } : {}),
       ...(previous.gsc ? { gsc: previous.gsc, gscLosses: previous.gscLosses ?? [], gscMerged: true } : {}),
@@ -309,6 +342,9 @@ export async function restartDeepReport(id: string): Promise<boolean> {
     sitemapChallenged: reset,
     robotsBlocked: reset,
     error: reset,
+    pagesUnchanged: reset,
+    // It never had an analysis: this run is the one that delivers it.
+    ...(r.unchanged ? { unchanged: reset, finishedAt: reset } : {}),
     rerunAt: FieldValue.serverTimestamp(),
   });
   await enqueueDeepStep(id, 0);
@@ -420,18 +456,27 @@ export async function runStep(id: string): Promise<DeepReport | null> {
     write.update(ref, {
       ...patch,
       leaseUntil: 0,
-      error: FieldValue.delete(),
+      // Set by a follow-up put on hold.
+      error: patch.error ?? FieldValue.delete(),
       ...(report.outageSince ? { outageSince: FieldValue.delete(), outagePauses: FieldValue.delete(), retryAt: FieldValue.delete() } : {}),
     });
     // A follow-up replaces the report on the customer's dashboard only once it is complete.
-    if (report.siteId && patch.status === "done" && !report.finishedAt && patch.robotsBlocked !== true) {
+    if (report.siteId && patch.status === "done" && !report.finishedAt && patch.robotsBlocked !== true && !patch.unchanged) {
       write.update(db().collection("monitoredSites").doc(report.siteId), { currentDeepId: id });
     }
     await write.commit();
     // What a follow-up cost counts toward its site's monthly budget (the automatic checks stop past it).
-    if (report.siteId && patch.status === "done" && !report.finishedAt) {
+    if (report.siteId && patch.status === "done" && !report.finishedAt && !patch.unchanged) {
       const usage = (await ref.get()).get("usage") as { input?: number; output?: number } | undefined;
       await recordSpend(report.siteId, { input: usage?.input ?? 0, output: usage?.output ?? 0 }, "report");
+    }
+    if (patch.robotsBlocked === true && report.followUp) {
+      await notifyAdmin(
+        "deep",
+        `Monitoring: ${report.domain} blocks our crawler`,
+        ["Its robots.txt stopped the follow-up. The customer keeps their current report: write to them."],
+        `${site.url}/admin/monitoring`,
+      );
     }
     if (patch.robotsBlocked === true && report.accountId) {
       await refund(id, report);
@@ -457,7 +502,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
               .then((messageId) => (messageId ? ref.update({ monitoringReminderId: messageId }) : null))
               .catch((err) => console.error("monitoring reminder failed", err))
           : null,
-        track({ deepDone: 1 }),
+        patch.unchanged ? null : track({ deepDone: 1 }),
         report.accountId && patch.robotsBlocked !== true ? queueReportEvent(id, report.accountId, "report.done") : null,
       ]);
     }
@@ -492,6 +537,8 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       ...(failed ? { status: "failed", retryAt: FieldValue.delete(), outageSince: FieldValue.delete(), outagePauses: FieldValue.delete() } : {}),
     });
     if (failed) {
+      // What it cost before failing counts toward the site's budget too.
+      if (report.siteId && report.usage) await recordSpend(report.siteId, report.usage, "report");
       await refund(id, report);
       await Promise.all([
         report.accountId ? queueReportEvent(id, report.accountId, "report.failed") : null,
@@ -679,6 +726,10 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
 
   async analyze(id, r) {
     const cursor = r.analyzeCursor ?? 0;
+    const { followUp, siteId, previousDeepId } = r;
+    if (followUp && siteId && previousDeepId && !followUp.cleared && !r.rerunAt) {
+      return (await endFollowUpEarly(id, { ...r, followUp, siteId, previousDeepId })) ?? { "followUp.cleared": true };
+    }
     const limit = JUDGE_BATCH * judgeBatchesPerStep(r);
     const [homeSnap, snap] = await Promise.all([
       pagesOf(id).doc("0").get(),

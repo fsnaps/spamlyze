@@ -119,7 +119,7 @@ env:
   # Update emails sent on their own after the automatic checks, only when there is something new
   # (never sooner than MONITORING_EMAIL_MIN_HOURS after the previous one). "false" = admin sends them.
   - variable: MONITORING_AUTO_EMAILS
-    value: "false"
+    value: "true"
     availability:
       - RUNTIME
   - variable: MONITORING_EMAIL_MIN_HOURS
@@ -131,7 +131,7 @@ env:
   # src/lib/monitoring/auto-follow-ups.ts, same budget as below. Needs MONITORING_AUTO_CHECKS.
   # "false" = only the admin button runs them.
   - variable: MONITORING_AUTO_FOLLOW_UPS
-    value: "false"
+    value: "true"
     availability:
       - RUNTIME
   - variable: MONITORING_RECHECK_HOURS

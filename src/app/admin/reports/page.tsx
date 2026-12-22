@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
+import Form from "next/form";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Timestamp } from "firebase-admin/firestore";
+import { AdminPage, AdminSkeleton } from "../ui";
 import { db } from "@/lib/firebase-admin";
 import { Badge, GscBadge, HitBadge } from "../badges";
 import { RerunDeepButton } from "../rerun-deep-button";
+import { PendingDot } from "../nav";
+import { SubmitButton } from "../submit-button";
+import { INPUT } from "../ui";
 
 export const metadata: Metadata = { title: "Admin · All reports", robots: { index: false, follow: false } };
 
@@ -78,17 +84,11 @@ function deepKind(d: Snap): Kind {
 
 export default function ReportsPage({ searchParams }: PageProps<"/admin/reports">) {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">All reports</h1>
-        <a href="/admin" className="text-sm text-muted underline">
-          ← Stats
-        </a>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+    <AdminPage title="All reports" wide>
+      <Suspense fallback={<AdminSkeleton rows={10} />}>
         <Reports searchParams={searchParams} />
       </Suspense>
-    </main>
+    </AdminPage>
   );
 }
 
@@ -238,33 +238,38 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
         Times in UTC. Reads the latest {WINDOW} Quick Checks and {WINDOW} Deep Reports; a search on a full domain (example.com) also finds older ones.
       </p>
 
-      <form action="/admin/reports" className="mt-6 flex flex-wrap gap-2">
+      <Form action="/admin/reports" className="mt-5 flex gap-2">
         {typeParam && <input type="hidden" name="type" value={typeParam} />}
         <input
           name="q"
           defaultValue={q}
           placeholder="Search a domain or an email"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+          type="search"
+          enterKeyHint="search"
+          className={`min-w-0 flex-1 rounded-lg bg-surface px-3 py-2 sm:py-2 ${INPUT}`}
         />
-        <button className="rounded-lg border border-line px-4 py-2 text-sm">Search</button>
+        <SubmitButton pendingLabel="Search" className="shrink-0 rounded-lg border border-line px-4 py-2 text-sm">
+          Search
+        </SubmitButton>
         {q && (
-          <a href={link({ q: null })} className="self-center text-sm text-muted underline">
+          <Link href={link({ q: null })} className="shrink-0 self-center text-sm text-muted underline">
             Clear
-          </a>
+          </Link>
         )}
-      </form>
+      </Form>
 
-      <nav className="mt-4 flex flex-wrap gap-2 text-sm">
+      <nav className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
         {chips.map(([value, label, n]) => {
           const active = value === typeParam || (!value && !wanted);
           return (
-            <a
+            <Link
               key={label}
               href={link({ type: value || null })}
-              className={`rounded-full border px-3 py-1 ${active ? "border-accent bg-accent/10 font-medium" : "border-line text-muted"}`}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 sm:py-1 ${active ? "border-accent bg-accent/10 font-medium" : "border-line text-muted"}`}
             >
               {label} <span className="tabular-nums">{n}</span>
-            </a>
+              <PendingDot />
+            </Link>
           );
         })}
       </nav>
@@ -282,7 +287,7 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
           {shown.map((r) => (
             <li
               key={`${r.kind}:${r.id}`}
-              className="flex flex-col gap-1 px-4 py-3 md:grid md:grid-cols-[10rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_minmax(0,13rem)] md:items-start md:gap-3"
+              className="flex flex-col gap-1 px-3.5 py-3 sm:px-4 md:grid md:grid-cols-[10rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_minmax(0,13rem)] md:items-start md:gap-3"
             >
               <span>
                 <Badge label={KINDS[r.kind]} cls={KIND_CLS[r.kind]} />
@@ -296,16 +301,16 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
                   {r.rerun && <RerunDeepButton id={r.id} />}
                 </span>
               </span>
-              <span className="text-muted tabular-nums">{when(r.at)}</span>
-              <span className="tabular-nums">
-                <span className="text-muted md:hidden">Score / status: </span>
-                {r.score}
+              {/* One line on a phone (date · score · pages), three columns from md up. */}
+              <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums md:contents md:text-sm">
+                <span className="text-muted">{when(r.at)}</span>
+                <span>{r.score}</span>
+                <span>
+                  {r.pages}
+                  {r.pages !== "–" && <span className="text-muted md:hidden"> pages</span>}
+                </span>
               </span>
-              <span className="tabular-nums">
-                <span className="text-muted md:hidden">Pages: </span>
-                {r.pages}
-              </span>
-              <span className="min-w-0 break-all text-muted">{r.who || "–"}</span>
+              <span className={`min-w-0 break-all text-xs text-muted md:text-sm ${r.who ? "" : "max-md:hidden"}`}>{r.who || "–"}</span>
             </li>
           ))}
           {!shown.length && <li className="px-4 py-6 text-muted">No report found.</li>}
@@ -315,17 +320,19 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
       {pages > 1 && (
         <nav className="mt-4 flex flex-wrap items-center gap-3 text-sm">
           {current > 1 && (
-            <a href={link({ page: current - 1 })} className="text-accent underline">
+            <Link href={link({ page: current - 1 })} className="inline-flex items-center gap-1.5 py-1 text-accent underline">
               ← Newer
-            </a>
+              <PendingDot />
+            </Link>
           )}
           <span className="text-muted tabular-nums">
             Page {current} of {pages} · {filtered.length} reports
           </span>
           {current < pages && (
-            <a href={link({ page: current + 1 })} className="text-accent underline">
+            <Link href={link({ page: current + 1 })} className="inline-flex items-center gap-1.5 py-1 text-accent underline">
               Older →
-            </a>
+              <PendingDot />
+            </Link>
           )}
         </nav>
       )}

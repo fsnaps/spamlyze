@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Timestamp } from "firebase-admin/firestore";
+import { AdminPage, AdminSkeleton, INPUT, Tile, TILE_GRID } from "../ui";
+import { SubmitButton } from "../submit-button";
 import { db } from "@/lib/firebase-admin";
 import { accounts, type ApiAccount } from "@/lib/api/accounts";
 import { apiEnabled } from "@/lib/api/config";
@@ -24,27 +26,11 @@ const ago = (t: Timestamp | null | undefined) => {
 
 export default function ApiAdminPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">API</h1>
-        <a href="/admin" className="text-sm text-muted underline">
-          ← Stats
-        </a>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+    <AdminPage title="API" wide>
+      <Suspense fallback={<AdminSkeleton tiles={8} rows={4} />}>
         <ApiDashboard />
       </Suspense>
-    </main>
-  );
-}
-
-function Tile({ label, value, hint, warn }: { label: string; value: string; hint?: string; warn?: boolean }) {
-  return (
-    <div className={`rounded-2xl border bg-surface p-5 ${warn ? "border-amber-500/60" : "border-line"}`}>
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-    </div>
+    </AdminPage>
   );
 }
 
@@ -136,7 +122,7 @@ async function ApiDashboard() {
         API is {apiEnabled() ? <strong>open to everyone</strong> : <strong>closed (beta accounts only)</strong>}. Last 30 days, UTC.
       </p>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={TILE_GRID}>
         <Tile label="Accounts" value={String(accts.length)} hint={`${accts.filter((a) => a.status === "suspended").length} suspended · ${accts.filter((a) => a.beta).length} beta`} />
         <Tile label="Active keys" value={String(active.length)} hint={`${keys.length - active.length} revoked`} />
         <Tile label="Prepaid balances" value={usd(balances)} hint="Credits sold but not used yet" />
@@ -161,7 +147,53 @@ async function ApiDashboard() {
       </div>
 
       <h2 className="mt-12 text-xl font-semibold">Accounts</h2>
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-surface">
+      {/* Phone: one card per account. */}
+      <ul className="mt-4 space-y-2 md:hidden">
+        {accts.map((a) => {
+          const ks = keysByAccount.get(a.id) ?? [];
+          const last = ks.map((k) => k.lastUsedAt).filter(Boolean).sort((x, y) => y!.toMillis() - x!.toMillis())[0];
+          const spent = spentToday.get(a.id) ?? 0;
+          const m = margin30.get(a.id) ?? { billed: 0, costCents: 0 };
+          return (
+            <li key={a.id} className="rounded-2xl border border-line bg-surface p-3.5 text-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium">{a.name}</p>
+                  <p className="break-all text-xs text-muted">{a.email}</p>
+                </div>
+                <p className="shrink-0 text-lg font-semibold tabular-nums">{usd(a.balanceCents ?? 0)}</p>
+              </div>
+              {(a.status === "suspended" || a.beta) && (
+                <p className="mt-1">
+                  {a.status === "suspended" && <Badge tone="red">suspended</Badge>}
+                  {a.beta && <Badge tone="grey">beta</Badge>}
+                </p>
+              )}
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
+                <dt className="text-muted">Today / cap</dt>
+                <dd>
+                  {usd(spent)} / {usd(a.dailySpendCapCents ?? 0)}
+                  {spent >= (a.dailySpendCapCents ?? 0) * 0.8 && spent > 0 && <Badge tone="amber">near cap</Badge>}
+                </dd>
+                <dt className="text-muted">30 d billed / Claude</dt>
+                <dd>
+                  {usd(m.billed)} / {usd(m.costCents)}
+                  {m.billed > 0 && m.costCents > m.billed * 0.5 && <Badge tone="amber">low margin</Badge>}
+                </dd>
+                <dt className="text-muted">Keys</dt>
+                <dd>{ks.filter((k) => !k.revokedAt).length} active</dd>
+                <dt className="text-muted">Last used</dt>
+                <dd>{ago(last)}</dd>
+              </dl>
+              <div className="mt-3 border-t border-line pt-3">
+                <AccountActions account={a} />
+              </div>
+            </li>
+          );
+        })}
+        {!accts.length && <li className="text-sm text-muted">No API account yet.</li>}
+      </ul>
+      <div className="mt-4 hidden overflow-x-auto rounded-2xl border border-line bg-surface md:block">
         <table className="w-full text-sm tabular-nums">
           <thead className="text-left text-muted">
             <tr>
@@ -204,17 +236,7 @@ async function ApiDashboard() {
                   <td className="px-4 py-2">{ks.filter((k) => !k.revokedAt).length} active</td>
                   <td className="px-4 py-2">{ago(last)}</td>
                   <td className="px-4 py-2">
-                    <form action={addCreditsAction} className="flex flex-wrap items-center gap-1">
-                      <input type="hidden" name="accountId" value={a.id} />
-                      <input name="usd" type="number" min="1" max="5000" step="1" placeholder="$" required className="w-16 rounded border border-line bg-transparent px-1 py-0.5" />
-                      <input name="note" placeholder="note" className="w-24 rounded border border-line bg-transparent px-1 py-0.5" />
-                      <button className="rounded border border-line px-2 py-0.5">Add credits</button>
-                    </form>
-                    <form action={setAccountStatusAction} className="mt-1">
-                      <input type="hidden" name="accountId" value={a.id} />
-                      <input type="hidden" name="status" value={a.status === "suspended" ? "active" : "suspended"} />
-                      <button className="text-xs text-muted underline">{a.status === "suspended" ? "Reactivate" : "Suspend all keys"}</button>
-                    </form>
+                    <AccountActions account={a} />
                   </td>
                 </tr>
               );
@@ -232,7 +254,36 @@ async function ApiDashboard() {
 
       <h2 className="mt-12 text-xl font-semibold">Keys</h2>
       <p className="mt-1 text-sm text-muted">Only a hash of each key is stored. Hover a badge for details.</p>
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-surface">
+      <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface text-sm md:hidden">
+        {keys.map((k) => {
+          const ips = Object.values(k.ips ?? {}).filter((t) => Date.now() - t.toMillis() < 30 * DAY).length;
+          return (
+            <li key={k.keyId} className={`px-3.5 py-3 ${k.revokedAt ? "opacity-60" : ""}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <code className="text-xs">{k.hint}</code>
+                  <p className="text-xs text-muted">
+                    {k.name ? `${k.name} · ` : ""}
+                    {names.get(k.accountId) ?? k.accountId}
+                  </p>
+                </div>
+                {!k.revokedAt && <RevokeButton keyId={k.keyId} hint={k.hint} />}
+              </div>
+              <p className="mt-1.5">
+                {keyFlags(k).map((f) => (
+                  <Badge key={f.label} tone={f.tone} title={f.title}>{f.label}</Badge>
+                ))}
+              </p>
+              <p className="mt-1 text-xs text-muted tabular-nums">
+                Used {ago(k.lastUsedAt)}
+                {k.lastUsedIp ? ` from ${k.lastUsedIp}` : ""} · {ips} IP{ips === 1 ? "" : "s"} in 30 d · created {k.createdAt?.toDate().toISOString().slice(0, 10)}
+              </p>
+            </li>
+          );
+        })}
+        {!keys.length && <li className="px-3.5 py-6 text-muted">No key yet.</li>}
+      </ul>
+      <div className="mt-4 hidden overflow-x-auto rounded-2xl border border-line bg-surface md:block">
         <table className="w-full text-sm tabular-nums">
           <thead className="text-left text-muted">
             <tr>
@@ -267,12 +318,7 @@ async function ApiDashboard() {
                   </td>
                   <td className="px-4 py-2 text-xs">{k.createdAt?.toDate().toISOString().slice(0, 10)}</td>
                   <td className="px-4 py-2">
-                    {!k.revokedAt && (
-                      <form action={revokeKeyAction}>
-                        <input type="hidden" name="keyId" value={k.keyId} />
-                        <button className="rounded border border-red-500/40 px-2 py-0.5 text-xs text-red-700 dark:text-red-300">Revoke</button>
-                      </form>
-                    )}
+                    {!k.revokedAt && <RevokeButton keyId={k.keyId} hint={k.hint} />}
                   </td>
                 </tr>
               );
@@ -289,9 +335,9 @@ async function ApiDashboard() {
       <h2 className="mt-12 text-xl font-semibold">Latest API Quick Checks</h2>
       <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface text-sm">
         {apiChecks.map((c) => (
-          <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2">
-            <a href={`/report/${c.id}`} className="min-w-0 truncate text-accent underline">{c.get("domain")}</a>
-            <span className="shrink-0 text-muted tabular-nums">
+          <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2">
+            <a href={`/report/${c.id}`} className="min-w-0 break-all text-accent underline">{c.get("domain")}</a>
+            <span className="text-xs text-muted tabular-nums sm:text-sm">
               {names.get(c.get("accountId")) ?? c.get("accountId")} · {c.get("analysis.riskScore") ?? "–"}/100 ·{" "}
               {c.get("createdAt")?.toDate().toISOString().slice(0, 16).replace("T", " ")}
             </span>
@@ -300,5 +346,48 @@ async function ApiDashboard() {
         {!apiChecks.length && <li className="px-4 py-6 text-muted">None yet.</li>}
       </ul>
     </>
+  );
+}
+
+/** Add credits and suspend / reactivate: one form each, with a spinner while it saves. */
+function AccountActions({ account: a }: { account: ApiAccount & { id: string } }) {
+  const suspended = a.status === "suspended";
+  return (
+    <>
+      <form action={addCreditsAction} className="flex flex-wrap items-center gap-1.5">
+        <input type="hidden" name="accountId" value={a.id} />
+        <input name="usd" type="number" inputMode="numeric" min="1" max="5000" step="1" placeholder="$" required className={`w-20 ${INPUT}`} />
+        <input name="note" placeholder="note" className={`w-28 min-w-0 flex-1 md:flex-none ${INPUT}`} />
+        <SubmitButton pendingLabel="Adding…" className="rounded border border-line px-2.5 py-1.5 text-sm md:py-0.5">
+          Add credits
+        </SubmitButton>
+      </form>
+      <form action={setAccountStatusAction} className="mt-2 md:mt-1">
+        <input type="hidden" name="accountId" value={a.id} />
+        <input type="hidden" name="status" value={suspended ? "active" : "suspended"} />
+        <SubmitButton
+          pendingLabel="Saving…"
+          confirm={suspended ? undefined : `Suspend every key of ${a.name}? Their API calls stop at once.`}
+          className="py-1 text-xs text-muted underline md:py-0"
+        >
+          {suspended ? "Reactivate" : "Suspend all keys"}
+        </SubmitButton>
+      </form>
+    </>
+  );
+}
+
+function RevokeButton({ keyId, hint }: { keyId: string; hint: string }) {
+  return (
+    <form action={revokeKeyAction}>
+      <input type="hidden" name="keyId" value={keyId} />
+      <SubmitButton
+        pendingLabel="Revoking…"
+        confirm={`Revoke key ${hint}? This can't be undone.`}
+        className="shrink-0 rounded border border-red-500/40 px-2.5 py-1.5 text-xs text-red-700 md:px-2 md:py-0.5 dark:text-red-300"
+      >
+        Revoke
+      </SubmitButton>
+    </form>
   );
 }

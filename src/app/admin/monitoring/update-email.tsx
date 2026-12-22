@@ -21,7 +21,7 @@ export function UpdateEmail({ siteId, to, subject: draftSubject, body: draftBody
     setBusy(false);
   }
   const input = { siteId, subject, body, facts };
-  const field = "mt-1 w-full rounded border border-line bg-background px-3 py-2 text-sm";
+  const field = "mt-1 w-full rounded border border-line bg-background px-3 py-2 text-base sm:text-sm";
 
   return (
     <details className="mt-1">
@@ -75,7 +75,7 @@ export function UpdateEmail({ siteId, to, subject: draftSubject, body: draftBody
           {error}
         </p>
       )}
-      {html && <iframe title="Email preview" sandbox="" srcDoc={html} className="mt-3 h-[40rem] w-full rounded border border-line bg-white" />}
+      {html && <iframe title="Email preview" sandbox="" srcDoc={html} className="mt-3 h-[32rem] w-full rounded sm:h-[40rem] border border-line bg-white" />}
     </details>
   );
 }

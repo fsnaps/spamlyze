@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinning } from "../submit-button";
 import { useState, useTransition } from "react";
 import { saveMemoryNoteAction } from "./actions";
 
@@ -17,7 +18,7 @@ export function MemoryNote({ siteId, note, max }: { siteId: string; note: string
         rows={3}
         onChange={(e) => setText(e.target.value)}
         placeholder="Recipe blog in French; the owner keeps short category pages on purpose…"
-        className="w-full rounded border border-line bg-background p-2 text-sm"
+        className="w-full rounded border border-line bg-background p-2 text-base sm:text-sm"
       />
       <button
         disabled={pending || text === saved}
@@ -28,9 +29,9 @@ export function MemoryNote({ siteId, note, max }: { siteId: string; note: string
             if (!err) setSaved(text);
           })
         }
-        className="rounded border border-line px-3 py-1 text-sm disabled:opacity-50"
+        className="rounded border border-line px-3 py-1.5 text-sm disabled:opacity-50 sm:py-1"
       >
-        {pending ? "Saving…" : text === saved ? "Saved" : "Save note"}
+        {pending ? <Spinning>Saving…</Spinning> : text === saved ? "Saved" : "Save note"}
       </button>
       {error && <span className="ml-2 text-xs text-red-700 dark:text-red-300">{error}</span>}
     </div>

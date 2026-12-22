@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Timestamp } from "firebase-admin/firestore";
+import { AdminPage, AdminSkeleton } from "../ui";
 import { db } from "@/lib/firebase-admin";
 
 export const metadata: Metadata = { title: "Admin · Checkouts", robots: { index: false, follow: false } };
@@ -23,17 +24,11 @@ const REASONS: Record<string, string> = {
 
 export default function CheckoutsPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Checkouts</h1>
-        <a href="/admin" className="text-sm text-muted underline">
-          ← Stats
-        </a>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+    <AdminPage title="Checkouts">
+      <Suspense fallback={<AdminSkeleton rows={8} />}>
         <Lists />
       </Suspense>
-    </main>
+    </AdminPage>
   );
 }
 
@@ -66,7 +61,7 @@ async function Lists() {
     .slice(0, 50);
 
   return (
-    <div className="mt-8 space-y-12">
+    <div className="mt-6 space-y-10 sm:mt-8 sm:space-y-12">
       <section>
         <h2 className="text-xl font-semibold">Abandoned payments ({abandoned.length})</h2>
         <p className="mt-1 text-sm text-muted">
@@ -80,9 +75,9 @@ async function Lists() {
             const count = d.get("sitemapUrlCountAtCheckout") as number | null | undefined;
             const price = d.get("priceCents") as number | undefined;
             return (
-              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
-                <span className="min-w-0 truncate font-medium">{d.get("domain")}</span>
-                <span className="shrink-0 text-muted tabular-nums">
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2">
+                <span className="min-w-0 break-all font-medium">{d.get("domain")}</span>
+                <span className="text-xs text-muted tabular-nums sm:text-sm">
                   {later && (
                     <span className="mr-2 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                       bought later
@@ -105,9 +100,9 @@ async function Lists() {
           {blocks.empty && <li className="px-4 py-3 text-muted">None.</li>}
           {blocks.docs.map((b) => (
             <li key={b.id} className="px-4 py-2">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="min-w-0 truncate font-medium">{b.get("domain")}</span>
-                <span className="shrink-0 text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                <span className="min-w-0 break-all font-medium">{b.get("domain")}</span>
+                <span className="text-xs text-muted sm:text-sm">
                   {REASONS[b.get("reason")] ?? b.get("reason")}
                   {b.get("source") === "api" ? " · API" : ""} · {when(b.get("createdAt"))}
                 </span>

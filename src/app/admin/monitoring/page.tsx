@@ -19,24 +19,20 @@ import { FollowUpButton } from "./follow-up-button";
 import { MemoryNote } from "./memory-note";
 import { UpdateEmail } from "./update-email";
 
+import { AdminPage, AdminSkeleton } from "../ui";
+
 export const metadata: Metadata = { title: "Admin · Monitoring", robots: { index: false, follow: false } };
 
 const day = (t: FirebaseFirestore.Timestamp | null | undefined) => t?.toDate().toISOString().slice(0, 10) ?? "–";
 
 export default function MonitoringAdminPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
-        <a href="/admin" className="text-sm text-muted underline">
-          ← Stats
-        </a>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+    <AdminPage title="Monitoring">
+      <Suspense fallback={<AdminSkeleton rows={4} />}>
         <Subscribers />
         <AutoChecks />
       </Suspense>
-    </main>
+    </AdminPage>
   );
 }
 
@@ -53,7 +49,7 @@ async function Subscribers() {
       {!subs.length && <p className="text-muted">No subscribers yet.</p>}
       {subs.map((s, i) => (
         <section key={s.id}>
-          <h2 className="break-words text-xl font-semibold">{s.email}</h2>
+          <h2 className="break-all text-lg font-semibold sm:text-xl">{s.email}</h2>
           <p className="mt-1 text-sm text-muted">
             {s.plan} · {s.status}
             {s.cancelAtPeriodEnd ? " · cancels at period end" : ""} · {sites[i].length} of {s.sites} sites · since {day(s.startedAt)}
@@ -85,7 +81,7 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
   const active = site.status === "active";
   const draft = active ? draftUpdate(site, [...checks.values()], history, sent) : null;
   return (
-    <li id={`site-${site.id}`} className="scroll-mt-6 rounded-2xl border border-line bg-surface p-4 text-sm">
+    <li id={`site-${site.id}`} className="scroll-mt-6 rounded-2xl border border-line bg-surface p-3.5 text-sm sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="min-w-0 break-words text-base font-medium">
           {site.domain}

@@ -6,7 +6,9 @@ import { dailyLimit, getSettings, listItems, OUTREACH_POSTAL_LINE, outreachCronT
 import { discoverNowAction, pauseAction, recheckReadyAction, recheckSkippedAction, removeAction, sendNowAction } from "./actions";
 import { AddDomainsForm, ContactedForm, OneOffForm } from "./forms";
 import { CheckAllButton } from "./check-all-button";
-import { SubmitButton } from "./submit-button";
+import { SubmitButton } from "../submit-button";
+
+import { AdminPage, AdminSkeleton } from "../ui";
 
 export const metadata: Metadata = { title: "Admin · Outreach", robots: { index: false, follow: false } };
 
@@ -17,17 +19,11 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 /** ?to=…&subject=…&body=… prefills the one-off email form (nothing is sent until Send is clicked). */
 export default function OutreachPage({ searchParams }: { searchParams: Search }) {
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Outreach</h1>
-        <a href="/admin" className="text-sm text-muted underline">
-          ← Stats
-        </a>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+    <AdminPage title="Outreach">
+      <Suspense fallback={<AdminSkeleton tiles={4} rows={6} />}>
         <Queue searchParams={searchParams} />
       </Suspense>
-    </main>
+    </AdminPage>
   );
 }
 
@@ -53,7 +49,7 @@ async function Queue({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <div className="mt-6 grid gap-3 text-sm sm:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 sm:gap-3">
         <Stat label="Candidates" value={candidates.length} />
         <Stat label="Ready to send" value={ready.length} />
         <Stat label="Sent" value={by("sent").length} />
@@ -124,7 +120,11 @@ async function Queue({ searchParams }: { searchParams: Search }) {
         {ready.map((i) => (
           <details key={i.domain} className="rounded-xl border border-line bg-surface p-3 text-sm">
             <summary className="cursor-pointer">
-              <strong>{i.domain}</strong> · {i.pages?.toLocaleString("en-US")} pages · {i.perDay}/day · {i.email}
+              <strong className="break-all">{i.domain}</strong>
+              <span className="text-muted">
+                {" "}
+                · {i.pages?.toLocaleString("en-US")} pages · {i.perDay}/day · <span className="break-words">{i.email}</span>
+              </span>
             </summary>
             <p className="mt-2 text-xs text-muted">Subject: {i.subject}</p>
             <pre className="mt-2 whitespace-pre-wrap text-xs leading-relaxed">{i.body}</pre>
@@ -146,8 +146,8 @@ async function Queue({ searchParams }: { searchParams: Search }) {
           <div className="mt-3 space-y-2">
             {oneOffs.map((o) => (
               <details key={`${o.to}${o.at}`} className="rounded-xl border border-line bg-surface p-3 text-sm">
-                <summary className="cursor-pointer">
-                  <strong>{o.to}</strong> · {o.subject} · {when(o.at)} · {o.status}
+                <summary className="cursor-pointer break-words">
+                  <strong className="break-all">{o.to}</strong> · {o.subject} · {when(o.at)} · {o.status}
                   {o.error ? `: ${o.error}` : ""}
                 </summary>
                 <pre className="mt-2 whitespace-pre-wrap text-xs leading-relaxed">{o.body}</pre>
@@ -197,7 +197,7 @@ gcloud scheduler jobs create http outreach-send \\
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
+    <div className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
       <p className="text-xs text-muted">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
     </div>
@@ -207,7 +207,24 @@ function Stat({ label, value }: { label: string; value: number }) {
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   if (!rows.length) return <p className="mt-3 text-sm text-muted">None yet.</p>;
   return (
-    <div className="mt-3 overflow-x-auto rounded-2xl border border-line bg-surface">
+    <>
+      {/* Phone: first column as the title, the others underneath. */}
+      <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface text-sm sm:hidden">
+        {rows.map((r) => (
+          <li key={r[0]} className="px-3.5 py-2.5">
+            <p className="break-all font-medium">{r[0]}</p>
+            {r.slice(1).some(Boolean) && <p className="mt-0.5 break-words text-xs text-muted">{r.slice(1).filter(Boolean).join(" · ")}</p>}
+          </li>
+        ))}
+      </ul>
+      <TableWide head={head} rows={rows} />
+    </>
+  );
+}
+
+function TableWide({ head, rows }: { head: string[]; rows: string[][] }) {
+  return (
+    <div className="mt-3 hidden overflow-x-auto rounded-2xl border border-line bg-surface sm:block">
       <table className="w-full text-sm">
         <thead className="text-left text-muted">
           <tr>{head.map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr>

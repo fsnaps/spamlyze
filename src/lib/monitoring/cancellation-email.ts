@@ -29,7 +29,7 @@ ${p(question)}`,
     "Your cancellation is confirmed",
     `${p(`Your Monitoring subscription ends on <strong style="color:#1c1917">${day}</strong>. You won't be charged for another month.`)}
 ${p(`Until then nothing changes: your dashboard stays open and we keep following your sites. After that, your dashboard closes. ${reports}`)}
-${p(`Changed your mind? You can keep your subscription until that date from "Manage billing". ${question}`)}`,
+${p(`Changed your mind? Before that date, you can undo the cancellation from "Manage billing". ${question}`)}`,
     manage,
     "Manage my subscription",
   );

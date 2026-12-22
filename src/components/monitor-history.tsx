@@ -8,7 +8,7 @@ import { CHECK_STATUS, PAGE_RESULT, type HistoryEntry } from "@/lib/monitoring/h
 
 export type HistoryDay = { label: string; entries: HistoryEntry[] };
 
-const TONE: Record<string, string> = {
+export const TONE: Record<string, string> = {
   good: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   mid: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
   bad: "bg-red-500/10 text-red-700 dark:text-red-300",
@@ -81,7 +81,7 @@ function FullRun({ entry: e, demo }: { entry: Extract<HistoryEntry, { kind: "ful
       <div className="min-w-0">
         <p className="font-medium">
           {e.first ? "First full analysis" : "Full check"}
-          <span className="font-normal text-muted">{e.running ? " · in progress" : e.pages ? ` · ${e.pages.toLocaleString("en-US")} pages reviewed` : ""}</span>
+          <span className="font-normal text-muted">{e.running ? " · in progress" : e.unchanged ? " · no page changed since the one before" : e.pages ? ` · ${e.pages.toLocaleString("en-US")} pages reviewed` : ""}</span>
         </p>
         {e.score !== null && (
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
@@ -93,7 +93,7 @@ function FullRun({ entry: e, demo }: { entry: Extract<HistoryEntry, { kind: "ful
           </p>
         )}
       </div>
-      {!demo && (
+      {!demo && !e.unchanged && (
         <a href={`/deep/${e.id}`} className="shrink-0 underline underline-offset-4 hover:text-foreground">
           {e.running ? "See progress" : "Open report"}
         </a>

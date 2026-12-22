@@ -1,6 +1,6 @@
 import "server-only";
 import { checksFor } from "./checks";
-import { monitoringEnabled } from "./config";
+import { autoEmailsEnabled } from "./config";
 import { reportHistory } from "./follow-up";
 import { allMarks } from "./marks";
 import { sitesCol, type MonitoredSite } from "./store";
@@ -14,8 +14,6 @@ import { draftUpdate, sendUpdate, sentUpdates, UpdateError } from "./update-emai
 // Public copy rule: the email never says how often we check and never promises a result.
 
 export const AUTO_SENDER = "auto";
-
-export const autoEmailsEnabled = () => monitoringEnabled() && process.env.MONITORING_AUTO_EMAILS === "true";
 
 export const emailMinHours = () => {
   const n = Number(process.env.MONITORING_EMAIL_MIN_HOURS);

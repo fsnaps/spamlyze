@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { autoEmailsEnabled, emailMinHours } from "@/lib/monitoring/auto-updates";
-import { autoChecksEnabled, findDueChecks, lastAutoRun, monitoringChecksCronToken, recheckHours } from "@/lib/monitoring/auto-checks";
+import { findDueFollowUps, MAX_PER_MONTH, MIN_GAP_DAYS } from "@/lib/monitoring/auto-follow-ups";
+import { emailMinHours } from "@/lib/monitoring/auto-updates";
+import { findDueChecks, lastAutoRun, monitoringChecksCronToken, recheckHours } from "@/lib/monitoring/auto-checks";
 import { checksFor, type ActionCheck, type CheckStatus, type PageResult } from "@/lib/monitoring/checks";
-import { monitoringEnabled } from "@/lib/monitoring/config";
+import { autoChecksEnabled, autoEmailsEnabled, autoFollowUpsEnabled, monitoringEnabled } from "@/lib/monitoring/config";
 import { reportHistory } from "@/lib/monitoring/follow-up";
 import { allMarks } from "@/lib/monitoring/marks";
 import { isLive, sitesFor, subscriptionsCol, type MonitoredSite, type MonitoringSubscription } from "@/lib/monitoring/store";
@@ -108,7 +109,8 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
             <a href={`/deep/${r.id}`} className="text-accent underline">
               {day(r.finishedAt ?? r.createdAt)}
             </a>{" "}
-            {r.status === "done" && r.analysis ? `${r.analysis.riskScore}/100 (${r.analysis.riskLevel})` : r.status}
+            {r.status === "done" && r.analysis ? `${r.analysis.riskScore}/100 (${r.analysis.riskLevel})` : r.unchanged ? "no page changed, stopped before Claude" : r.status === "failed" && r.error ? `failed (${r.error})` : r.status}
+            {r.followUp ? <span className="text-muted"> · automatic: {r.followUp.detail}</span> : null}
             {r.pagesUnchanged ? <span className="text-muted"> · {r.pagesUnchanged} pages unchanged, verdict kept</span> : null}
           </li>
         ))}
@@ -161,7 +163,7 @@ async function SiteCard({ site }: { site: MonitoredSite & { id: string } }) {
 async function AutoChecks() {
   await connection();
   if (!monitoringEnabled()) return null;
-  const [{ due, overBudget }, last] = await Promise.all([findDueChecks(), lastAutoRun()]);
+  const [{ due, overBudget }, last, followUps] = await Promise.all([findDueChecks(), lastAutoRun(), findDueFollowUps()]);
   let token = "";
   try {
     token = monitoringChecksCronToken();
@@ -189,6 +191,25 @@ async function AutoChecks() {
           </span>
         ))}
         {overBudget.length > 0 && <span className="block text-amber-800 dark:text-amber-300">Over budget: {overBudget.join(", ")}</span>}
+      </p>
+      <p className="mt-3 text-muted">
+        Follow-up Deep Reports:{" "}
+        {autoFollowUpsEnabled() && autoChecksEnabled()
+          ? "started on their own"
+          : `started by hand (MONITORING_AUTO_FOLLOW_UPS${autoChecksEnabled() ? "" : " or MONITORING_AUTO_CHECKS"} is not "true")`}
+        . Due after a spam or core update, once enough fixes are confirmed, or when the last one is a month old; at least{" "}
+        {MIN_GAP_DAYS} days apart, at most {MAX_PER_MONTH} a month per site, within the same budget.
+      </p>
+      <p className="mt-2">
+        Follow-ups due now: {followUps.due.length}
+        {followUps.due.map((d) => (
+          <span key={d.siteId} className="block text-muted">
+            {d.domain}: {d.detail}
+          </span>
+        ))}
+        {followUps.overBudget.length > 0 && (
+          <span className="block text-amber-800 dark:text-amber-300">Over budget: {followUps.overBudget.map((s) => s.domain).join(", ")}</span>
+        )}
       </p>
       <p className="mt-3 text-muted">Cloud Scheduler job, one-time setup (every 15 minutes; a call does nothing while it is off):</p>
       <pre className="mt-2 overflow-x-auto rounded-xl border border-line bg-surface p-4 text-xs leading-relaxed">

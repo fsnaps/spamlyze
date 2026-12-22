@@ -8,6 +8,9 @@ export type DeepPhase = "discover" | "crawl" | "analyze" | "synthesize" | "done"
 /** waiting_for_search_console: an API report that starts once the owner connects Search Console. */
 export type DeepStatus = "awaiting_payment" | "waiting_for_search_console" | "running" | "done" | "failed";
 
+/** Why a follow-up started on its own. */
+export type FollowUpReason = "monthly" | "update" | "actions";
+
 export type DeepReport = {
   status: DeepStatus;
   phase: DeepPhase;
@@ -75,6 +78,16 @@ export type DeepReport = {
   siteId?: string;
   previousDeepId?: string;
   previousActions?: DeepAnalysis["actions"];
+  /** Set when the follow-up started on its own (monitoring/auto-follow-ups.ts). Absent: an admin started it. */
+  followUp?: {
+    reason: FollowUpReason;
+    /** For the admin: the update's name, or how many fixes were confirmed. */
+    detail: string;
+    /** The crawl was compared with the previous report, and the analysis is worth its cost. */
+    cleared?: boolean;
+  };
+  /** Automatic follow-up that found every page as it was: it ends there, with no analysis and no Claude call. */
+  unchanged?: boolean;
   accountId?: string;
   chargeRef?: string;
   /** Free test report started from /admin: no payment, nothing to refund. */

@@ -174,12 +174,12 @@ assert.equal(doc.sites, 1);
 assert.equal(doc.pagesPerSite, 500);
 assert.equal(doc.noGuarantee.version, "2026-12-15");
 assert.ok(doc.startedAt, "started");
-assert.equal(emails.length, 1, "admin told once");
+assert.deepEqual([...emails].sort(), ["Monitoring subscription: a@example.com · Monitoring", "Your Monitoring subscription is active"], "admin and customer told once");
 // Replays (webhook + redirect) change nothing.
 assert.equal(await payAndFire(sid), true);
 assert.equal(await fulfillFromRedirect("a@example.com", sid), true);
 assert.equal(await fulfillFromRedirect("someone@else.com", sid), false, "not their session");
-assert.equal(emails.length, 1, "still once");
+assert.equal(emails.length, 2, "still once");
 // One live subscription per email: changes go through the portal.
 await rejects(createMonitoringCheckout({ email: "a@example.com", planId: "trio", acceptedNoGuarantee: true }), 409);
 assert.match(await createPortalSession("a@example.com"), /^https:\/\/stripe\.test\/portal\/cus_/);
@@ -635,6 +635,106 @@ assert.doesNotMatch(readyHtml, /every \d|daily|weekly|guarantee/i, "no frequency
   assert.match(lastHtml(), /Fix B page/);
   assert.doesNotMatch(lastHtml(), /Fix A pages/, "already told");
   process.env.MONITORING_AUTO_EMAILS = "false";
+}
+
+// Follow-ups on their own: why one is due, the limits, and what the dashboard says of each ticked action.
+{
+  const { followUpDue, startDueFollowUps, findDueFollowUps } = await import("../src/lib/monitoring/auto-follow-ups");
+  const { checkViews } = await import("../src/lib/monitoring/check-views");
+  const { verificationOf } = await import("../src/lib/monitoring/check-view");
+  const D = 86_400_000;
+  const now = Date.parse("2027-03-25T12:00:00Z");
+  const ts = (daysAgo: number) => Timestamp.fromMillis(now - daysAgo * D);
+  const act = (id: string, priority: string) => ({ ...planned(id, id, []), priority });
+  const analysis = { riskScore: 50, actions: [act("n1", "now"), act("n2", "now"), ...["l1", "l2", "l3", "l4", "l5"].map((x) => act(x, "later"))] };
+  const start = (daysAgo: number) => ({ id: "start", status: "done", analysis, createdAt: ts(daysAgo) });
+  const run = (id: string, daysAgo: number, more = {}) => ({ id, siteId: "s", status: "done", analysis, createdAt: ts(daysAgo), ...more });
+  const followed = { startDeepId: "start", currentDeepId: null, addedAt: ts(60) };
+  type Mk = { ref: string; status?: string; check?: string; daysAgo?: number };
+  const why = (history: unknown[], ticks: Mk[] = [], updates: unknown[] = [], s: object = followed) =>
+    followUpDue(
+      s as never,
+      history as never,
+      ticks.map((t) => ({ kind: "action", ref: t.ref, status: t.status ?? "done" })) as never,
+      new Map(ticks.filter((t) => t.check).map((t) => [t.ref, { ref: t.ref, status: t.check, checkedAt: ts(t.daysAgo ?? 1), confirmedAt: t.check === "confirmed" ? ts(t.daysAgo ?? 1) : null }])) as never,
+      updates as never,
+      now,
+    )?.reason ?? null;
+  const ended = (daysAgo: number, kind = "spam") => ({ name: "Some update", kind, status: "done", start: "2027-01-01", end: new Date(now - daysAgo * D).toISOString().slice(0, 10) });
+
+  // Monthly.
+  assert.equal(why([start(29)]), null);
+  assert.equal(why([start(30)]), "monthly");
+  assert.equal(why([start(60), run("u", 12, { analysis: undefined, unchanged: true })]), null, "a run where nothing changed restarts the month");
+  assert.equal(why([start(60), run("f", 12, { status: "failed" })]), "monthly", "a failed one doesn't");
+  // Updates.
+  assert.equal(why([start(20)], [], [ended(3)]), "update");
+  assert.equal(why([start(20)], [], [ended(3, "core")]), "update");
+  assert.equal(why([start(20)], [], [ended(3, "other")]), null, "Discover updates don't count");
+  assert.equal(why([start(20)], [], [{ ...ended(3), status: "rolling", end: null }]), null, "still rolling out");
+  assert.equal(why([start(20)], [], [ended(20)]), null, "a report made the day it ended has seen it");
+  assert.equal(why([start(20)], [], [ended(10)], { ...followed, addedAt: ts(5) }), null, "ended before the site was followed");
+  // Actions.
+  const ok = (ref: string, daysAgo = 1) => ({ ref, check: "confirmed", daysAgo });
+  assert.equal(why([start(20)], [ok("n1")]), null, "one of two priority actions");
+  assert.equal(why([start(20)], [ok("n1"), ok("n2")]), "actions");
+  assert.equal(why([start(20)], [ok("n1"), { ref: "n2", status: "not_applicable" }]), "actions");
+  assert.equal(why([start(20)], [ok("n1"), { ref: "n2", check: "manual" }]), "actions");
+  assert.equal(why([start(20)], [ok("n1"), { ref: "n2", check: "partial" }]), null);
+  assert.equal(why([start(20)], [{ ref: "n1", status: "not_applicable" }, { ref: "n2", status: "not_applicable" }, ok("l1")]), null, "no priority fix confirmed");
+  assert.equal(why([start(20)], ["l1", "l2", "l3", "l4"].map((r) => ok(r))), null);
+  assert.equal(why([start(20)], ["l1", "l2", "l3", "l4", "l5"].map((r) => ok(r))), "actions");
+  assert.equal(why([start(25), run("r", 12)], [ok("n1", 15), ok("n2", 15)], [], { ...followed, currentDeepId: "r" }), null, "already in the last analysis");
+  // Limits.
+  assert.equal(why([start(60), run("r", 9)], [], [ended(1)]), null, "too close to the previous run");
+  assert.equal(why([start(60), run("r", 9, { status: "failed" })], [], [ended(1)]), null, "failed runs count too");
+  assert.equal(why([start(60), run("r", 11)], [], [ended(1)]), "update");
+  assert.equal(why([start(60), run("a", 11), run("b", 17), run("c", 23)], [], [ended(1)]), null, "three this month already");
+  assert.equal(why([start(60), run("r", 11, { status: "running" })], [], [ended(1)]), null, "one is running");
+  assert.equal(why([{ ...start(60), status: "running" }]), null, "no finished report yet");
+
+  // The scheduled call: off by default, waits for the checks, respects the budget, starts one report.
+  const autoRef = store.sitesCol().doc("autoSite000001");
+  await deeps.doc("autoReportStart01").update({ createdAt: Timestamp.fromMillis(Date.now() - 31 * D) });
+  const only = async () => (await findDueFollowUps()).due.filter((d) => d.siteId === autoRef.id).map((d) => d.reason);
+  assert.equal((await only()).length, 1);
+  assert.deepEqual(await startDueFollowUps(new Set()), { started: [], held: [] }, "off by default");
+  process.env.MONITORING_AUTO_FOLLOW_UPS = "true";
+  const waits = await startDueFollowUps(new Set([autoRef.id]));
+  assert.ok(waits.held.some((h) => h.siteId === autoRef.id && h.reason === "checks still to run"));
+  process.env.MONITORING_SITE_BUDGET_USD = "0.5";
+  assert.ok((await startDueFollowUps(new Set())).held.some((h) => h.siteId === autoRef.id && h.reason === "over budget"));
+  process.env.MONITORING_SITE_BUDGET_USD = "15";
+  const go = await startDueFollowUps(new Set());
+  const mine = go.started.find((x) => x.siteId === autoRef.id)!;
+  assert.ok(mine);
+  const doc = (await deeps.doc(mine.deepId).get()).data()!;
+  assert.equal(doc.status, "running");
+  assert.equal(doc.followUp.reason, mine.reason);
+  assert.deepEqual(await only(), [], "not twice");
+  process.env.MONITORING_AUTO_FOLLOW_UPS = "false";
+
+  // Dashboard: an action ticked before a follow-up that still lists it isn't "verified" any more.
+  const tick = (daysAgo: number) => [{ kind: "action", ref: "n1", status: "done", markedAt: ts(daysAgo) }] as never;
+  const checked = (status: string, daysAgo: number) =>
+    new Map([["n1", { ref: "n1", status, checkedAt: ts(daysAgo), totalPages: 2, pages: [{ url: "https://x.test/a", result: "fixed" }, { url: "https://x.test/b", result: status === "confirmed" ? "fixed" : "unchanged" }] }]]) as never;
+  const say = (views: ReturnType<typeof checkViews>, verifying = true) => verificationOf(["https://x.test/a"], {}, views.n1, verifying);
+  assert.equal(say(checkViews(tick(3), new Map(), start(20) as never))?.label, "Queued for verification");
+  assert.equal(say(checkViews(tick(3), new Map(), start(20) as never), false), null, "never queued when checks are off");
+  assert.equal(say(checkViews(tick(3), checked("confirmed", 2), start(20) as never))?.label, "Verified");
+  assert.match(say(checkViews(tick(3), checked("partial", 2), start(20) as never))!.detail, /Fixed on 1 of 2 pages\. Not confirmed yet: \/b\./);
+  assert.equal(say(checkViews(tick(3), checked("not_detected", 2), start(20) as never))?.label, "Still there");
+  assert.equal(say(checkViews(tick(3), checked("unreachable", 2), start(20) as never))?.label, "Queued for verification");
+  assert.equal(say(checkViews(tick(15), checked("confirmed", 14), run("r", 10) as never))?.label, "Still there", "found again by the follow-up");
+  assert.equal(say(checkViews(tick(15), checked("confirmed", 14), start(10) as never))?.label, "Verified", "only follow-ups say so");
+  assert.equal(verificationOf([], {}, undefined, true)?.state, "no_page");
+  assert.equal(verificationOf(["https://x.test/a"], { "https://x.test/a": { status: "not_applicable", reason: null } }, undefined, true)?.state, "no_page");
+
+  const { welcomeHtml } = await import("../src/lib/monitoring/welcome-email");
+  for (const h of [welcomeHtml({ name: "Monitoring", sites: 1 }, "shop.test"), welcomeHtml({ name: "Monitoring 3 sites", sites: 3 }, null)]) {
+    assert.doesNotMatch(h, /\b(daily|weekly|monthly|every \w+ (hours?|days?)|guaranteed?)\b(?! that)/i, "no frequency, no promise");
+  }
+  assert.match(welcomeHtml({ name: "Monitoring", sites: 1 }, "shop.test"), /Your Deep Report of shop\.test is loaded/);
 }
 
 console.log("monitoring: all tests passed");

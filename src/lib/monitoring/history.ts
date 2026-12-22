@@ -19,7 +19,7 @@ type RunDoc = Pick<ActionCheck, "ref" | "deepId" | "label" | "status" | "totalPa
 };
 
 /** Called by checkAction once a check is stored. */
-export async function logCheck(siteId: string, check: Omit<ActionCheck, "checkedAt">) {
+export async function logCheck(siteId: string, check: Omit<ActionCheck, "checkedAt" | "confirmedAt">) {
   await runsCol(siteId).add({
     kind: "check",
     ref: check.ref,
@@ -43,13 +43,14 @@ export async function siteHistory(site: MonitoredSite & { id: string }): Promise
   const full: HistoryEntry[] = [];
   let previous: number | null = null;
   for (const r of reports) {
-    if (r.status !== "done" && r.status !== "running") continue;
+    if ((r.status !== "done" && r.status !== "running") || r.robotsBlocked) continue;
     const score = r.status === "done" ? (r.analysis?.riskScore ?? null) : null;
     full.push({
       kind: "full",
       id: r.id,
       at: ms(r.finishedAt) || ms(r.createdAt),
       running: r.status === "running",
+      unchanged: Boolean(r.unchanged),
       first: !full.length,
       score,
       level: r.status === "done" ? (r.analysis?.riskLevel ?? null) : null,

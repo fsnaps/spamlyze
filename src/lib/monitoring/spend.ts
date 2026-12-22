@@ -26,6 +26,12 @@ export function costUsd(usage: { input: number; output: number }): number {
   return (usage.input * price.input + usage.output * price.output) / 1_000_000;
 }
 
+/**
+ * What a follow-up report should cost at most, from the pages Claude has to read. Measured on Opus: a report
+ * goes from $0.65 (50 pages) to $3.35 (500 pages), about $17 at 2,500; plus the plan and Search Console data.
+ */
+export const followUpCostUsd = (pagesToRead: number) => 0.6 + 0.0065 * pagesToRead;
+
 const spendDoc = (siteId: string, month = monthKey()) => sitesCol().doc(siteId).collection("spend").doc(month);
 
 /** Adds the Claude usage of one action check, or of one follow-up report, to the site's month. */
@@ -61,7 +67,7 @@ export async function alertOverBudget(siteId: string, domain: string, usd: numbe
     `Monitoring: ${domain} is over its Claude budget`,
     [
       `${domain} has cost $${usd.toFixed(2)} in Claude calls this month (budget $${siteBudgetUsd().toFixed(2)}).`,
-      "Automatic checks wait for next month. The admin buttons still work.",
+      "Automatic checks and follow-ups wait for next month. The admin buttons still work.",
     ],
     `${site.url}/admin/monitoring`,
   );

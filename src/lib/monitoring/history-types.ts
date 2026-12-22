@@ -12,6 +12,8 @@ export type HistoryEntry =
       id: string;
       at: number;
       running: boolean;
+      /** Every page was as in the analysis before: no new report. */
+      unchanged: boolean;
       /** The site's first analysis (usually the Deep Report the subscription started from). */
       first: boolean;
       score: number | null;
@@ -30,9 +32,9 @@ export type HistoryEntry =
     };
 
 export const CHECK_STATUS: Record<RunCheckStatus, { label: string; tone: "good" | "mid" | "bad" | "none" }> = {
-  confirmed: { label: "Fix confirmed", tone: "good" },
+  confirmed: { label: "Verified", tone: "good" },
   partial: { label: "Partly fixed", tone: "mid" },
-  not_detected: { label: "Change not seen yet", tone: "bad" },
+  not_detected: { label: "Still there", tone: "bad" },
   unreachable: { label: "Pages didn't load this time", tone: "none" },
   manual: { label: "No page to reload for this action", tone: "none" },
 };

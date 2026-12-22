@@ -29,6 +29,7 @@ import { addSite, customersCol, emailKey, isLive, subscriptionsFor, syncSubscrip
 export const billingDeps = { stripe };
 
 import { monitoringEnabled } from "./config";
+import { sendCancellation } from "./cancellation-email";
 import { sendWelcome } from "./welcome-email";
 export { monitoringEnabled };
 
@@ -165,16 +166,19 @@ export function snapshotOf(sub: Stripe.Subscription): SubscriptionSnapshot | nul
     status: sub.status,
     plan,
     currentPeriodEnd: item?.current_period_end ?? null,
-    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    // Depending on the subscription's billing mode, the portal sets one or the other.
+    cancelAtPeriodEnd: sub.cancel_at_period_end || Boolean(sub.cancel_at),
+    endsAt: sub.cancel_at ?? (sub.cancel_at_period_end ? (item?.current_period_end ?? null) : null),
     metadata: sub.metadata,
   };
 }
 
-/** Mirrors a subscription, and on its first start: the Deep Report's site, the offer used, an admin email. */
+/** Mirrors a subscription, and on its first start: the Deep Report's site, the offer used, an admin email. Confirms a cancellation. */
 export async function applySubscription(sub: Stripe.Subscription): Promise<boolean> {
   const snap = snapshotOf(sub);
   if (!snap) return false;
-  const firstStart = await syncSubscription(snap);
+  const { firstStart, ending } = await syncSubscription(snap);
+  if (ending && snap.metadata.email) await sendCancellation(snap.metadata.email, ending === "scheduled" ? snap.endsAt : null);
   if (firstStart) {
     const plan = getMonitoringPlan(snap.plan)!;
     const deepId = snap.metadata.fromDeepId;

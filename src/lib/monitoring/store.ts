@@ -70,19 +70,22 @@ export type SubscriptionSnapshot = {
   plan: MonitoringPlanId;
   currentPeriodEnd: number | null;
   cancelAtPeriodEnd: boolean;
+  /** When a scheduled cancellation takes effect (seconds). Null when none is scheduled. */
+  endsAt: number | null;
   metadata: Record<string, string>;
 };
 
 /**
  * Creates or updates the subscription doc, then pauses or resumes its sites to match the status
- * and the plan. Returns true only the first time the subscription becomes live, so the caller
- * runs the one-time side effects (first site, admin email) exactly once.
+ * and the plan. `firstStart` is true only the first time the subscription becomes live, so the caller
+ * runs the one-time side effects (first site, admin email) exactly once. `ending` is set once per
+ * cancellation: "scheduled" for the end of the period, "ended" when it stops without having been scheduled.
  */
-export async function syncSubscription(s: SubscriptionSnapshot): Promise<boolean> {
+export async function syncSubscription(s: SubscriptionSnapshot): Promise<{ firstStart: boolean; ending: "scheduled" | "ended" | null }> {
   const plan = getMonitoringPlan(s.plan);
   if (!plan) throw new Error(`unknown monitoring plan ${s.plan}`);
   const ref = subscriptionsCol().doc(s.id);
-  const firstStart = await db().runTransaction(async (tx) => {
+  const result = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const prev = snap.data() as MonitoringSubscription | undefined;
     const acceptedAt = Number(s.metadata.noGuaranteeAcceptedAt);
@@ -112,10 +115,14 @@ export async function syncSubscription(s: SubscriptionSnapshot): Promise<boolean
         ...(starts ? { startedAt: FieldValue.serverTimestamp() } : {}),
       });
     }
-    return starts;
+    const canceled = s.status === "canceled";
+    // Never started: an abandoned checkout, nothing to confirm.
+    const known = !prev?.startedAt || prev.cancelAtPeriodEnd || prev.status === "canceled";
+    const ending = known ? null : canceled ? ("ended" as const) : s.cancelAtPeriodEnd ? ("scheduled" as const) : null;
+    return { firstStart: starts, ending };
   });
   await fitSites(s.id, isLive(s.status) ? plan.sites : 0, plan.pagesPerSite);
-  return firstStart;
+  return result;
 }
 
 /**

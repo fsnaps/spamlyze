@@ -29,6 +29,7 @@ type Sub = {
   customer: string;
   status: string;
   cancel_at_period_end: boolean;
+  cancel_at?: number | null;
   metadata: Record<string, string>;
   items: { data: { price: { id: string }; current_period_end: number }[] };
 };
@@ -206,6 +207,37 @@ subs.get(subId)!.status = "canceled";
 await handleMonitoringEvent(event("customer.subscription.deleted", subs.get(subId)));
 assert.equal((await statusOf(s1)).pausedReason, "subscription_ended");
 await assert.rejects(store.addSite(subId, "fourth.net"), store.SiteLimitReached);
+
+assert.equal(emails.filter((e) => e === "Your Monitoring subscription has ended").length, 1, "ended without notice: told once");
+
+// Cancellation from the portal: confirmed once, again if they change their mind and cancel later, not when it takes effect.
+{
+  const cancelUrl = await createMonitoringCheckout({ email: "leaver@example.com", planId: "solo", acceptedNoGuarantee: true });
+  const s = subs.get(sessions.get(sidOf(cancelUrl))!.subscription)!;
+  await handleMonitoringEvent(event("customer.subscription.updated", { ...s, cancel_at_period_end: true }));
+  const told = () => emails.filter((e) => e === "Your Monitoring subscription is canceled").length;
+  assert.equal(told(), 0, "never started: nothing to confirm");
+  await handleMonitoringEvent(event("customer.subscription.updated", { ...s, cancel_at_period_end: false }));
+  await payAndFire(sidOf(cancelUrl));
+  const update = () => handleMonitoringEvent(event("customer.subscription.updated", structuredClone(s)));
+  s.cancel_at_period_end = true;
+  await update();
+  await update();
+  assert.equal(told(), 1);
+  assert.match(lastHtml(), /ends on <strong[^>]*>March 17, 2030</);
+  assert.doesNotMatch(lastHtml(), /\b(daily|weekly|monthly|every \w+ (hours?|days?)|guaranteed?)\b/i, "no frequency, no promise");
+  s.cancel_at_period_end = false;
+  await update();
+  assert.equal(told(), 1, "kept after all");
+  s.cancel_at = 1_900_000_000;
+  await update();
+  assert.equal(told(), 2, "the other way Stripe schedules it");
+  assert.equal((await store.subscriptionsCol().doc(s.id).get()).get("cancelAtPeriodEnd"), true);
+  s.status = "canceled";
+  await handleMonitoringEvent(event("customer.subscription.deleted", structuredClone(s)));
+  assert.equal(told(), 2);
+  assert.equal(emails.filter((e) => e === "Your Monitoring subscription has ended").length, 1, "already confirmed");
+}
 
 // First month -40% after a Deep Report: once, within the offer window, the report's site first.
 const deeps = db().collection("deepReports");

@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinning } from "../submit-button";
 import { useActionState } from "react";
 import { addDomainsAction, markContactedAction, sendOneOffAction, type OutreachActionState } from "./actions";
 
@@ -9,9 +10,9 @@ function DomainsForm({ action: serverAction, title, help, button }: { action: ty
     <form action={action} className="rounded-2xl border border-line bg-surface p-4 text-sm">
       <p className="font-medium">{title}</p>
       <p className="mt-1 text-xs text-muted">{help}</p>
-      <textarea name="domains" rows={5} placeholder={"example.com\nanother-site.com"} className="mt-3 w-full rounded border border-line bg-transparent px-2 py-1 font-mono text-xs" />
-      <button disabled={pending} className="mt-2 rounded border border-line px-3 py-1 disabled:opacity-50">
-        {pending ? "Saving…" : button}
+      <textarea name="domains" rows={5} placeholder={"example.com\nanother-site.com"} className="mt-3 w-full rounded border border-line bg-transparent px-2 py-1 font-mono text-base sm:text-xs" />
+      <button disabled={pending} className="mt-2 rounded border border-line px-3 py-1.5 disabled:cursor-wait disabled:opacity-50 sm:py-1">
+        {pending ? <Spinning>Saving…</Spinning> : button}
       </button>
       {state.message && <p className="mt-2 text-xs text-muted">{state.message}</p>}
     </form>
@@ -43,7 +44,7 @@ export function ContactedForm() {
 /** One email written by hand, sent from the outreach mailbox with the template's sender and address line. */
 export function OneOffForm({ from, postalLine, initial }: { from: string; postalLine: string; initial: { to: string; subject: string; body: string } }) {
   const [state, action, pending] = useActionState<OutreachActionState, FormData>(sendOneOffAction, { message: null });
-  const field = "mt-1 w-full rounded border border-line bg-transparent px-2 py-1 text-xs";
+  const field = "mt-1 w-full rounded border border-line bg-transparent px-2 py-1.5 text-base sm:py-1 sm:text-xs";
   return (
     <form
       action={action}
@@ -70,7 +71,7 @@ export function OneOffForm({ from, postalLine, initial }: { from: string; postal
         <textarea name="body" required rows={12} defaultValue={initial.body} className={`${field} font-mono leading-relaxed`} />
       </label>
       <button disabled={pending} className="mt-2 rounded-full border border-line px-4 py-1.5 font-semibold hover:border-foreground/40 disabled:cursor-wait disabled:opacity-60">
-        {pending ? "Sending…" : "Send"}
+        {pending ? <Spinning>Sending…</Spinning> : "Send"}
       </button>
       {state.message && <p className="mt-2 text-xs text-muted">{state.message}</p>}
     </form>

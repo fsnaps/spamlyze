@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinning } from "../submit-button";
 import { useState } from "react";
 import { checkTickedAction } from "./actions";
 
@@ -20,8 +21,8 @@ export function CheckButton({ siteId, refs }: { siteId: string; refs: string[] }
 
   return (
     <div>
-      <button type="button" onClick={run} disabled={current !== null} className="rounded border border-line px-3 py-1 text-sm disabled:opacity-50">
-        {current !== null ? `Checking ${current} of ${refs.length}…` : "Check ticked actions"}
+      <button type="button" onClick={run} disabled={current !== null} className="rounded border border-line px-3 py-1.5 text-sm disabled:cursor-wait disabled:opacity-50 sm:py-1">
+        {current !== null ? <Spinning>{`Checking ${current} of ${refs.length}…`}</Spinning> : "Check ticked actions"}
       </button>
       {errors.map((e) => (
         <p key={e} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">

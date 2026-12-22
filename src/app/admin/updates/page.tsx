@@ -4,6 +4,9 @@ import { connection } from "next/server";
 import { getRankingUpdates, getSyncState, rankingCronToken } from "@/lib/gsc/update-feed";
 import { STATUS_DASHBOARD_URL, statusOf } from "@/lib/gsc/updates";
 import { syncNowAction } from "./actions";
+import { SubmitButton } from "../submit-button";
+
+import { AdminPage, AdminSkeleton } from "../ui";
 
 export const metadata: Metadata = { title: "Admin · Google updates", robots: { index: false, follow: false } };
 
@@ -20,17 +23,11 @@ const KIND: Record<string, string> = {
 
 export default function UpdatesPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Google updates</h1>
-        <a href="/admin" className="text-sm text-muted underline">
-          ← Stats
-        </a>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-muted">Loading…</p>}>
+    <AdminPage title="Google updates">
+      <Suspense fallback={<AdminSkeleton rows={8} />}>
         <List />
       </Suspense>
-    </main>
+    </AdminPage>
   );
 }
 
@@ -56,10 +53,31 @@ async function List() {
         )}
       </p>
       <form action={syncNowAction} className="mt-3">
-        <button className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold hover:border-foreground/40">Sync now</button>
+        <SubmitButton pendingLabel="Syncing…" className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold hover:border-foreground/40">
+          Sync now
+        </SubmitButton>
       </form>
 
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-surface">
+      <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-surface text-sm sm:hidden">
+        {updates.map((u) => {
+          const s = STATUS[statusOf(u)];
+          return (
+            <li key={u.name} className="px-3.5 py-3">
+              <p className="font-medium">{u.name}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
+                <span className={`rounded-full px-2 py-0.5 font-semibold capitalize ${KIND[u.kind]}`}>{u.kind}</span>
+                <span className={`whitespace-nowrap rounded-full px-2 py-0.5 font-semibold ${s.cls}`}>{s.label}</span>
+                <span>
+                  {statusOf(u) === "announced" ? `announced ${u.start}` : u.start}
+                  {u.end ? ` → ${u.end}` : ""}
+                </span>
+                {!u.id && <span>(seed, no longer in the feed)</span>}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-6 hidden overflow-x-auto rounded-2xl border border-line bg-surface sm:block">
         <table className="w-full text-sm">
           <thead className="text-left text-muted">
             <tr>

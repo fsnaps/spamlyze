@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinning } from "../submit-button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { inspectRoundAction } from "./actions";
@@ -35,16 +36,9 @@ export function CheckAllButton({ className }: { className?: string }) {
   }
 
   return (
-    <span className="inline-flex items-center gap-3">
+    <span className="inline-flex flex-wrap items-center gap-3">
       <button type="button" onClick={run} disabled={running} aria-busy={running} className={`${className ?? ""} disabled:cursor-wait disabled:opacity-60`}>
-        {running ? (
-          <span className="inline-flex items-center gap-2">
-            <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />
-            Checking all…
-          </span>
-        ) : (
-          "Check all candidates"
-        )}
+        {running ? <Spinning>Checking all…</Spinning> : "Check all candidates"}
       </button>
       {status && <span className="text-xs text-muted">{status}</span>}
     </span>

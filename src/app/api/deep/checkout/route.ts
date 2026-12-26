@@ -8,9 +8,11 @@ import { deepPricing, tierFor, tierMaxPages, type DeepTier } from "@/lib/pricing
 import { stripe } from "@/lib/stripe";
 import { hasDeepReport } from "@/lib/check/history";
 import { monitoringEnabled } from "@/lib/monitoring/config";
+import { parseAcquisition, type Acquisition } from "@/lib/ads/source";
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { url?: unknown; large?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { url?: unknown; large?: unknown; source?: unknown } | null;
+  const acquisition = parseAcquisition(body?.source);
   let url: URL;
   let sitemapUrlCount: number | null;
   let host: string | null = null;
@@ -50,9 +52,9 @@ export async function POST(request: Request) {
     // A second Deep Report of the same site is never refused (it's paid for), but the form suggests
     // Monitoring first. Checked before createOffer, which adds a pending report of this domain.
     const repeat = monitoringEnabled() && (await hasDeepReport(url.hostname.toLowerCase().replace(/^www\./, "")));
-    const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount)));
+    const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition)));
     const offer = options.find((o) => o.tier === recommended) ?? options[0];
-    await track({ deepCheckouts: 1 });
+    await track({ deepCheckouts: 1, ...(acquisition && { adsDeepCheckouts: 1 }) });
     // The form shows this before sending the buyer to Stripe: every size, the right one pre-selected.
     return Response.json({
       ...offer,
@@ -73,12 +75,18 @@ const sizeChoices = (top: DeepTier): DeepTier[] =>
   top === "xl" ? ["small", "large", "xl"] : top === "large" ? ["small", "large"] : ["small"];
 
 /** A pending Deep Report and its Stripe session, for one size tier. */
-async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null) {
+async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition) {
   const maxPages = tierMaxPages(tier);
   // Priced at request time, so a promo starts and ends on schedule without a redeploy.
   const pricing = deepPricing(Date.now(), tier);
   const promo = pricing.promo;
-  const id = await createDeepReport(url, { tier, maxPages, priceCents: pricing.cents, sitemapUrlCountAtCheckout: sitemapUrlCount });
+  const id = await createDeepReport(url, {
+    tier,
+    maxPages,
+    priceCents: pricing.cents,
+    sitemapUrlCountAtCheckout: sitemapUrlCount,
+    ...(acquisition && { acquisition }),
+  });
   const found =
     sitemapUrlCount === null
       ? "No sitemap found"
@@ -104,6 +112,7 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
       tier,
       sitemapUrls: String(sitemapUrlCount ?? "none"),
       ...(promo && { promo: `${promo.label} -${promo.percentOff}%` }),
+      ...(acquisition && { acquisition }),
     },
     payment_intent_data: { metadata: { deepId: id, domain: url.hostname } },
     allow_promotion_codes: true,

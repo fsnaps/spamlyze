@@ -8,6 +8,7 @@ import { fulfillFromRedirect, monitoringEnabled, offerFromDeep } from "@/lib/mon
 import { monitoringPlans } from "@/lib/monitoring/plans";
 import { isLive, sitesFor, subscriptionsFor } from "@/lib/monitoring/store";
 import { ManageBillingButton, SubscribeForm } from "./forms";
+import { PurchaseTracker } from "@/components/purchase-tracker";
 
 // Subscribe to Monitoring, and manage billing once subscribed. Hidden (404) until
 // MONITORING_ENABLED is "true". The dashboard is /monitor.
@@ -58,7 +59,19 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
     return (
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Your Monitoring subscription</h1>
-        {typeof params.session === "string" && <p className="mt-3 text-green-700 dark:text-green-300">Thank you, your subscription is active.</p>}
+        {typeof params.session === "string" && (
+          <>
+            <p className="mt-3 text-green-700 dark:text-green-300">Thank you, your subscription is active.</p>
+            {/* Full monthly price as the value, even with a first month offer: it's what the subscription is worth. */}
+            {plan && (
+              <PurchaseTracker
+                id={params.session}
+                value={plan.priceCents / 100}
+                item={{ id: `monitoring_${plan.id}`, name: `Monitoring ${plan.name}` }}
+              />
+            )}
+          </>
+        )}
         <p className="mt-3 text-muted">
           {plan?.name ?? live.plan} · {email}
           {live.status === "past_due" && " · your last payment failed, please update your card"}

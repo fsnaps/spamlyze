@@ -4,15 +4,17 @@ import { clientIp, GuardError, verifyCaptcha } from "@/lib/check/guard";
 import { runQuickCheck } from "@/lib/check/run";
 import { FetchBlockedError, normalizeInputUrl } from "@/lib/check/safe-fetch";
 import { track } from "@/lib/stats";
+import { parseAcquisition } from "@/lib/ads/source";
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { url?: unknown; token?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { url?: unknown; token?: unknown; source?: unknown } | null;
   const ip = clientIp(request.headers);
 
   try {
     const url = normalizeInputUrl(typeof body?.url === "string" ? body.url : "");
     await verifyCaptcha(typeof body?.token === "string" ? body.token : undefined, ip);
     const { id, cached } = await runQuickCheck(url, ip);
+    if (parseAcquisition(body?.source)) await track({ adsQuickChecks: 1 });
     return Response.json({ id, cached });
   } catch (err) {
     if (

@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { db } from "@/lib/firebase-admin";
 import { notifyAdmin } from "@/lib/notify";
 import { signTask, verifySignedTask } from "@/lib/deep/tasks";
+import { adsAlertFor, adsWindowUpdate, ADS_AFTER_DAYS, windowKey } from "@/lib/ads/window";
 import { mergeUpdates, parseStatusFeed, SEED_UPDATES, STATUS_DASHBOARD_URL, STATUS_FEED_URL, type RankingUpdate } from "./updates";
 
 /** One doc per update, keyed by the dashboard's incident id. Server-only, like every collection. */
@@ -16,6 +17,8 @@ export type SyncState = {
   count?: number;
   /** Names of updates that appeared or changed status on the last successful run. */
   changes?: string[];
+  /** Update (id or name) that keeps the Google Ads campaign worth running, null when none. */
+  adsWindow?: string | null;
 };
 
 export type SyncResult = { ok: true; count: number; changes: string[] } | { ok: false; error: string };
@@ -62,6 +65,7 @@ export async function syncRankingUpdates(): Promise<SyncResult> {
     batch.set(syncDoc(), { lastRunAt: now, lastOkAt: now, count: updates.length, changes, lastError: null }, { merge: true });
     await batch.commit();
     cache = null;
+    await alertAds(updates, now);
     if (changes.length) {
       await notifyAdmin("updates", `Google ranking update: ${changes[0]}`, [...changes, `Source: ${STATUS_DASHBOARD_URL}`]).catch((err) =>
         console.error("ranking updates notify failed", err instanceof Error ? err.message : err),
@@ -75,6 +79,37 @@ export async function syncRankingUpdates(): Promise<SyncResult> {
       .set({ lastRunAt: now, lastError: error }, { merge: true })
       .catch(() => {});
     return { ok: false, error };
+  }
+}
+
+/**
+ * Tells the admin when to turn the Google Ads campaign on (a spam or core update started) and when
+ * to pause it (14 days after it ended). The campaign itself is never touched from here.
+ */
+async function alertAds(updates: RankingUpdate[], now: string) {
+  if (process.env.ADS_ALERTS === "false") return;
+  try {
+    const prevKey = (await getSyncState()).adsWindow;
+    const current = adsWindowUpdate(updates, now.slice(0, 10));
+    const alert = adsAlertFor(prevKey, current, updates.find((u) => windowKey(u) === prevKey) ?? null);
+    await syncDoc().set({ adsWindow: windowKey(current) }, { merge: true });
+    if (!alert) return;
+    const u = alert.update;
+    if (alert.kind === "start") {
+      await notifyAdmin("updates", `Google Ads: turn the campaign on (${u!.name})`, [
+        `The ${u!.name} ${u!.status === "done" ? `ended on ${u!.end}` : `started on ${u!.start}`}.`,
+        `This is when people search for it: turn the Spamlyze campaign on in Google Ads now.`,
+        `It stays worth running until ${ADS_AFTER_DAYS} days after the rollout ends. You'll get an email when it's time to pause it.`,
+        `Source: ${STATUS_DASHBOARD_URL}`,
+      ]);
+    } else {
+      await notifyAdmin("updates", "Google Ads: pause the campaign", [
+        u ? `The ${u.name} ended ${ADS_AFTER_DAYS} days ago${u.end ? ` (${u.end})` : ""}, and no other spam or core update is rolling out.` : `No spam or core update is rolling out or recently finished.`,
+        "Searches drop back now: pause the Spamlyze campaign in Google Ads until the next update.",
+      ]);
+    }
+  } catch (err) {
+    console.error("ads alert failed", err instanceof Error ? err.message : err);
   }
 }
 

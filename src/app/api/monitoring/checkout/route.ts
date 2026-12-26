@@ -6,13 +6,14 @@ export async function POST(request: Request) {
   if (!monitoringEnabled()) return Response.json({ error: "Not found." }, { status: 404 });
   const email = await accountEmail();
   if (!email) return Response.json({ error: "Please sign in first." }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { plan?: unknown; acceptedNoGuarantee?: unknown; fromDeepId?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { plan?: unknown; acceptedNoGuarantee?: unknown; fromDeepId?: unknown; source?: unknown } | null;
   try {
     const url = await createMonitoringCheckout({
       email,
       planId: body?.plan,
       acceptedNoGuarantee: body?.acceptedNoGuarantee,
       fromDeepId: body?.fromDeepId,
+      source: body?.source,
     });
     return Response.json({ url });
   } catch (err) {

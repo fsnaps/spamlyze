@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { trackEvent } from "@/lib/analytics";
+import { adSource, trackEvent } from "@/lib/analytics";
 import { formatPages, formatUsd, LARGE_TIER_MAX_PAGES, SMALL_TIER_MAX_PAGES, XL_TIER_MAX_PAGES } from "@/lib/pricing";
 
 /** One size the buyer can pay for, with its Stripe session. */
@@ -43,7 +43,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
       const res = await fetch("/api/deep/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: target, large }),
+        body: JSON.stringify({ url: target, large, source: adSource() }),
       });
       const data = (await res.json().catch(() => ({}))) as Partial<Quote> & { error?: string };
       if (data.url && typeof data.cents === "number") {

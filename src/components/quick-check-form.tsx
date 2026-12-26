@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { trackEvent } from "@/lib/analytics";
+import { adSource, trackEvent } from "@/lib/analytics";
 import { ScanProgress } from "./scan-progress";
 
 declare global {
@@ -52,7 +52,7 @@ export function QuickCheckForm() {
       const res = await fetch("/api/check", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url, token }),
+        body: JSON.stringify({ url, token, source: adSource() }),
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; cached?: boolean; error?: string };
       if (data.id) {

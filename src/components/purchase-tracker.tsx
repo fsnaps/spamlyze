@@ -3,8 +3,13 @@
 import { useEffect } from "react";
 import { trackEvent } from "@/lib/analytics";
 
-/** Sends one GA "purchase" event after Stripe redirects back. GA dedupes on transaction_id. */
-export function PurchaseTracker({ id, value }: { id: string; value: number }) {
+const DEEP_REPORT = { id: "deep_report", name: "Deep Report" };
+
+/**
+ * Sends one GA "purchase" event after Stripe redirects back. GA dedupes on transaction_id. Imported
+ * into Google Ads as the main conversion, so every paid product sends one.
+ */
+export function PurchaseTracker({ id, value, item = DEEP_REPORT }: { id: string; value: number; item?: { id: string; name: string } }) {
   useEffect(() => {
     // gtag may load a moment after the page when consent was given earlier.
     const timer = setTimeout(() => {
@@ -12,10 +17,10 @@ export function PurchaseTracker({ id, value }: { id: string; value: number }) {
         transaction_id: id,
         currency: "USD",
         value,
-        items: [{ item_id: "deep_report", item_name: "Deep Report", price: value, quantity: 1 }],
+        items: [{ item_id: item.id, item_name: item.name, price: value, quantity: 1 }],
       });
     }, 1500);
     return () => clearTimeout(timer);
-  }, [id, value]);
+  }, [id, value, item.id, item.name]);
   return null;
 }

@@ -87,6 +87,11 @@ async function Dashboard() {
         />
         <Tile label="Monitoring / API interest" value={`${t.signupsMonitoring} / ${t.signupsApi}`} />
         <Tile
+          label="From Google Ads"
+          value={`${t.adsDeepPaid + t.adsMonitoringSubscribed} sales · ${usd(t.adsRevenueCents / 100)}`}
+          hint={`${t.adsQuickChecks} Quick Checks · ${t.adsDeepCheckouts} checkouts opened · ${t.adsDeepPaid} Deep Reports, ${t.adsMonitoringSubscribed} Monitoring · counted without cookies; ad spend is in Google Ads`}
+        />
+        <Tile
           label="Errors"
           value={String(t.quickCheckErrors + t.deepFailed)}
           hint={`${t.deepFailed} failed Deep Reports (refunded)`}

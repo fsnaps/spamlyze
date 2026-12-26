@@ -31,6 +31,7 @@ export const billingDeps = { stripe };
 import { monitoringEnabled } from "./config";
 import { sendCancellation } from "./cancellation-email";
 import { sendWelcome } from "./welcome-email";
+import { AD_SOURCE, parseAcquisition } from "@/lib/ads/source";
 export { monitoringEnabled };
 
 const PRICE_ENV: Record<MonitoringPlanId, string> = {
@@ -100,6 +101,8 @@ export async function createMonitoringCheckout(input: {
   planId: unknown;
   acceptedNoGuarantee: unknown;
   fromDeepId?: unknown;
+  /** "google-ads" when the visit started with an ad click: kept in the metadata for the Ads stats. */
+  source?: unknown;
 }): Promise<string> {
   if (!monitoringEnabled()) throw new MonitoringError("Not found.", 404);
   const plan = getMonitoringPlan(input.planId);
@@ -128,6 +131,7 @@ export async function createMonitoringCheckout(input: {
     noGuaranteeAcceptedAt: String(Date.now()),
     fromDeepId: offer?.deepId ?? "",
     firstMonthPercentOff: String(offer?.percentOff ?? 0),
+    ...(parseAcquisition(input.source) && { acquisition: AD_SOURCE }),
   };
   const session = await billingDeps.stripe().checkout.sessions.create({
     mode: "subscription",
@@ -206,7 +210,11 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<boole
     const first = pct ? discountedCents(plan.priceCents, pct) : plan.priceCents;
     await Promise.all([
       snap.metadata.email ? sendWelcome(snap.metadata.email, plan, domain) : null,
-      track({ monitoringSubscribed: 1, revenueCents: first }),
+      track({
+        monitoringSubscribed: 1,
+        revenueCents: first,
+        ...(snap.metadata.acquisition === AD_SOURCE && { adsMonitoringSubscribed: 1, adsRevenueCents: first }),
+      }),
       notifyAdmin(
         "deep",
         `Monitoring subscription: ${snap.metadata.email} · ${plan.name}`,

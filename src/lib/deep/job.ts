@@ -26,6 +26,7 @@ import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { LARGE_TIER_MAX_PAGES, tierOfMaxPages } from "@/lib/pricing";
 import type { DeepPage, DeepReport } from "./types";
+import { AD_SOURCE } from "@/lib/ads/source";
 
 /** Pages analyzed, homepage included: set by the tier paid for (older reports: 500). */
 const maxPagesOf = (r: DeepReport) => r.maxPages ?? LARGE_TIER_MAX_PAGES;
@@ -81,7 +82,7 @@ export function isDeepId(id: string) {
 
 export async function createDeepReport(
   url: URL,
-  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout"> = {},
+  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition"> = {},
 ): Promise<string> {
   const id = randomBytes(16).toString("base64url");
   await reports()
@@ -262,7 +263,11 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       email,
       failures: 0,
     });
-    return { domain: snap.get("domain") as string, maxPages: (snap.get("maxPages") as number | undefined) ?? LARGE_TIER_MAX_PAGES };
+    return {
+      domain: snap.get("domain") as string,
+      maxPages: (snap.get("maxPages") as number | undefined) ?? LARGE_TIER_MAX_PAGES,
+      fromAds: snap.get("acquisition") === AD_SOURCE,
+    };
   });
   // Only the call that started the job sends the email.
   if (started) {
@@ -273,7 +278,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       email ? sendDeepStarted(email, id, started.domain, started.maxPages, false, waitMs > 0) : null,
       email ? cancelFollowUp(email) : null,
       cancelFollowUpsForDomain(started.domain),
-      track({ deepPaid: 1, revenueCents: amount }),
+      track({ deepPaid: 1, revenueCents: amount, ...(started.fromAds && { adsDeepPaid: 1, adsRevenueCents: amount }) }),
       notifyAdmin(
         "deep",
         `Deep Report sold: ${started.domain} · $${(amount / 100).toFixed(2)}`,

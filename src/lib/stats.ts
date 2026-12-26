@@ -38,6 +38,12 @@ export const STAT_KEYS = [
   "hitYes",
   "hitNo",
   "hitUnsure",
+  // Visits that started with a Google Ads click (see lib/ads/source.ts), counted without cookies.
+  "adsQuickChecks",
+  "adsDeepCheckouts",
+  "adsDeepPaid",
+  "adsMonitoringSubscribed",
+  "adsRevenueCents",
 ] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type DayStats = Partial<Record<StatKey, number>> & { day: string };

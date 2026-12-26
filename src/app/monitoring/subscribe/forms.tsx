@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { NO_GUARANTEE_TEXT, type MonitoringPlan } from "@/lib/monitoring/plans";
+import { adSource } from "@/lib/analytics";
 
 const usd = (cents: number) => (cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`);
 
@@ -37,7 +38,7 @@ export function SubscribeForm({
     setPending(true);
     setError(null);
     try {
-      window.location.href = await postForUrl("/api/monitoring/checkout", { plan, acceptedNoGuarantee: accepted, fromDeepId });
+      window.location.href = await postForUrl("/api/monitoring/checkout", { plan, acceptedNoGuarantee: accepted, fromDeepId, source: adSource() });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error. Please try again.");
       setPending(false);

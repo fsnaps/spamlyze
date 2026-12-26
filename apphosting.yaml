@@ -294,3 +294,9 @@ env:
       - RUNTIME
   # Automatic discovery (DataForSEO) is off. To turn it on, create the secrets DATAFORSEO_LOGIN
   # and DATAFORSEO_PASSWORD, then add them here like OUTREACH_SMTP_PASSWORD.
+  # Emails NOTIFY_EMAIL when the Google Ads campaign is worth turning on (a spam or core update
+  # starts) and when to pause it (14 days after it ends). "false" stops these emails.
+  - variable: ADS_ALERTS
+    value: "true"
+    availability:
+      - RUNTIME

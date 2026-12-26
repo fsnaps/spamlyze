@@ -100,7 +100,7 @@ export default function PrivacyPage() {
           <li>Anthropic (AI analysis of page content)</li>
           <li>Stripe (payments)</li>
           <li>Google reCAPTCHA (bot protection on the free check, under Google&apos;s own privacy policy)</li>
-          <li>Google Analytics (audience measurement, only with your consent)</li>
+          <li>Google Analytics and Google Ads (audience and ad conversion measurement, only with your consent)</li>
           <li>Our email provider (waitlist, report and account emails)</li>
         </ul>
         <p>We share data with these providers only as needed to run {site.name}.</p>
@@ -135,13 +135,20 @@ export default function PrivacyPage() {
           {" "}{site.name} (pages viewed, free checks started, checkouts opened). Google Analytics sets
           {" "}<code>_ga</code> cookies, kept up to 14 months, and Google processes this data as our
           processor, possibly in the United States under the EU-US Data Privacy Framework. We don&apos;t
-          use advertising features, and we don&apos;t send Google your email address or the sites you check.
+          send Google your email address or the sites you check.
+        </p>
+        <p>
+          We advertise on Google Search. With the same consent, Google Ads measures whether a visit
+          that started with a click on one of our ads led to a free check or a purchase (cookies such as
+          {" "}<code>_gcl_au</code>, kept up to 90 days). We don&apos;t use this for ad personalisation or
+          remarketing lists. Without your consent, we only note, for the current browser tab, that the
+          visit started with an ad click, and count it in our own statistics, without any identifier.
         </p>
         <p>
           Nothing is loaded before you accept. You can change your choice at any time with the
           {" "}&ldquo;Cookies&rdquo; link at the bottom of every page; declining deletes the analytics
-          cookies. Your choice is stored in your browser. Apart from this, we only use what&apos;s
-          needed to run the site, and no advertising cookies.
+          and advertising cookies. Your choice is stored in your browser. Apart from this, we only use
+          what&apos;s needed to run the site.
         </p>
 
         <h2>Changes</h2>

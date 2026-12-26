@@ -3,6 +3,7 @@ import type { Metrics } from "@/lib/check/metrics";
 import type { DeepAnalysis, PageVerdict } from "./analyze";
 import type { GscData, PageLoss } from "@/lib/gsc/data";
 import type { HitAnswer } from "@/lib/hit-answers";
+import type { Acquisition } from "@/lib/ads/source";
 
 export type DeepPhase = "discover" | "crawl" | "analyze" | "synthesize" | "done";
 /** waiting_for_search_console: an API report that starts once the owner connects Search Console. */
@@ -23,6 +24,8 @@ export type DeepReport = {
   priceCents?: number;
   /** URLs counted in the sitemap at checkout, null when there was none. */
   sitemapUrlCountAtCheckout?: number | null;
+  /** "google-ads" when the checkout followed a Google Ads click (lib/ads/source.ts). */
+  acquisition?: Acquisition;
   createdAt: FirebaseFirestore.Timestamp;
   paidAt?: FirebaseFirestore.Timestamp;
   /** Hours after paidAt the Monitoring first month offer lasts. Absent on reports paid before 2026-12-18: 5 days. */

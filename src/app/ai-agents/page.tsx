@@ -82,10 +82,6 @@ const FAQ: [string, string][] = [
   ],
 ];
 
-function Eyebrow({ children }: { children: ReactNode }) {
-  return <p className="text-sm font-medium tracking-wide text-accent">{children}</p>;
-}
-
 export default function AiAgentsPage() {
   if (!monitoringEnabled()) notFound();
   const from = Math.min(...monitoringPlans().map((p) => p.priceCents));
@@ -114,8 +110,7 @@ export default function AiAgentsPage() {
 
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-12 px-4 pb-20 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1fr_1.05fr] lg:gap-16">
         <div className="sl-fade-up min-w-0">
-          <Eyebrow>Monitoring · MCP</Eyebrow>
-          <h1 className="mt-3 text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
+          <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
             Spamlyze, with your <span className="bg-gradient-to-r from-accent to-amber-500 bg-clip-text text-transparent">AI agent</span>
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">
@@ -140,8 +135,7 @@ export default function AiAgentsPage() {
       <section className="border-y border-line bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
           <div className="agent-rise max-w-2xl">
-            <Eyebrow>The loop</Eyebrow>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Your assistant fixes. Spamlyze checks.</h2>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Your assistant fixes. Spamlyze checks.</h2>
             <p className="mt-4 leading-relaxed text-muted">
               The action plan stops being a list you read once. It becomes work your assistant does with you, and every fix you mark done is
               checked on your real pages.
@@ -174,8 +168,7 @@ export default function AiAgentsPage() {
 
       <section id="setup" className="mx-auto w-full max-w-6xl scroll-mt-8 px-4 py-20 sm:px-6">
         <div className="agent-rise max-w-2xl">
-          <Eyebrow>Set up in 2 minutes</Eyebrow>
-          <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Three steps, then just ask</h2>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Three steps, then just ask</h2>
         </div>
         <ol className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1fr_1.6fr] lg:gap-8">
           <li className="agent-rise">
@@ -224,8 +217,7 @@ export default function AiAgentsPage() {
       <section className="border-y border-line bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
           <div className="agent-rise max-w-2xl">
-            <Eyebrow>What your assistant can do</Eyebrow>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Six tools, built for the job</h2>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Six tools, built for the job</h2>
           </div>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {TOOLS.map(([name, title, body]) => (
@@ -247,8 +239,7 @@ export default function AiAgentsPage() {
 
       <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
         <div className="agent-rise max-w-2xl">
-          <Eyebrow>You stay in control</Eyebrow>
-          <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Helpful, not reckless</h2>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Helpful, not reckless</h2>
         </div>
         <div className="mt-12 grid gap-x-10 gap-y-8 sm:grid-cols-2">
           {SAFEGUARDS.map(([title, body]) => (

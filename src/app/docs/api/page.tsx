@@ -80,14 +80,14 @@ async function OpeningBanner() {
 }
 
 const ERRORS: [string, string, string][] = [
-  ["400", "invalid_body, invalid_url, invalid_max_pages, invalid_search_console, invalid_hit_by_spam_update, invalid_webhook_url, invalid_idempotency_key", "Fix the request. Nothing was charged."],
+  ["400", "invalid_body, invalid_url, invalid_max_pages, invalid_search_console, invalid_hit_by_spam_update, invalid_webhook_url, invalid_idempotency_key, url_required, site_required, action_required, invalid_status, invalid_reason, reason_required, invalid_since", "Fix the request. Nothing was charged."],
   ["401", "missing_api_key, invalid_api_key", "Send a valid key."],
   ["402", "insufficient_credits", "Top up your balance."],
-  ["403", "account_suspended", "Contact us."],
-  ["404", "not_found", "Unknown id, or an id from another account."],
-  ["409", "idempotency_in_progress", "The first request with this key is still running."],
+  ["403", "account_suspended, no_monitoring_subscription, monitoring_ended", "Contact us, or (Monitoring) subscribe with the same email as the API account."],
+  ["404", "not_found, site_not_found, action_not_found, page_not_found", "Unknown id, or an id from another account. For Monitoring, read the plan again: ids come from the latest analysis."],
+  ["409", "idempotency_in_progress, site_paused, cannot_add_site", "The first request with this key is still running, or (Monitoring) the site is paused or can't be added: the message says why."],
   ["422", "robots_blocked, bot_challenge, site_unreachable, analysis_failed, idempotency_key_reused", "We could not analyze this site. Nothing was charged."],
-  ["429", "rate_limited, daily_cap_reached, too_many_concurrent, too_many_running, too_many_waiting, domain_cooldown", "Wait for Retry-After."],
+  ["429", "rate_limited, daily_cap_reached, too_many_concurrent, too_many_running, too_many_waiting, domain_cooldown, too_many_changes", "Wait for Retry-After (too_many_changes: tomorrow)."],
   ["503", "api_not_open, budget_exhausted, busy, unavailable", "Retry later (Retry-After when known)."],
 ];
 
@@ -122,6 +122,7 @@ export default function ApiDocsPage() {
             ["endpoints", "Endpoints"],
             ["reports", "Deep Reports and webhooks"],
             ["search-console", "Search Console in Deep Reports"],
+            ["monitoring", "Monitoring sites (subscribers)"],
             ["mcp", "MCP server for AI agents"],
             ["errors", "Errors, limits and retries"],
             ["billing", "Credits and billing"],
@@ -365,11 +366,46 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
       </ul>
       <Example id="deep-example" label="Example response: GET /v1/reports/{id}?pages=true, done, with Search Console" value={deepReportExample} />
 
+      <H2 id="monitoring">Monitoring sites (subscribers)</H2>
+      <P>
+        With a <Link href="/monitoring" className="text-accent underline">Monitoring subscription</Link>, your sites, their action plans and
+        what we checked are in the API and the MCP server too, <strong className="text-foreground">included in the subscription</strong>: nothing is
+        taken from the API balance. Sign in at <Link href="/account" className="text-accent underline">/account</Link> with the same Google account
+        as your subscription and create a key: it sees that subscription, with the same rights as your dashboard.
+      </P>
+      <ul className="mt-3 list-disc space-y-2 pl-5 leading-7 text-muted">
+        <li>
+          <C>GET /v1/monitoring/sites</C>: your plan (sites included, room left, renewal) and each site with its risk score and how far its plan is.
+        </li>
+        <li>
+          <C>GET /v1/monitoring/sites/{"{site}"}</C>: the action plan of the latest analysis. <C>{"{site}"}</C> is the site&apos;s id or its domain. Each
+          action keeps the same <C>id</C> from one analysis to the next, with its steps, its pages and the problem found on each.
+        </li>
+        <li>
+          <C>POST /v1/monitoring/sites/{"{site}"}/actions/{"{actionId}"}</C> with <C>{`{"status": "done"}`}</C> once the fix is live: we then reload
+          its pages and check the fix (see <C>verification</C> on the plan). <C>not_applicable</C> needs a <C>reason</C>; <C>todo</C> clears it.
+          Pages have the same, on <C>/pages</C>.
+        </li>
+        <li>
+          <C>GET /v1/monitoring/sites/{"{site}"}/history?since=…</C>: full analyses and checks of the actions you marked done.
+        </li>
+        <li>
+          <C>POST /v1/monitoring/sites</C>: add a site when your plan has room. A site can&apos;t be removed or swapped afterwards.
+        </li>
+      </ul>
+      <Code label="Mark an action done">{`curl -X POST ${BASE}/monitoring/sites/example.com/actions/3f9c2a1b7d4e \
+  -H "Authorization: Bearer $SPAMLYZE_KEY" -H "Content-Type: application/json" \
+  -d '{"status": "done"}'`}</Code>
+      <P>
+        Each plan keeps its limits: 1 site, 3 sites, or 1 XL site of up to 2,500 pages. When a payment fails, sites stay readable while the card
+        is retried, but no site can be added; when the subscription ends, its sites are paused and closed. At most 200 changes per site per day.
+      </P>
+
       <H2 id="mcp">MCP server for AI agents</H2>
       <P>
         Spamlyze runs a hosted MCP server at <C>{site.url}/mcp</C> (Streamable HTTP). Add it to Claude, Cursor or any MCP client with
-        your API key: the agent gets four tools, <C>quick_check</C>, <C>start_deep_report</C>, <C>get_deep_report</C> and{" "}
-        <C>get_balance</C>. They are billed exactly like the API, and <C>start_deep_report</C> takes the same Search Console options. Agents are told to ask you before starting a paid Deep Report.
+        your API key: the agent gets <C>quick_check</C>, <C>start_deep_report</C>, <C>get_deep_report</C> and{" "}
+        <C>get_balance</C>, billed exactly like the API, plus six <a href="#monitoring" className="text-accent underline">Monitoring tools</a> included in the subscription. The paid ones are billed exactly like the API, and <C>start_deep_report</C> takes the same Search Console options. Agents are told to ask you before starting a paid Deep Report.
       </P>
       <Code label="Claude Code">{`claude mcp add --transport http spamlyze ${site.url}/mcp \\
   --header "Authorization: Bearer $SPAMLYZE_KEY"`}</Code>

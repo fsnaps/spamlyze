@@ -142,6 +142,143 @@ export const openApiSpec = {
         },
       },
     },
+    "/monitoring/sites": {
+      get: {
+        operationId: "listMonitoredSites",
+        tags: ["Monitoring"],
+        summary: "Monitoring: your subscription and its sites",
+        description:
+          "Included in the Monitoring subscription of the email of this key's account (sign in with the same Google account at /account and /monitoring): never charged to the balance. " +
+          "Lists the plan (sites included, room left, renewal or end date, a notice when a payment failed) and each site with its risk score, how many actions are to do, done or verified, and the last checks. Paused sites are listed but closed.",
+        responses: {
+          "200": json(ref("MonitoringOverview"), "The subscription and its sites"),
+          "403": err("no_monitoring_subscription or monitoring_ended"),
+          "404": err("not_found (Monitoring is not open)"),
+          ...common,
+        },
+      },
+      post: {
+        operationId: "addMonitoredSite",
+        tags: ["Monitoring"],
+        summary: "Monitoring: add a site to your plan",
+        description:
+          "Uses one of the plan's places (1 site, 3 sites, or 1 XL site), exactly like the dashboard: a site can't be removed or swapped afterwards. Its first full analysis is included (or your Deep Report of it from the last 30 days is reused) and takes 5 to 30 minutes. " +
+          "Adding a site already followed returns it. Refused while a payment is failing.",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", properties: { url: { type: "string", example: "example.com" } }, required: ["url"] } } },
+        },
+        responses: {
+          "201": json(ref("MonitoringSite"), "The site"),
+          "400": err("invalid_body or url_required"),
+          "403": err("no_monitoring_subscription or monitoring_ended"),
+          "409": err("cannot_add_site: the plan is full, the site can't be read, a payment failed, or too many attempts today"),
+          ...common,
+        },
+      },
+    },
+    "/monitoring/sites/{site}": {
+      get: {
+        operationId: "getActionPlan",
+        tags: ["Monitoring"],
+        summary: "Monitoring: a site's action plan, marks and verifications",
+        description:
+          "The prioritised action plan of the site's latest analysis. Each action has a stable id (kept from one analysis to the next), its steps, its pages with the problem found on each, " +
+          "the owner's status (todo, done, not_applicable) and, once done, Spamlyze's verification of the fix. Up to 10 pages per action and 500 in all: ask for one action, or pages=all. " +
+          "While the first analysis runs, actions is empty and progress shows how far it is. Free.",
+        parameters: [
+          { name: "site", in: "path", required: true, description: "The site's id or domain (example.com).", schema: { type: "string" } },
+          { name: "action", in: "query", required: false, description: "Only this action, with all its pages.", schema: { type: "string" } },
+          { name: "pages", in: "query", required: false, description: "all: every page instead of the first 10 per action.", schema: { type: "string", enum: ["all"] } },
+        ],
+        responses: {
+          "200": json(ref("ActionPlan"), "The plan"),
+          "403": err("no_monitoring_subscription or monitoring_ended"),
+          "404": err("site_not_found or action_not_found"),
+          "409": err("site_paused"),
+          ...common,
+        },
+      },
+    },
+    "/monitoring/sites/{site}/actions/{actionId}": {
+      post: {
+        operationId: "markAction",
+        tags: ["Monitoring"],
+        summary: "Monitoring: mark an action done, not applicable, or to do",
+        description:
+          '"done" once the fix is live: Spamlyze then reloads the action\'s pages and checks the fix (read verification later on the plan). "not_applicable" needs a reason, kept with the action and read by the next analysis. "todo" clears the mark. ' +
+          "The dashboard shows the same marks. At most 200 changes per site per day. Returns the action as the plan now shows it.",
+        parameters: [
+          { name: "site", in: "path", required: true, schema: { type: "string" } },
+          { name: "actionId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", properties: { status: { type: "string", enum: ["done", "not_applicable", "todo"] }, reason: { type: "string", maxLength: 300 } }, required: ["status"] },
+            },
+          },
+        },
+        responses: {
+          "200": json(ref("ActionPlan"), "The plan, with only this action"),
+          "400": err("invalid_body, action_required, invalid_status, invalid_reason or reason_required"),
+          "404": err("site_not_found or action_not_found"),
+          "409": err("site_paused"),
+          ...common,
+          "429": err("too_many_changes (per site per day) or rate_limited"),
+        },
+      },
+    },
+    "/monitoring/sites/{site}/pages": {
+      post: {
+        operationId: "markPage",
+        tags: ["Monitoring"],
+        summary: "Monitoring: mark one flagged page",
+        description: '"done" once fixed, "not_applicable" when it is fine as it is (it is then left out of the checks), "todo" to clear. Use the url exactly as the plan lists it.',
+        parameters: [{ name: "site", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: { url: { type: "string" }, status: { type: "string", enum: ["done", "not_applicable", "todo"] }, reason: { type: "string", maxLength: 300 } },
+                required: ["url", "status"],
+              },
+            },
+          },
+        },
+        responses: {
+          "200": json({ type: "object", properties: { object: { const: "page_mark" }, site: { type: "string" }, url: { type: "string" }, status: { type: "string" }, reason: { type: "string" } } }, "Saved"),
+          "400": err("invalid_body, url_required, invalid_status or invalid_reason"),
+          "404": err("site_not_found or page_not_found"),
+          "409": err("site_paused"),
+          ...common,
+          "429": err("too_many_changes (per site per day) or rate_limited"),
+        },
+      },
+    },
+    "/monitoring/sites/{site}/history": {
+      get: {
+        operationId: "getMonitoringHistory",
+        tags: ["Monitoring"],
+        summary: "Monitoring: what was checked on a site",
+        description: "Full analyses (risk score before and after) and checks of the actions marked done, newest first. Use since to get only what is new. Free.",
+        parameters: [
+          { name: "site", in: "path", required: true, schema: { type: "string" } },
+          { name: "since", in: "query", required: false, schema: { type: "string", format: "date-time" } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          "200": json(ref("MonitoringHistory"), "The entries"),
+          "400": err("invalid_since"),
+          "404": err("site_not_found"),
+          "409": err("site_paused"),
+          ...common,
+        },
+      },
+    },
     "/ledger": {
       get: {
         operationId: "listLedger",
@@ -365,6 +502,146 @@ export const openApiSpec = {
           overlapsWith: { type: "array", items: { type: "string" }, description: "Other updates rolling out within 7 days: a drop can't be pinned on this one alone." },
           topLosingPages: { type: "array", items: ref("LosingRow"), description: "Up to 10." },
           topLosingQueries: { type: "array", items: ref("LosingRow"), description: "Up to 10." },
+        },
+      },
+      MonitoringSubscription: {
+        type: "object",
+        properties: {
+          plan: { type: "string", enum: ["solo", "trio", "xl"] },
+          planName: { type: "string" },
+          status: { type: "string", description: "active, trialing or past_due (payment being retried)." },
+          sites: { type: "object", properties: { included: { type: "integer" }, active: { type: "integer" }, roomLeft: { type: "integer" } } },
+          pagesPerSite: { type: "integer" },
+          renewsAt: { type: ["string", "null"], format: "date-time" },
+          endsAt: { type: ["string", "null"], format: "date-time", description: "Set when the subscription is cancelled: the sites are paused then." },
+          notice: { type: ["string", "null"] },
+          manageUrl: { type: "string" },
+        },
+      },
+      MonitoredSiteSummary: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          domain: { type: "string" },
+          status: { type: "string", enum: ["active", "paused"] },
+          pausedReason: { type: ["string", "null"], enum: ["subscription_ended", "plan_limit", null] },
+          maxPages: { type: "integer" },
+          analysis: { type: ["object", "null"], properties: { status: { type: "string" }, reportId: { type: ["string", "null"] }, finishedAt: { type: ["string", "null"] } } },
+          riskScore: { type: ["integer", "null"] },
+          riskLevel: { type: ["string", "null"], enum: ["low", "moderate", "high", null] },
+          actions: {
+            type: ["object", "null"],
+            properties: { total: { type: "integer" }, todo: { type: "integer" }, done: { type: "integer" }, verified: { type: "integer" }, notApplicable: { type: "integer" } },
+          },
+          lastCheckAt: { type: ["string", "null"], format: "date-time" },
+          lastFullCheckAt: { type: ["string", "null"], format: "date-time" },
+          dashboardUrl: { type: "string" },
+        },
+      },
+      MonitoringOverview: {
+        type: "object",
+        properties: {
+          object: { const: "monitoring" },
+          subscription: ref("MonitoringSubscription"),
+          sites: { type: "array", items: ref("MonitoredSiteSummary") },
+          next: { type: "string", description: "A hint for an AI agent: what to do next." },
+        },
+      },
+      MonitoringSite: {
+        type: "object",
+        properties: { object: { const: "monitoring_site" }, site: ref("MonitoredSiteSummary"), next: { type: "string" } },
+      },
+      PlanPage: {
+        type: "object",
+        properties: {
+          url: { type: "string" },
+          quality: { type: "string", enum: ["weak", "spammy", "ok", "good"] },
+          problem: { type: "string" },
+          signals: { type: "array", items: { type: "string" } },
+          clicks: { type: "object", properties: { before: { type: "integer" }, after: { type: "integer" } }, description: "Search Console clicks per 28 days around the worst update, when known." },
+          status: { type: "string", enum: ["todo", "done", "not_applicable"] },
+          reason: { type: "string" },
+        },
+      },
+      PlanAction: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "Stable from one analysis of the site to the next." },
+          title: { type: "string" },
+          priority: { type: "string", enum: ["now", "next", "later"] },
+          effort: { type: "string", enum: ["low", "medium", "high"] },
+          why: { type: "string" },
+          steps: { type: "array", items: { type: "string" } },
+          affectedPattern: { type: ["string", "null"] },
+          status: { type: "string", enum: ["todo", "done", "not_applicable"] },
+          reason: { type: "string" },
+          foundAgainAfterDone: { type: "boolean", description: "Marked done, but the latest full analysis still finds it." },
+          verification: {
+            type: ["object", "null"],
+            properties: {
+              state: { type: "string", enum: ["queued", "verified", "partial", "still_there", "no_page"] },
+              label: { type: "string" },
+              detail: { type: "string" },
+            },
+          },
+          pagesTotal: { type: "integer" },
+          pages: { type: "array", items: ref("PlanPage") },
+        },
+      },
+      ActionPlan: {
+        type: "object",
+        properties: {
+          object: { const: "monitoring_site" },
+          site: ref("MonitoredSiteSummary"),
+          subscription: ref("MonitoringSubscription"),
+          report: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              url: { type: "string" },
+              finishedAt: { type: ["string", "null"] },
+              pagesAnalyzed: { type: ["integer", "null"] },
+              summary: { type: "string" },
+              clicksMeasuredAround: { type: ["string", "null"] },
+            },
+          },
+          progress: { type: ["object", "null"], description: "While the first analysis runs." },
+          actions: { type: "array", items: ref("PlanAction") },
+          pagesToReview: { type: "array", items: ref("PlanPage"), description: "Flagged pages no action covers." },
+          pagesToReviewTotal: { type: "integer" },
+          truncated: { type: "boolean" },
+          next: { type: "string" },
+        },
+      },
+      MonitoringHistory: {
+        type: "object",
+        properties: {
+          object: { const: "monitoring_history" },
+          site: { type: "string" },
+          entries: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                type: { type: "string", enum: ["full_analysis", "action_check"] },
+                at: { type: "string", format: "date-time" },
+                reportId: { type: "string" },
+                reportUrl: { type: "string" },
+                running: { type: "boolean" },
+                unchanged: { type: "boolean" },
+                first: { type: "boolean" },
+                riskScore: { type: ["integer", "null"] },
+                riskLevel: { type: ["string", "null"] },
+                previousRiskScore: { type: ["integer", "null"] },
+                pagesAnalyzed: { type: ["integer", "null"] },
+                action: { type: "string" },
+                result: { type: "string", enum: ["confirmed", "partial", "not_detected", "unreachable", "manual"] },
+                totalPages: { type: "integer" },
+                pages: { type: "array", items: { type: "object", properties: { url: { type: "string" }, result: { type: "string" }, note: { type: "string" } } } },
+              },
+            },
+          },
+          hasMore: { type: "boolean" },
         },
       },
       LedgerEntry: {

@@ -73,6 +73,8 @@ export async function addCustomerSite(emailInput: string, address: string): Prom
   const email = emailInput.trim().toLowerCase();
   const subscription = (await subscriptionsFor(email)).find((s) => isLive(s.status));
   if (!subscription) throw new AddSiteError("You don't have an active Monitoring subscription.");
+  // A new site starts a Deep Report (real Claude credits): not while the card is being retried.
+  if (subscription.status === "past_due") throw new AddSiteError("Your last payment failed. Please update your card before adding a site.");
   let url: URL;
   try {
     url = normalizeInputUrl(address);

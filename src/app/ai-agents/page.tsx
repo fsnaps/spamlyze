@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { AgentConversation } from "@/components/agent-conversation";
 import { AgentSetup, PromptChip } from "@/components/agent-setup";
 import { monitoringEnabled } from "@/lib/monitoring/config";
@@ -151,10 +151,10 @@ export default function AiAgentsPage() {
               <li
                 key={s.title}
                 className="agent-step relative rounded-2xl border border-line bg-background p-6"
-                style={{ animationDelay: `${i * 2.25}s` }}
+                style={{ "--d": `${i * 2.5}s` } as CSSProperties}
               >
                 <span className="flex items-center gap-3">
-                  <span className="grid size-9 place-items-center rounded-full bg-accent/10 font-semibold tabular-nums text-accent">{i + 1}</span>
+                  <span className="agent-num grid size-9 place-items-center rounded-full bg-accent/10 font-semibold tabular-nums text-accent">{i + 1}</span>
                   {i < LOOP.length - 1 ? (
                     <span aria-hidden className="hidden h-px flex-1 bg-gradient-to-r from-line to-transparent lg:block" />
                   ) : (

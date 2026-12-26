@@ -260,21 +260,46 @@ button:disabled {
   offset-rotate: 0deg;
   animation: agent-travel 9s linear infinite;
 }
+/* The loop: each of the 4 steps is lit for a quarter of the cycle, in turn (delay set per step in --d). */
 @keyframes agent-step {
   0%,
-  18%,
   100% {
     border-color: var(--line);
     box-shadow: none;
+    transform: none;
   }
-  4%,
-  14% {
+  3%,
+  22% {
     border-color: var(--accent);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 14%, transparent);
+    box-shadow: 0 12px 30px -16px color-mix(in oklab, var(--accent) 45%, transparent), 0 0 0 4px color-mix(in oklab, var(--accent) 12%, transparent);
+    transform: translateY(-3px);
+  }
+  25% {
+    border-color: var(--line);
+    box-shadow: none;
+    transform: none;
   }
 }
 .agent-step {
-  animation: agent-step 9s ease-in-out infinite;
+  animation: agent-step 10s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+@keyframes agent-num {
+  0%,
+  25%,
+  100% {
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+    color: var(--accent);
+  }
+  3%,
+  22% {
+    background: var(--accent);
+    color: #fff;
+  }
+}
+.agent-num {
+  animation: agent-num 10s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
 }
 @keyframes agent-rise {
   from {
@@ -299,6 +324,7 @@ button:disabled {
   .agent-glow,
   .agent-orbit,
   .agent-step,
+  .agent-num,
   .agent-rise {
     animation: none;
   }

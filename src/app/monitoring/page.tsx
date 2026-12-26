@@ -62,6 +62,10 @@ const FAQS = [
     a: "Yes, anytime, from your billing page. When you cancel, Monitoring stays active until the end of the month you paid for.",
   },
   {
+    q: "Can my AI assistant work on my action plan?",
+    a: "Yes, included in every plan. Connect Claude, Cursor or another AI assistant to Spamlyze's MCP server: it reads your action plan, helps you fix your site, and marks what's done so that Spamlyze checks it. You stay in control of every change.",
+  },
+  {
     q: "More sites, or several large sites?",
     a: `Write to ${site.contactEmail} and we'll find a plan that fits.`,
   },
@@ -73,6 +77,7 @@ const planPerks = (p: MonitoringPlan) => [
   p.sites === 1 ? "A Deep Report to start, included" : "A Deep Report to start each site, included",
   "Clickable action plan with the pages to fix",
   "Your fixes re-checked, new analyses of your site",
+  "Works with Claude and your AI agent (MCP)",
 ];
 
 const PLAN_NOTES: Record<string, string> = {
@@ -138,6 +143,8 @@ export default function MonitoringPage() {
           </div>
         </div>
       </section>
+
+      <AgentTeaser />
 
       <section id="plans" className="mx-auto w-full max-w-5xl scroll-mt-8 px-4 pb-20 sm:px-6">
         <h2 className="text-3xl font-semibold tracking-tight">Plans</h2>
@@ -209,5 +216,29 @@ export default function MonitoringPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+/** Leads to /ai-agents: the MCP server is included in every plan. */
+function AgentTeaser() {
+  return (
+    <section className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-6">
+      <Link
+        href="/ai-agents"
+        className="group grid gap-6 rounded-2xl border border-line bg-surface p-8 transition hover:border-accent sm:grid-cols-[1fr_auto] sm:items-center"
+      >
+        <div>
+          <p className="text-sm font-medium text-accent">Included in every plan</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Work through your plan with your AI assistant</h2>
+          <p className="mt-3 max-w-2xl leading-relaxed text-muted">
+            Connect Claude, Cursor or another AI assistant to Spamlyze. It reads your action plan, helps you fix the pages, and marks
+            what&apos;s done so that Spamlyze checks it.
+          </p>
+        </div>
+        <span className="justify-self-start rounded-full bg-foreground px-5 py-2.5 font-medium text-background transition group-hover:opacity-90 sm:justify-self-end">
+          See how it works
+        </span>
+      </Link>
+    </section>
   );
 }

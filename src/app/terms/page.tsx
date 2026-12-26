@@ -101,6 +101,12 @@ export default function TermsPage() {
                 analyses of your sites, at times we choose (for example when Google rolls out an update).
               </li>
               <li>
+                Your sites and action plans can also be read and updated through the Spamlyze API and MCP
+                server, with an API key of the same email as the subscription. This access is included in the
+                subscription, is subject to the API and MCP terms below, and may be limited to protect the
+                service. You stay responsible for what your agents mark on your behalf.
+              </li>
+              <li>
                 <strong>No guarantee.</strong> Monitoring suggests preventive actions. It cannot guarantee that
                 your site won&apos;t be affected by a Google update, nor that it will keep or recover its
                 rankings or traffic. You confirm this by ticking the box before paying.

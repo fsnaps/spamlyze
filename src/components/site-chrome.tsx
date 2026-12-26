@@ -57,6 +57,9 @@ export function Footer() {
           <Link href="/docs/api" className="hover:text-foreground">
             API
           </Link>
+          <Link href="/ai-agents" className="hover:text-foreground">
+            With your AI agent
+          </Link>
           <Link href="/docs/mcp" className="hover:text-foreground">
             MCP
           </Link>

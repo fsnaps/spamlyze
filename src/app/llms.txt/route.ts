@@ -8,6 +8,8 @@ const BODY = `# ${site.name}
 ## Products
 
 - [Quick Check](${site.url}/spam-update-risk-checker): free spam update risk checker on the website, no sign-up, once per site per year. A risk estimate in under a minute from about 15 sampled pages. On a large site it is an estimate, not a verdict.
+- [Monitoring](${site.url}/monitoring): monthly subscription (1 site, 3 sites, or 1 site up to 2,500 pages) that starts with a Deep Report, turns it into an action plan the owner ticks off, re-checks the fixes and runs new analyses. No guarantee against Google updates.
+- [Spamlyze with your AI agent](${site.url}${"/ai-agents"}): Monitoring subscribers connect Claude, Cursor or another AI assistant to their action plan through the MCP server, included in the subscription.
 - [Deep Report](${site.url}/#deep-report): every page (up to 2,500) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
 
 ## Google updates
@@ -16,9 +18,9 @@ const BODY = `# ${site.name}
 
 ## API and MCP server
 
-- [API documentation](${site.url}/docs/api): REST API at ${site.url}/v1, Bearer API key. POST /v1/checks (Quick Check, $0.15), POST /v1/reports (Deep Report, $12 up to 500 pages then $2 per extra 100 up to 2,500, Search Console included), GET /v1/reports/{id} to follow a report. Prepaid balance, no subscription, daily spending cap, failed requests not charged.
+- [API documentation](${site.url}/docs/api): REST API at ${site.url}/v1, Bearer API key. POST /v1/checks (Quick Check, $0.15), POST /v1/reports (Deep Report, $12 up to 500 pages then $2 per extra 100 up to 2,500, Search Console included), GET /v1/reports/{id} to follow a report. Monitoring subscribers: GET /v1/monitoring/sites, GET /v1/monitoring/sites/{site} (action plan), POST /v1/monitoring/sites/{site}/actions/{actionId} (mark done), GET /v1/monitoring/sites/{site}/history, included in the subscription. Prepaid balance, no subscription, daily spending cap, failed requests not charged.
 - [OpenAPI specification](${site.url}/openapi.json)
-- [MCP server](${site.url}/docs/mcp): hosted remote MCP server at ${site.url}/mcp (Streamable HTTP, Bearer API key) for Claude, Cursor and other AI agents. Tools: quick_check, start_deep_report, get_deep_report, get_balance.
+- [MCP server](${site.url}/docs/mcp): hosted remote MCP server at ${site.url}/mcp (Streamable HTTP, Bearer API key) for Claude, Cursor and other AI agents. Paid tools (prepaid balance): quick_check, start_deep_report, get_deep_report, get_balance. Monitoring tools, included in the Monitoring subscription of the key's email: list_monitored_sites, get_action_plan, mark_action, mark_page, get_monitoring_history, add_monitored_site.
 - [API keys and credits](${site.url}/account)
 
 ## Policies

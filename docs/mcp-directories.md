@@ -14,12 +14,12 @@ Copy to paste into directory forms. Server: `https://spamlyze.com/mcp` (Streamab
 | Logo | https://spamlyze.com/apple-icon.png (180×180 PNG), https://spamlyze.com/icon.svg |
 | Category | SEO / Marketing (else: Developer tools, Search) |
 | Tags | seo, google, spam, search-console, website-audit, content-quality |
-| Pricing | Pay as you go, prepaid credits: Quick Check $0.15, Deep Report $12, balance and status calls free. No subscription. |
+| Pricing | Pay as you go, prepaid credits: Quick Check $0.15, Deep Report $12, balance and status calls free. Monitoring tools included in the Monitoring subscription (from $39/month). |
 | Contact | hello@spamlyze.com |
 
 ## Short description (≤ 100 characters)
 
-Check a website against Google's spam policies: quick risk estimate or full Deep Report.
+Check sites against Google's spam policies and work through a Monitoring action plan.
 
 ## Long description
 
@@ -31,7 +31,16 @@ Tools:
 - `get_deep_report` (free): progress, then the full results.
 - `get_balance` (free): prepaid balance, daily cap and prices.
 
-Prepaid credits, no subscription, daily spending cap, failed requests not charged.
+Monitoring tools, included in the Monitoring subscription of the API key's email (no credits used):
+- `list_monitored_sites`: the sites followed, their risk score and how far their action plan is.
+- `get_action_plan`: the prioritised action plan, with the pages to fix and the problem found on each, and Spamlyze's verification of each fix.
+- `mark_action` / `mark_page`: mark an action or a page done (Spamlyze then checks the fix) or not applicable, with a reason.
+- `get_monitoring_history`: full analyses and checks of the fixes, newest first.
+- `add_monitored_site`: add a site when the plan has room.
+
+The loop: the agent reads the plan, helps fix the site, marks the action done, and Spamlyze checks the fix on the live pages.
+
+Paid tools: prepaid credits, daily spending cap, failed requests not charged. Guide: https://spamlyze.com/ai-agents
 
 ## Client config example
 
@@ -49,7 +58,7 @@ Prepaid credits, no subscription, daily spending cap, failed requests not charge
 
 ## Machine-readable files
 
-- `server.json` (repo root): the official MCP Registry entry, published by the "Publish to the MCP Registry" GitHub Action.
+- `server.json` (repo root): the official MCP Registry entry, published by the "Publish to the MCP Registry" GitHub Action. Bump `version` before each publish (1.1.0 = Monitoring tools).
 - https://spamlyze.com/.well-known/mcp-registry-auth: domain proof for the registry (public key).
 - https://spamlyze.com/.well-known/mcp/server-card.json: server card (tools, auth) for scanners.
 - Without an API key, `initialize` and `tools/list` on /mcp answer, so directories can read the tools. Running a tool always needs a key.

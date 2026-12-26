@@ -13,7 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
   const updates = (await getRankingUpdates()).filter(hasPage);
   return [
-    ...[...STATIC, ...(monitoringEnabled() ? ["/monitoring"] : [])].map((path) => ({ url: `${site.url}${path}` })),
+    ...[...STATIC, ...(monitoringEnabled() ? ["/monitoring", "/ai-agents"] : [])].map((path) => ({ url: `${site.url}${path}` })),
     ...updates.map((u) => ({ url: `${site.url}${updatePath(u)}`, lastModified: u.log?.at(-1)?.when ?? u.end ?? u.start })),
   ];
 }

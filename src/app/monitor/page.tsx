@@ -101,6 +101,12 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
         </p>
       )}
       <SiteBar sites={sites.map(barItem)} currentId={current?.id} canAdd={canAdd} adding={adding} />
+      <p className="mt-10 border-t border-line pt-5 text-sm text-muted">
+        Work through your plan with Claude or another AI assistant, included in your subscription.{" "}
+        <Link href="/ai-agents#setup" className="font-medium text-foreground underline underline-offset-4">
+          Connect it in 2 minutes
+        </Link>
+      </p>
     </>
   );
 }

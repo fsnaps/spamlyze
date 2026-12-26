@@ -117,7 +117,7 @@ assert.equal(r.status, 200);
 assert.equal((r.body.result as { serverInfo: { name: string } }).serverInfo.name, "spamlyze");
 r = await rpc("tools/list", undefined, null);
 assert.equal(r.status, 200);
-assert.equal((r.body.result as { tools: unknown[] }).tools.length, 4);
+assert.equal((r.body.result as { tools: unknown[] }).tools.length, 10);
 assert.equal((await rpc("ping", undefined, null)).status, 200);
 r = await rpc("tools/call", { name: "get_balance", arguments: {} }, null);
 assert.equal(r.status, 401);
@@ -154,7 +154,7 @@ assert.deepEqual((await rpc("ping")).body.result, {});
 
 // Tools.
 const list = (await rpc("tools/list")).body.result!.tools as { name: string; inputSchema: { required?: string[] } }[];
-assert.deepEqual(list.map((t) => t.name), ["quick_check", "start_deep_report", "get_deep_report", "get_balance"]);
+assert.deepEqual(list.map((t) => t.name), ["quick_check", "start_deep_report", "get_deep_report", "get_balance", "list_monitored_sites", "get_action_plan", "mark_action", "mark_page", "get_monitoring_history", "add_monitored_site"]);
 assert.deepEqual(list[0].inputSchema.required, ["url"]);
 assert.equal((await rpc("tools/call", { name: "nope", arguments: {} })).body.error?.code, -32602);
 

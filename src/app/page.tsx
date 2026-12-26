@@ -463,6 +463,7 @@ function MonitoringCard() {
         <Perk>Clickable action plan with the pages to fix</Perk>
         <Perk>Your fixes re-checked</Perk>
         <Perk>New analyses of your site, including when Google rolls out an update</Perk>
+        <Perk>Works with Claude and your AI agent (MCP), included</Perk>
       </ul>
       <span className="mt-auto pt-8">
         <span className="block rounded-full border border-line px-5 py-2.5 text-center font-medium transition group-hover:border-accent">

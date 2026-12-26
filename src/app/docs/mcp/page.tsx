@@ -16,7 +16,7 @@ const MCP_URL = `${site.url}/mcp`;
 const FAQ: [string, string][] = [
   [
     "What does the Spamlyze MCP server do?",
-    "It gives an AI assistant four tools to check a website against Google's spam policies (scaled content abuse, thin and doorway pages, site reputation abuse, expired domain abuse, link schemes): a Quick Check that estimates the risk from a sample of pages, a Deep Report that judges every page and uses the site's Search Console traffic, a tool to follow a report, and one to read the balance.",
+    "It gives an AI assistant tools to check a website against Google's spam policies (scaled content abuse, thin and doorway pages, site reputation abuse, expired domain abuse, link schemes): a Quick Check that estimates the risk from a sample of pages, a Deep Report that judges every page and uses the site's Search Console traffic, a tool to follow a report, and one to read the balance. Monitoring subscribers also get their action plans: the assistant reads what to fix, helps fix it, and marks it done so that Spamlyze checks it.",
   ],
   [
     "Which AI assistants can use it?",
@@ -24,7 +24,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "How much does it cost?",
-    "The same as the Spamlyze API: $0.15 per Quick Check and $12 per Deep Report, from a prepaid balance with no subscription. Reading results and the balance is free, and a request that fails is not charged.",
+    "The same as the Spamlyze API: $0.15 per Quick Check and $12 per Deep Report, from a prepaid balance. Reading results and the balance is free, and a request that fails is not charged. The Monitoring tools are included in the Monitoring subscription and use no credits.",
   ],
   [
     "Can an agent spend money without asking?",
@@ -89,7 +89,7 @@ export default function McpDocsPage() {
       <h2 className="mt-10 text-2xl font-semibold tracking-tight">Set it up in 30 seconds</h2>
       <P>
         1. Get an API key at <Link href="/account" className="text-accent underline">spamlyze.com/account</Link> (sign in with
-        Google, add credits). 2. Add the server:
+        Google; add credits for the paid tools, none needed for the Monitoring tools). 2. Add the server:
       </P>
       <Code label="Claude Code">{`claude mcp add --transport http spamlyze ${MCP_URL} \\
   --header "Authorization: Bearer $SPAMLYZE_KEY"`}</Code>
@@ -137,12 +137,37 @@ export default function McpDocsPage() {
         </li>
       </ul>
 
+      <h2 id="monitoring" className="mt-10 scroll-mt-20 text-2xl font-semibold tracking-tight">Monitoring tools, included in the subscription</h2>
+      <P>
+        With a <Link href="/monitoring" className="text-accent underline">Monitoring subscription</Link>, create your key with the same Google
+        account: your assistant then sees your sites and works through their action plans with you. Nothing is taken from your balance.
+      </P>
+      <ul className="mt-4 list-disc space-y-2 pl-5 leading-7 text-muted">
+        <li>
+          <strong className="text-foreground">list_monitored_sites</strong> and <strong className="text-foreground">get_action_plan</strong>: your
+          sites, their risk score, and each action with its steps, the pages to fix and the problem found on each.
+        </li>
+        <li>
+          <strong className="text-foreground">mark_action</strong> and <strong className="text-foreground">mark_page</strong>: once a fix is live,
+          the assistant marks it done and Spamlyze checks it on your pages. Or it records why an action doesn&apos;t apply to your site.
+        </li>
+        <li>
+          <strong className="text-foreground">get_monitoring_history</strong>: what Spamlyze checked since last time.{" "}
+          <strong className="text-foreground">add_monitored_site</strong>: add a site when your plan has room (it asks you first).
+        </li>
+      </ul>
+      <P>
+        Try asking: &quot;What should I fix first on my site?&quot;, &quot;I merged the tag pages, mark it done&quot; or &quot;Did Spamlyze verify my
+        fixes?&quot;. <Link href="/ai-agents" className="text-accent underline">See it in action</Link>.
+      </P>
+
       <h2 className="mt-10 text-2xl font-semibold tracking-tight">Why use it</h2>
       <ul className="mt-4 list-disc space-y-2 pl-5 leading-7 text-muted">
         <li>Agencies: ask your assistant to check every client site after a Google spam update, and draft the client email.</li>
         <li>SEO work in your editor: check a site while you fix it, and see which pages Google is most likely to act on.</li>
         <li>Real traffic, not guesses: Deep Reports cross the page review with Search Console clicks around each update.</li>
-        <li>Pay per use, prepaid, with a daily cap: no subscription, no surprise bill.</li>
+        <li>Pay per use, prepaid, with a daily cap: no surprise bill.</li>
+        <li>Monitoring subscribers: fix your action plan with your assistant, and let Spamlyze check each fix.</li>
       </ul>
 
       <h2 className="mt-10 text-2xl font-semibold tracking-tight">Questions</h2>

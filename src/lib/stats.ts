@@ -35,6 +35,7 @@ export const STAT_KEYS = [
   "apiRateLimited",
   "apiCreditsPurchasedCents",
   "apiMcpToolCalls",
+  "apiMonitoringCalls",
   "hitYes",
   "hitNo",
   "hitUnsure",

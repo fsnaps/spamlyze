@@ -280,7 +280,8 @@ button:disabled {
     transform: none;
   }
 }
-.agent-step {
+/* Starts at step 1 once the list scrolls into view (AgentLoop sets data-playing). */
+[data-playing] .agent-step {
   animation: agent-step 10s ease-in-out infinite;
   animation-delay: var(--d, 0s);
 }
@@ -297,7 +298,7 @@ button:disabled {
     color: #fff;
   }
 }
-.agent-num {
+[data-playing] .agent-num {
   animation: agent-num 10s ease-in-out infinite;
   animation-delay: var(--d, 0s);
 }
@@ -325,6 +326,8 @@ button:disabled {
   .agent-orbit,
   .agent-step,
   .agent-num,
+  [data-playing] .agent-step,
+  [data-playing] .agent-num,
   .agent-rise {
     animation: none;
   }

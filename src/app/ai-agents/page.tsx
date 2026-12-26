@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import { AgentConversation } from "@/components/agent-conversation";
+import { AgentLoop } from "@/components/agent-loop";
 import { AgentSetup, PromptChip } from "@/components/agent-setup";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { monitoringPlans } from "@/lib/monitoring/plans";
@@ -146,7 +147,7 @@ export default function AiAgentsPage() {
               checked on your real pages.
             </p>
           </div>
-          <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <AgentLoop className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {LOOP.map((s, i) => (
               <li
                 key={s.title}
@@ -167,7 +168,7 @@ export default function AiAgentsPage() {
                 <p className="mt-2 leading-relaxed text-muted">{s.body}</p>
               </li>
             ))}
-          </ol>
+          </AgentLoop>
         </div>
       </section>
 

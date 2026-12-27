@@ -82,6 +82,33 @@ async function runningCount(accountId?: string): Promise<number> {
 }
 
 /** The public JSON shape of a Deep Report: progress while running, results once done. */
+/**
+ * How much of the site the report covers, in plain words, so an integration or an AI agent can't
+ * mistake a 500-page report on a 10,000-page site for the whole site.
+ */
+export function reportCoverage(r: DeepReport, pagesAnalyzed: number) {
+  const maxPages = r.maxPages ?? MAX_PAGES;
+  const sitemapPages = r.sitemapUrlCount ?? r.sitemapUrlCountAtCheckout ?? null;
+  const done = r.status === "done" && !r.robotsBlocked;
+  const n = (x: number) => x.toLocaleString("en-US");
+  const pages = done ? pagesAnalyzed : maxPages;
+  let complete: boolean | null = null;
+  let message: string;
+  if (sitemapPages == null) {
+    message = `No readable sitemap: ${done ? `${n(pages)} pages were analysed` : `up to ${n(maxPages)} pages will be analysed`}, found by following links. Pages not linked from them may not be covered.`;
+  } else if (sitemapPages > maxPages) {
+    complete = false;
+    message =
+      `Partial: ${done ? `${n(pages)} pages were analysed` : `up to ${n(maxPages)} pages will be analysed`} out of the ${n(sitemapPages)} URLs in the sitemap. ` +
+      `Findings and the score only cover those pages; problems elsewhere on the site may be missed.` +
+      (maxPages < API_DEEP_MAX_PAGES ? ` Set maxPages (up to ${n(API_DEEP_MAX_PAGES)}) to cover more.` : "");
+  } else {
+    complete = true;
+    message = `The sitemap lists ${n(sitemapPages)} URLs: ${done ? `${n(pages)} pages were analysed` : "all of them will be analysed"}.`;
+  }
+  return { sitemapPages, maxPages, pagesAnalyzed: done ? pagesAnalyzed : null, complete, message };
+}
+
 export async function serializeReport(id: string, r: DeepReport, withPages: boolean) {
   const s = publicStatus(r);
   const done = r.status === "done" && !r.robotsBlocked;
@@ -97,6 +124,7 @@ export async function serializeReport(id: string, r: DeepReport, withPages: bool
     finishedAt: r.finishedAt?.toDate().toISOString() ?? null,
     progress: { pagesPlanned: s.pagesPlanned, pagesCrawled: s.pagesCrawled, pagesAnalyzed: s.pagesAnalyzed },
     maxPages: r.maxPages ?? MAX_PAGES,
+    coverage: reportCoverage(r, s.pagesAnalyzed),
     error: r.robotsBlocked ? "This site's robots.txt does not allow SpamlyzeBot." : r.status === "failed" ? s.error : null,
     refunded: Boolean(r.refunded),
     hitBySpamUpdate: r.hitAnswer ?? null,
@@ -167,8 +195,10 @@ export async function createApiReport(
   }
 
   // The site must answer and allow us before we charge (same check as the website checkout).
+  let sitemapUrlCount: number | null = null;
   try {
     const found = await discoverSite(url);
+    sitemapUrlCount = found.sitemapUrlCount;
     if (found.robotsBlocked) return apiError(422, "robots_blocked", "This site's robots.txt does not allow SpamlyzeBot. You were not charged.");
     if ((await probeCrawlable(found)).blocked) {
       await recordCheckoutBlock(url.hostname, "challenge", botChallengeMessage(url.hostname), "api");
@@ -213,6 +243,7 @@ export async function createApiReport(
         domain,
         maxPages,
         priceCents: price,
+        sitemapUrlCountAtCheckout: sitemapUrlCount,
         source: "api",
         accountId: ctx.accountId,
         chargeRef,

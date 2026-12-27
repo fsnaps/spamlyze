@@ -183,6 +183,21 @@ assert.equal(created.status, "running");
 assert.equal(created.balance.cents, 3800);
 assert.equal(r.headers.get("location"), `https://spamlyze.com/v1/reports/${created.id}`);
 assert.equal(queued.length, 1);
+// Coverage says how much of the site is covered: here the whole 20-URL sitemap.
+const cov = created.coverage as { sitemapPages: number; complete: boolean };
+assert.equal(cov.sitemapPages, 20);
+assert.equal(cov.complete, true);
+{
+  // A site bigger than maxPages: partial, said in plain words.
+  const { reportCoverage } = await import("../src/lib/api/reports");
+  const big = reportCoverage({ status: "done", maxPages: 500, sitemapUrlCount: 10_000 } as never, 500);
+  assert.equal(big.complete, false);
+  assert.match(big.message, /^Partial: 500 pages were analysed out of the 10,000 URLs in the sitemap/);
+  assert.match(big.message, /Set maxPages \(up to 2,500\)/);
+  const none = reportCoverage({ status: "running", maxPages: 500, sitemapUrlCount: null } as never, 0);
+  assert.equal(none.complete, null);
+  assert.match(none.message, /No readable sitemap/);
+}
 
 // Idempotency-Key: a retried POST gets the same report back and is not charged again.
 r = await post({ url: "https://garden.test/", maxPages: 50 }, key, "order-42");

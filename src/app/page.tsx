@@ -13,7 +13,7 @@ const steps = [
   {
     n: "1",
     title: "Enter your URL",
-    body: "The free Quick Check samples 15 public pages. No sign-up needed.",
+    body: "The Quick Check samples 15 public pages. No sign-up needed.",
   },
   {
     n: "2",
@@ -33,12 +33,12 @@ const faqs = [
     a: "No. Nobody outside Google can. Spamlyze shows you the patterns spam policies target, so you can fix them before or after an update.",
   },
   {
-    q: "How accurate is the free Quick Check?",
+    q: "How accurate is the Quick Check?",
     a: "It's an estimate. We look at a sample of 15 public pages and extrapolate to the whole site, so it can miss problems on pages we didn't see, and it doesn't use your Search Console data. Use it as a first read. The Deep Report reviews up to 2,500 pages one by one and folds in your Search Console data, including the pages that actually lost clicks.",
   },
   {
     q: "Do I need to connect Search Console?",
-    a: "No, the free check only needs your URL. Connecting Search Console is optional and free: it shows whether your clicks actually dropped after each Google update. In the Deep Report, the pages that lost the most clicks are added to the analysis and reviewed one by one.",
+    a: "No, the Quick Check only needs your URL. Connecting Search Console is optional: it shows whether your clicks actually dropped after each Google update. In the Deep Report, the pages that lost the most clicks are added to the analysis and reviewed one by one.",
   },
   {
     q: "What do you do with my Search Console data?",
@@ -101,11 +101,11 @@ export default function Home() {
       <SpamUpdateBanner />
       <section id="top" className="mx-auto w-full max-w-5xl scroll-mt-8 px-4 pb-20 pt-12 sm:px-6 sm:pt-20">
         <p className="mb-5 inline-flex rounded-full border border-line bg-surface px-3 py-1 text-sm text-muted">
-          Includes a free Search Console traffic analysis
+          Includes a Search Console traffic analysis
         </p>
         <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
           <span className="mb-3 block text-base font-medium tracking-normal text-accent sm:text-lg">
-            Free Google spam update risk checker
+            Google spam update risk checker
           </span>
           Will the next spam update hit your site?
         </h1>
@@ -117,7 +117,7 @@ export default function Home() {
           <QuickCheckForm />
         </div>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          The free check is an estimate from 15 sampled pages. For a real diagnosis,{" "}
+          The Quick Check is an estimate from 15 sampled pages. For a real diagnosis,{" "}
           <a href="#deep-report" className="font-medium text-foreground underline decoration-accent underline-offset-4">
             get the Deep Report: up to 2,500 pages plus your Search Console data, <DeepPriceText />
           </a>
@@ -162,7 +162,7 @@ export default function Home() {
         <div className="mt-10 grid gap-4 lg:grid-cols-3">
           <div className="flex flex-col rounded-2xl border border-line bg-surface p-8">
             <h3 className="text-xl font-semibold">Quick Check</h3>
-            <p className="mt-1 text-3xl font-semibold">Free</p>
+            <p className="mt-1 text-3xl font-semibold">$0</p>
             <ul className="mt-6 space-y-2 text-muted">
               <Perk>Your URL is all we need</Perk>
               <Perk>A sample of 15 public pages</Perk>
@@ -270,13 +270,13 @@ function CompareSection() {
     <section className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-6">
       <h2 className="text-3xl font-semibold tracking-tight">An estimate, or a diagnosis</h2>
       <p className="mt-3 max-w-2xl text-muted">
-        The Quick Check extrapolates from very little data, on purpose: it&apos;s free and takes 30 seconds. The Deep
+        The Quick Check extrapolates from very little data, on purpose: it takes 30 seconds. The Deep
         Report looks at your whole site and at what actually happened to your traffic.
       </p>
       <div className="mt-8 overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="grid grid-cols-[1fr_1fr] border-b border-line text-sm font-semibold sm:grid-cols-[1.1fr_1fr_1fr]">
           <span className="hidden px-5 py-3 text-muted sm:block" />
-          <span className="px-5 py-3">Quick Check · free</span>
+          <span className="px-5 py-3">Quick Check</span>
           <span className="px-5 py-3 text-accent sm:bg-accent/5">Deep Report</span>
         </div>
         <dl className="divide-y divide-line text-sm">
@@ -370,7 +370,7 @@ function GscShowcase() {
           </p>
           <ul className="mt-6 space-y-3">
             <li>
-              <span className="font-semibold">Free with the Quick Check:</span>{" "}
+              <span className="font-semibold">With the Quick Check:</span>{" "}
               <span className="text-muted">your traffic chart and a verdict for each update.</span>
             </li>
             <li>
@@ -390,7 +390,7 @@ function GscShowcase() {
               href="#top"
               className="inline-flex h-12 items-center rounded-xl border border-line px-5 font-semibold hover:border-accent"
             >
-              Run the free check
+              Run the Quick Check
             </a>
             <a
               href="#deep-report"

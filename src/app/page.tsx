@@ -98,10 +98,10 @@ export default function Home() {
     <main className="flex-1">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(HOME_JSON_LD).replace(/</g, "\\u003c") }} />
       {deepReportEnabled() && <PromoBanner />}
-      <SpamUpdateBanner fallback={<ApiLaunchBanner />} />
+      <SpamUpdateBanner />
       <section id="top" className="mx-auto w-full max-w-5xl scroll-mt-8 px-4 pb-20 pt-12 sm:px-6 sm:pt-20">
         <p className="mb-5 inline-flex rounded-full border border-line bg-surface px-3 py-1 text-sm text-muted">
-          New: Search Console traffic analysis, free
+          Includes a free Search Console traffic analysis
         </p>
         <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
           <span className="mb-3 block text-base font-medium tracking-normal text-accent sm:text-lg">
@@ -293,34 +293,13 @@ function CompareSection() {
   );
 }
 
-/** One line under the header: the API and MCP server are live, without pushing the Quick Check down. */
-function ApiLaunchBanner() {
-  return (
-    <div className="border-b border-line bg-surface">
-      <p className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-sm sm:px-6">
-        <span>
-          <span className="font-semibold">New:</span> the Spamlyze API and MCP server are live.
-        </span>
-        <span className="flex gap-3">
-          <a href="/docs/api" className="font-semibold text-accent underline underline-offset-4">
-            API docs
-          </a>
-          <a href="/docs/mcp" className="font-semibold text-accent underline underline-offset-4">
-            MCP server
-          </a>
-        </span>
-      </p>
-    </div>
-  );
-}
-
 function ApiTeaser() {
   return (
     <section id="api" className="mx-auto w-full max-w-5xl scroll-mt-8 px-4 pb-20 sm:px-6">
       <div className="grid grid-cols-1 gap-8 rounded-2xl border border-line bg-surface p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
         <div className="min-w-0">
           <p className="inline-flex rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-accent">
-            New · Live now
+            API · MCP server
           </p>
           <h2 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">The Spamlyze API and MCP server</h2>
           <p className="mt-3 leading-relaxed text-muted">

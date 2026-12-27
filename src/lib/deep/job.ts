@@ -82,7 +82,7 @@ export function isDeepId(id: string) {
 
 export async function createDeepReport(
   url: URL,
-  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition"> = {},
+  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition" | "retryOf"> = {},
 ): Promise<string> {
   const id = randomBytes(16).toString("base64url");
   await reports()
@@ -573,8 +573,9 @@ async function refund(id: string, report: DeepReport) {
     const session = await stripe().checkout.sessions.retrieve(report.stripeSessionId);
     const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     if (!pi) return;
-    await stripe().refunds.create({ payment_intent: pi }, { idempotencyKey: `deep-refund-${id}` });
-    await reports().doc(id).update({ refunded: true });
+    const refund = await stripe().refunds.create({ payment_intent: pi }, { idempotencyKey: `deep-refund-${id}` });
+    // The admin revenue is net of refunds (lib/deep/refunds.ts): keep when and how much.
+    await reports().doc(id).update({ refunded: true, refundedAt: FieldValue.serverTimestamp(), refundedCents: refund.amount });
   } catch (err) {
     console.error("deep refund failed", id, err instanceof Error ? err.message : err);
   }

@@ -62,7 +62,14 @@ export async function checkSiteAccess(url: URL, ip: string, { full = true, recor
 }
 
 /** A priced offer for every size that fits the site, each with its Stripe session. */
-export async function buildQuote(url: URL, sitemapUrlCount: number | null, large: boolean, acquisition?: Acquisition) {
+export async function buildQuote(
+  url: URL,
+  sitemapUrlCount: number | null,
+  large: boolean,
+  acquisition?: Acquisition,
+  /** The failed report this purchase replaces ("Test access again"), for /admin. */
+  retryOf?: string,
+) {
   // The tier that fits the site's size is recommended and pre-selected; the buyer can still pick a
   // smaller one (never a larger one than the site needs). Without a count, 100 or 500 pages, 100 by default.
   const counted = typeof sitemapUrlCount === "number" && sitemapUrlCount > 0;
@@ -71,7 +78,7 @@ export async function buildQuote(url: URL, sitemapUrlCount: number | null, large
   // A second Deep Report of the same site is never refused (it's paid for), but the form suggests
   // Monitoring first. Checked before createOffer, which adds a pending report of this domain.
   const repeat = monitoringEnabled() && (await hasDeepReport(url.hostname.toLowerCase().replace(/^www\./, "")));
-  const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition)));
+  const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition, retryOf)));
   const offer = options.find((o) => o.tier === recommended) ?? options[0];
   await track({ deepCheckouts: 1, ...(acquisition && { adsDeepCheckouts: 1 }) });
   // The form shows this before sending the buyer to Stripe: every size, the right one pre-selected.
@@ -90,7 +97,7 @@ const sizeChoices = (top: DeepTier): DeepTier[] =>
   top === "xl" ? ["small", "large", "xl"] : top === "large" ? ["small", "large"] : ["small"];
 
 /** A pending Deep Report and its Stripe session, for one size tier. */
-async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition) {
+async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition, retryOf?: string) {
   const maxPages = tierMaxPages(tier);
   // Priced at request time, so a promo starts and ends on schedule without a redeploy.
   const pricing = deepPricing(Date.now(), tier);
@@ -101,6 +108,7 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
     priceCents: pricing.cents,
     sitemapUrlCountAtCheckout: sitemapUrlCount,
     ...(acquisition && { acquisition }),
+    ...(retryOf && { retryOf }),
   });
   const found =
     sitemapUrlCount === null
@@ -128,6 +136,7 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
       sitemapUrls: String(sitemapUrlCount ?? "none"),
       ...(promo && { promo: `${promo.label} -${promo.percentOff}%` }),
       ...(acquisition && { acquisition }),
+      ...(retryOf && { retryOf }),
     },
     payment_intent_data: { metadata: { deepId: id, domain: url.hostname } },
     allow_promotion_codes: true,

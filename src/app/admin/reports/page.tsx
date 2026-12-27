@@ -67,7 +67,7 @@ const COMMON = ["domain", "createdAt", "source", "accountId", "analysis.riskScor
 const CHECK_FIELDS = [...COMMON, "pagesAnalyzed", "robotsBlocked", "gscConnectedAt"];
 const DEEP_FIELDS = [
   ...COMMON,
-  ...["status", "test", "siteId", "previousDeepId", "email", "maxPages", "pagesCrawled", "refunded", "private", "rerunAt", "gsc.property"],
+  ...["status", "test", "siteId", "previousDeepId", "email", "maxPages", "pagesCrawled", "refunded", "private", "rerunAt", "gsc.property", "retryOf"],
 ];
 
 type Snap = FirebaseFirestore.QueryDocumentSnapshot;
@@ -155,7 +155,14 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
     });
   }
 
-  for (const d of uniq([...deepSnap.docs, ...(oldDeeps?.docs ?? [])])) {
+  const deepDocs = uniq([...deepSnap.docs, ...(oldDeeps?.docs ?? [])]);
+  // A failed report bought again after "Test access again": the new report names it in retryOf.
+  const boughtAgain = new Map<string, string>();
+  for (const d of deepDocs) {
+    const of = d.get("retryOf") as string | undefined;
+    if (of && d.get("status") !== "awaiting_payment") boughtAgain.set(of, d.id);
+  }
+  for (const d of deepDocs) {
     const kind = deepKind(d);
     const status = d.get("status") as string;
     const score = d.get("analysis.riskScore");
@@ -180,6 +187,16 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
           {d.get("refunded") && <Badge label="refunded" cls="bg-red-500/10 text-red-700 dark:text-red-300" />}
           {d.get("private") && <Badge label="private" title="Only the buyer (and admins) can open it" cls="bg-stone-500/10 text-muted" />}
           {d.get("rerunAt") && <Badge label="rerun" title="Run again from /admin" cls="bg-stone-500/10 text-muted" />}
+          {d.get("retryOf") && kind !== "unpaid" && (
+            <Link href={`/deep/${d.get("retryOf")}`} title="Bought again after this site's earlier report failed behind a firewall">
+              <Badge label="bought again ← failed report" cls="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" />
+            </Link>
+          )}
+          {boughtAgain.has(d.id) && (
+            <Link href={`/deep/${boughtAgain.get(d.id)}`} title="The buyer let SpamlyzeBot in and bought a new report">
+              <Badge label="bought again →" cls="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" />
+            </Link>
+          )}
           {d.get("previousDeepId") && <Badge label="follow-up" title="Follow-up of a Monitoring site" cls="bg-stone-500/10 text-muted" />}
         </>
       ),

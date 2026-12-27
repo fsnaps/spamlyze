@@ -7,6 +7,7 @@ import { TestDeepForm } from "./test-deep-form";
 import { GscBadge, HitBadge } from "./badges";
 import { AdminPage, AdminSkeleton, Tile, TILE_GRID } from "./ui";
 import { calibrationCounts } from "@/lib/check/calibration";
+import { refundsByDay, totalRefunds } from "@/lib/deep/refunds";
 import { apiCostUsd, lastDays, STAT_KEYS, type DayStats, type StatKey } from "@/lib/stats";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
@@ -32,15 +33,19 @@ export default function AdminStatsPage() {
 
 async function Dashboard() {
   await connection();
-  const [days, checks, deeps, calib] = await Promise.all([
+  const [days, checks, deeps, calib, refunds] = await Promise.all([
     lastDays(30),
     db().collection("checks").orderBy("createdAt", "desc").limit(15).get(),
     db().collection("deepReports").orderBy("createdAt", "desc").limit(30).get(),
     calibrationCounts(),
+    refundsByDay(30),
   ]);
   const t = sum(days);
   const t7 = sum(days.slice(0, 7));
-  const revenue = t.revenueCents / 100;
+  // Revenue is counted on the day of payment, refunds on the day they went out: the tiles show what was kept.
+  const refunded = totalRefunds(refunds);
+  const gross = t.revenueCents / 100;
+  const revenue = gross - refunded.cents / 100;
   const cost = apiCostUsd(t);
   // Quick Checks with Search Console connected: flagged on the check, or found among the imports.
   const checkIds = checks.docs.map((c) => c.id);
@@ -58,8 +63,16 @@ async function Dashboard() {
       <p className="mt-2 text-sm text-muted">Last 30 days (UTC). Counting started when this page shipped.</p>
       <div className={TILE_GRID}>
         <Tile label="Quick Checks" value={String(t.quickChecks)} hint={`${t7.quickChecks} in the last 7 days · ${t.quickChecksCached} served again (cache or earlier check)`} />
-        <Tile label="Deep Reports sold" value={String(t.deepPaid)} hint={`${t.deepCheckouts} checkouts opened`} />
-        <Tile label="Revenue" value={usd(revenue)} hint={`API cost ${usd(cost)} · net ${usd(revenue - cost)}`} />
+        <Tile
+          label="Deep Reports sold"
+          value={String(t.deepPaid)}
+          hint={`${t.deepCheckouts} checkouts opened${refunded.count ? ` · ${refunded.count} refunded` : ""}`}
+        />
+        <Tile
+          label="Revenue"
+          value={usd(revenue)}
+          hint={`${refunded.count ? `after ${usd(refunded.cents / 100)} refunded (${usd(gross)} paid) · ` : ""}API cost ${usd(cost)} · net ${usd(revenue - cost)}`}
+        />
         <Tile
           label="Conversion"
           value={pct(t.deepPaid, t.quickChecks)}
@@ -88,7 +101,7 @@ async function Dashboard() {
         <Tile label="Monitoring / API interest" value={`${t.signupsMonitoring} / ${t.signupsApi}`} />
         <Tile
           label="From Google Ads"
-          value={`${t.adsDeepPaid + t.adsMonitoringSubscribed} sales · ${usd(t.adsRevenueCents / 100)}`}
+          value={`${t.adsDeepPaid + t.adsMonitoringSubscribed} sales · ${usd((t.adsRevenueCents - refunded.adsCents) / 100)}`}
           hint={`${t.adsQuickChecks} Quick Checks · ${t.adsDeepCheckouts} checkouts opened · ${t.adsDeepPaid} Deep Reports, ${t.adsMonitoringSubscribed} Monitoring · counted without cookies; ad spend is in Google Ads`}
         />
         <Tile
@@ -132,7 +145,14 @@ async function Dashboard() {
                   <td className="px-3 py-2 sm:px-4">{d.gscConnected ?? 0}</td>
                   <td className="px-3 py-2 sm:px-4">{d.deepCheckouts ?? 0}</td>
                   <td className="px-3 py-2 sm:px-4">{d.deepPaid ?? 0}</td>
-                  <td className="px-3 py-2 sm:px-4">{usd((d.revenueCents ?? 0) / 100)}</td>
+                  <td className="px-3 py-2 sm:px-4">
+                    {usd(((d.revenueCents ?? 0) - (refunds.get(d.day)?.cents ?? 0)) / 100)}
+                    {refunds.get(d.day) && (
+                      <span className="ml-1 text-xs text-red-700 dark:text-red-300">
+                        ({usd(-(refunds.get(d.day)!.cents) / 100)} refund{refunds.get(d.day)!.count > 1 ? "s" : ""})
+                      </span>
+                    )}
+                  </td>
                   <td className="px-3 py-2 sm:px-4">{usd(apiCostUsd(d))}</td>
                   <td className="px-3 py-2 sm:px-4">
                     {(d.signupsWaitlist ?? 0) + (d.signupsReport ?? 0) + (d.reportEmails ?? 0) + (d.signupsMonitoring ?? 0) + (d.signupsApi ?? 0)}

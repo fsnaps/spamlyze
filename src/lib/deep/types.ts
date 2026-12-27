@@ -26,6 +26,8 @@ export type DeepReport = {
   sitemapUrlCountAtCheckout?: number | null;
   /** "google-ads" when the checkout followed a Google Ads click (lib/ads/source.ts). */
   acquisition?: Acquisition;
+  /** Bought again with "Test access again" after this earlier report failed behind a firewall. */
+  retryOf?: string;
   createdAt: FirebaseFirestore.Timestamp;
   paidAt?: FirebaseFirestore.Timestamp;
   /** Hours after paidAt the Monitoring first month offer lasts. Absent on reports paid before 2026-12-18: 5 days. */
@@ -72,6 +74,9 @@ export type DeepReport = {
   error?: string;
   failures?: number;
   refunded?: boolean;
+  /** When the Stripe refund went out, and how much (absent on refunds before 2026-12-27: count priceCents). */
+  refundedAt?: FirebaseFirestore.Timestamp;
+  refundedCents?: number;
   /**
    * api: paid through the public API, with the account charged and the ledger ref to refund.
    * monitoring: first report of a subscriber's site, included in the subscription (nothing to refund).

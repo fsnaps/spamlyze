@@ -14,7 +14,8 @@ export function Logo() {
       >
         S
       </span>
-      {site.name}
+      {/* On the narrowest phones the header also holds API, MCP and the Deep Report button: the red S is enough. */}
+      <span className="max-[359px]:sr-only">{site.name}</span>
     </Link>
   );
 }
@@ -24,7 +25,7 @@ const WIDE = "xl:in-[body:has([data-wide])]:max-w-6xl 2xl:in-[body:has([data-wid
 
 export function Header() {
   return (
-    <header className={`mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5 sm:px-6 ${WIDE}`}>
+    <header className={`mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-5 sm:px-6 ${WIDE}`}>
       <Logo />
       {/* The address is only known at request time on some routes. */}
       <Suspense fallback={<HeaderLink href="/#deep-report" label="Deep Report" />}>

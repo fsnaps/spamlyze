@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { requireAdmin } from "@/lib/admin/require";
 import { botChallengeMessage, discoverSite, probeCrawlable } from "@/lib/check/crawl";
+import { testSiteAccess } from "@/lib/check/access-test";
 import { normalizeInputUrl } from "@/lib/check/safe-fetch";
 import { getDeepReport, isDeepId, restartDeepReport, startTestDeepReport } from "@/lib/deep/job";
 import { db } from "@/lib/firebase-admin";
@@ -54,8 +55,9 @@ export async function rerunDeepAction(_prev: RerunState, formData: FormData): Pr
   try {
     const site = await discoverSite(new URL(report.inputUrl));
     if (site.robotsBlocked) return { error: "robots.txt blocks crawlers." };
-    const probe = await probeCrawlable(site);
-    if (probe.blocked) return { error: `Still blocked: ${probe.challenged}/${probe.tried} test pages challenged.` };
+    // Same free access test as before payment (up to ~100 pages at the crawl's pace).
+    const test = await testSiteAccess(site);
+    if (!test.ok) return { error: `Still blocked: ${test.challenged}/${test.tried} test pages challenged (first at request ${test.firstChallengeAt}).` };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Site unreachable." };
   }

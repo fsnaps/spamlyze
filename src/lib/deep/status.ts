@@ -24,3 +24,6 @@ export function publicStatus(r: DeepReport): DeepStatusView {
     updating: Boolean(r.finishedAt),
   };
 }
+
+/** A report that failed because a firewall challenged SpamlyzeBot: what "Test access again" can act on. */
+export const blockedByFirewall = (error: string | null | undefined) => /anti-bot challenge/.test(error ?? "");

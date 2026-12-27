@@ -12,9 +12,9 @@ export async function POST(request: Request) {
   } catch (err) {
     return Response.json({ error: err instanceof FetchBlockedError ? err.message : "That doesn't look like a valid website address." }, { status: 400 });
   }
-  // Make sure we can reach the site and read its pages (free access test), and count its pages to
-  // price it, before taking payment.
-  const access = await checkSiteAccess(url, clientIp(request.headers));
+  // Make sure we can reach the site, and count its pages to price it, before taking payment. The full
+  // access test (up to ~100 pages) runs alongside, from /api/deep/access-test, so the price shows at once.
+  const access = await checkSiteAccess(url, clientIp(request.headers), { full: false });
   if (!access.ok) {
     return Response.json(
       {

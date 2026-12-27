@@ -20,9 +20,10 @@ export type AccessResult =
 /**
  * Before taking payment: loads the homepage, robots.txt and sitemaps, then runs the free access test
  * (up to ~100 pages at the crawl's pace). No Claude call. Past the daily caps of the access test, falls
- * back to the light 4-page probe rather than refusing a sale.
+ * back to the light 4-page probe rather than refusing a sale. With `full: false`, only the 4-page probe:
+ * the checkout uses that to show the price at once, while the form runs the full test alongside.
  */
-export async function checkSiteAccess(url: URL, ip: string): Promise<AccessResult> {
+export async function checkSiteAccess(url: URL, ip: string, { full = true, recordOthers = true }: { full?: boolean; recordOthers?: boolean } = {}): Promise<AccessResult> {
   const host = url.hostname;
   let found: SiteDiscovery;
   try {
@@ -33,15 +34,15 @@ export async function checkSiteAccess(url: URL, ip: string): Promise<AccessResul
     // An invalid address isn't worth listing: only sites we found but couldn't crawl.
     if (err instanceof FetchBlockedError) return { ok: false, error, reason: "invalid" };
     const reason = /anti-bot/.test(error) ? "challenge" : "unreachable";
-    await recordCheckoutBlock(host, reason, error);
+    if (recordOthers) await recordCheckoutBlock(host, reason, error);
     return { ok: false, error, reason };
   }
   if (found.robotsBlocked) {
     const error = `${host} blocks crawlers in its robots.txt, so we can't analyze it.`;
-    await recordCheckoutBlock(host, "robots", error);
+    if (recordOthers) await recordCheckoutBlock(host, "robots", error);
     return { ok: false, error, reason: "robots" };
   }
-  if (await takeAccessTestQuota(ip, host)) {
+  if (full && (await takeAccessTestQuota(ip, host))) {
     const test = await testSiteAccess(found);
     await track({ accessTests: 1, ...(!test.ok && { accessTestsBlocked: 1 }) });
     if (!test.ok) {

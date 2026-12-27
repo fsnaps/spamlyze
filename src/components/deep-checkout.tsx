@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { adSource, trackEvent } from "@/lib/analytics";
 import { formatPages, formatUsd, LARGE_TIER_MAX_PAGES, SMALL_TIER_MAX_PAGES, XL_TIER_MAX_PAGES } from "@/lib/pricing";
 
@@ -15,6 +15,9 @@ export type Offer = {
 };
 
 /** What /api/deep/checkout answers: a Stripe session priced for the size it counted. */
+/** What /api/deep/access-test answers. */
+type AccessCheck = { ok: boolean; blocked?: string; error?: string };
+
 export type Quote = Offer & {
   sitemapUrlCount: number | null;
   domain: string;
@@ -38,10 +41,36 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
   // A firewall challenged SpamlyzeBot during the access test: how to let it in, and a free test again.
   const [blocked, setBlocked] = useState<string | null>(null);
 
+  // The full access test runs alongside the quote, so the buyer reads the price while it runs.
+  const access = useRef<{ target: string; result: Promise<AccessCheck> } | null>(null);
+
+  function startAccessTest(target: string): Promise<AccessCheck> {
+    const result = fetch("/api/deep/access-test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: target }),
+    })
+      .then((res) => res.json() as Promise<AccessCheck>)
+      // The test is a safety net: if it can't run, the payment isn't held back (refund stays automatic).
+      .catch(() => ({ ok: true }) as AccessCheck);
+    access.current = { target, result };
+    // Blocked while the buyer is still reading the price: show how to fix it right away.
+    void result.then((r) => {
+      if (access.current?.result !== result || r.ok || r.blocked !== "challenge") return;
+      setQuote(null);
+      setBlocked(target);
+      setError(r.error ?? "");
+      setPending(false);
+    });
+    return result;
+  }
+
   async function requestQuote(target: string, large = false) {
     setPending(true);
     setError("");
     setBlocked(null);
+    // "Analyze up to 500 instead" asks for a new quote of the same site: the test already ran.
+    const accessCheck = access.current?.target === target ? access.current.result : startAccessTest(target);
     try {
       const res = await fetch("/api/deep/checkout", {
         method: "POST",
@@ -53,13 +82,15 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
         const q = data as Quote;
         const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
         if (!large && counted && (q.options?.length ?? 1) === 1 && !q.monitoringSuggested && expectedCents === q.cents) {
-          goToStripe(q);
+          await payAfterAccess(q, accessCheck);
           return;
         }
         setQuote(q);
         setPending(false);
         return;
       }
+      // The checkout refused (site down, robots.txt, firewall seen by its quick probe): the test is moot.
+      access.current = null;
       if (data.blocked === "challenge") {
         setBlocked(target);
         setError(data.error ?? "");
@@ -71,6 +102,14 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
       setError("We couldn't reach our server. Check your connection and try again.");
     }
     setPending(false);
+  }
+
+  /** Pay, once the access test says our crawler gets in (it has usually ended while the buyer read the price). */
+  async function payAfterAccess(q: Offer, accessCheck = access.current?.result) {
+    setPending(true);
+    const r = accessCheck ? await accessCheck : { ok: true };
+    if (!r.ok) return; // The blocked card replaces the quote (see startAccessTest).
+    goToStripe(q);
   }
 
   function goToStripe(q: Offer) {
@@ -90,8 +129,15 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
       <FirewallBlocked
         message={error}
         pending={pending}
-        onRetest={() => void requestQuote(blocked)}
-        onChange={url ? undefined : () => { setBlocked(null); setError(""); }}
+        onRetest={() => {
+          access.current = null;
+          void requestQuote(blocked);
+        }}
+        onChange={url ? undefined : () => {
+          access.current = null;
+          setBlocked(null);
+          setError("");
+        }}
       />
     );
   }
@@ -102,9 +148,12 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
         quote={quote}
         pending={pending}
         error={error}
-        onPay={goToStripe}
+        onPay={(o) => void payAfterAccess(o)}
         onLarger={() => void requestQuote(url ?? quote.domain, true)}
-        onChange={url ? undefined : () => setQuote(null)}
+        onChange={url ? undefined : () => {
+          access.current = null;
+          setQuote(null);
+        }}
       />
     );
   }
@@ -132,12 +181,11 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
         disabled={pending}
         className="h-12 rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong disabled:opacity-60"
       >
-        {pending ? "Checking your site…" : price ? `Get the Deep Report · ${price}` : "Get my exact price"}
+        {pending ? "Counting your pages…" : price ? `Get the Deep Report · ${price}` : "Get my exact price"}
       </button>
       {pending ? (
         <p className="-mt-1 text-sm text-muted">
-          We count your pages and load some of them the way our crawler will, to make sure your firewall lets us in.
-          It takes up to 30 seconds and it&apos;s free.
+          We count your pages to show your exact price.
         </p>
       ) : (
         !url && <p className="-mt-1 text-sm text-muted">We count your pages and show your price before you pay.</p>

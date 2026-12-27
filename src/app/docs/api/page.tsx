@@ -261,7 +261,8 @@ print(check["riskScore"], check["coverage"]["message"])`}</Code>
         connection closes. <C>maxPages</C> (10 to 2,500, default 500) sets how many pages are reviewed and the price: $12 up to 500,
         then $2 for each started block of 100 pages (600 pages: $14, 2,500 pages: $52). Either poll <C>GET /v1/reports/&#123;id&#125;</C> (every 30 s is plenty) until <C>status</C> is{" "}
         <C>done</C> or <C>failed</C>, or set a webhook. A failed report is credited back to your balance automatically. The same domain can be reported
-        once per hour.
+        once per hour. <C>coverage</C> says how much of the site is covered: when the sitemap lists more URLs than <C>maxPages</C>,{" "}
+        <C>coverage.complete</C> is <C>false</C> and <C>coverage.message</C> says so in plain words, ready to show to your user.
       </P>
       <Code label="curl">{`curl ${BASE}/reports \\
   -H "Authorization: Bearer $SPAMLYZE_KEY" \\

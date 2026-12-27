@@ -178,6 +178,7 @@ export const MCP_TOOLS = [
       'With searchConsole "wait", the report only starts once the owner connects Search Console (up to 72 h, then it runs without it, ' +
       'or with onSearchConsoleTimeout "cancel" the $12 go back to the balance). Without it, the report starts now and the link adds the data later, for free. ' +
       "Costs $12 from the prepaid balance, credited back if the report fails. Returns at once with an id; the report takes 5 to 30 minutes once started. " +
+      "On a site bigger than maxPages only part of it is analysed: tell the user coverage.message. " +
       "Then call get_deep_report with the id every minute or so (no charge) until status is done: it returns the full results. " +
       "Give the user reportUrl to read it as a web page. Ask the user before starting one: it is a paid action.",
     inputSchema: {
@@ -203,6 +204,7 @@ export const MCP_TOOLS = [
     title: "Get a Deep Report",
     description:
       "Progress of a Deep Report, then its results once status is done. Free. Set pages to true for the page-by-page verdicts. " +
+      "Always pass coverage.message on to the user: when the site has more pages than maxPages, only part of it was analysed. " +
       "status waiting_for_search_console means it starts when the owner opens searchConsole.connectUrl. " +
       "With Search Console connected, searchConsole.updates compares each recent spam and core update: clicks, impressions, CTR (in %) and " +
       "average position in the 28 days before vs after (changePct in %), a verdict, and the pages and queries that lost the most clicks.",

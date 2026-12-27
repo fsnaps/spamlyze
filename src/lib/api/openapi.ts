@@ -405,6 +405,17 @@ export const openApiSpec = {
           finishedAt: { type: ["string", "null"], format: "date-time" },
           progress: { type: "object", properties: { pagesPlanned: { type: "integer" }, pagesCrawled: { type: "integer" }, pagesAnalyzed: { type: "integer" } } },
           maxPages: { type: "integer" },
+          coverage: {
+            type: "object",
+            description: "How much of the site the report covers. complete is false when the sitemap lists more URLs than maxPages; show message to the user.",
+            properties: {
+              sitemapPages: { type: ["integer", "null"] },
+              maxPages: { type: "integer" },
+              pagesAnalyzed: { type: ["integer", "null"] },
+              complete: { type: ["boolean", "null"] },
+              message: { type: "string" },
+            },
+          },
           error: { type: ["string", "null"] },
           refunded: { type: "boolean" },
           hitBySpamUpdate: { type: ["string", "null"] },

@@ -11,7 +11,7 @@
     "test:access": "tsx --conditions=react-server scripts/test-access.mts",
     "test:deep": "tsx --conditions=react-server scripts/test-deep-report.mts && tsx --conditions=react-server scripts/test-deep-tasks.mts",
     "e2e:api": "tsx --conditions=react-server scripts/e2e-api.mts",
-    "test:api": "tsx --conditions=react-server scripts/test-api.mts && tsx --conditions=react-server scripts/test-api-credits.mts && tsx --conditions=react-server scripts/test-api-checks.mts && tsx --conditions=react-server scripts/test-api-reports.mts && tsx --conditions=react-server scripts/test-api-credits-purchase.mts && tsx --conditions=react-server scripts/test-api-mcp.mts && tsx --conditions=react-server scripts/test-api-gsc.mts && tsx --conditions=react-server scripts/test-api-monitoring.mts",
+    "test:api": "tsx --conditions=react-server scripts/test-api.mts && tsx --conditions=react-server scripts/test-api-credits.mts && tsx --conditions=react-server scripts/test-api-trial.mts && tsx --conditions=react-server scripts/test-api-checks.mts && tsx --conditions=react-server scripts/test-api-reports.mts && tsx --conditions=react-server scripts/test-api-credits-purchase.mts && tsx --conditions=react-server scripts/test-api-mcp.mts && tsx --conditions=react-server scripts/test-api-gsc.mts && tsx --conditions=react-server scripts/test-api-monitoring.mts",
     "api": "tsx --conditions=react-server scripts/api-admin.mts",
     "prospects": "tsx --conditions=react-server scripts/outreach/find-prospects.mts",
     "test:prospects": "tsx --conditions=react-server scripts/outreach/fixture-test.mts",

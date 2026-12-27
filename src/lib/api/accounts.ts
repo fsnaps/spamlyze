@@ -29,6 +29,10 @@ export type ApiAccount = {
   topUpState?: { day: string; count: number; inFlightUntil: number; lastError?: string | null };
   /** Low balance alert already sent while under this threshold (reset when credits are added). */
   lowBalanceAlertedAt?: number | null;
+  /** "Add credits" reminder scheduled a day after the first key, for accounts that never bought credits. */
+  /** When the free trial credit was added (once per email, with the first key). */
+  trialCreditAt?: Timestamp;
+  creditNudge?: { status: "scheduling" | "scheduled" | "failed" | "cancelled"; at: Timestamp | null; messageId: string | null };
 };
 
 export const accounts = () => db().collection("apiAccounts");

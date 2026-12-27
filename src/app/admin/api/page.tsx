@@ -48,6 +48,32 @@ function Badge({ tone, children, title }: { tone: keyof typeof BADGE; children: 
   );
 }
 
+const inFuture = (t: Timestamp) => t.toMillis() > Date.now();
+
+/** Where the customer stopped: signed in only, key but never bought credits, and the reminder sent about it. */
+function StageBadges({ account: a, keys }: { account: ApiAccount; keys: number }) {
+  if (a.beta || a.stripeCustomerId) return null;
+  const trial = a.trialCreditAt ? <Badge tone="grey" title="Got the free $1 trial credit with their first key.">trial $1</Badge> : null;
+  const n = a.creditNudge;
+  const day = (t: Timestamp | null | undefined) => (t ? t.toDate().toISOString().slice(0, 10) : "");
+  return (
+    <>
+      {keys === 0 ? (
+        <Badge tone="grey" title="Signed in with Google on /account but never created a key.">signed in only</Badge>
+      ) : (
+        <Badge tone="amber" title="Created a key but never bought credits.">no purchase</Badge>
+      )}
+      {trial}
+      {n?.status === "scheduled" && n.at && (
+        <Badge tone="grey" title="One email reminding them to add credits, cancelled automatically if they buy first.">
+          {inFuture(n.at) ? `reminder ${day(n.at)}` : `reminder sent ${day(n.at)}`}
+        </Badge>
+      )}
+      {n?.status === "failed" && <Badge tone="red" title="Brevo refused the scheduled reminder.">reminder failed</Badge>}
+    </>
+  );
+}
+
 /** The UTC day `n` days ago, as YYYY-MM-DD. */
 function dayAgo(n: number) {
   return new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
@@ -164,12 +190,11 @@ async function ApiDashboard() {
                 </div>
                 <p className="shrink-0 text-lg font-semibold tabular-nums">{usd(a.balanceCents ?? 0)}</p>
               </div>
-              {(a.status === "suspended" || a.beta) && (
-                <p className="mt-1">
-                  {a.status === "suspended" && <Badge tone="red">suspended</Badge>}
-                  {a.beta && <Badge tone="grey">beta</Badge>}
-                </p>
-              )}
+              <p className="mt-1">
+                {a.status === "suspended" && <Badge tone="red">suspended</Badge>}
+                {a.beta && <Badge tone="grey">beta</Badge>}
+                <StageBadges account={a} keys={ks.filter((k) => !k.revokedAt).length} />
+              </p>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
                 <dt className="text-muted">Today / cap</dt>
                 <dd>
@@ -216,6 +241,7 @@ async function ApiDashboard() {
                     <p className="mt-1">
                       {a.status === "suspended" && <Badge tone="red">suspended</Badge>}
                       {a.beta && <Badge tone="grey">beta</Badge>}
+                      <StageBadges account={a} keys={ks.filter((k) => !k.revokedAt).length} />
                     </p>
                   </td>
                   <td className="px-4 py-2">{usd(a.balanceCents ?? 0)}</td>

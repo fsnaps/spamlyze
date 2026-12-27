@@ -4,13 +4,16 @@ import { revalidatePath } from "next/cache";
 import { MAX_ACTIVE_KEYS, requireMyAccount } from "@/lib/account/access";
 import { createApiKey, keys, listApiKeys, revokeApiKey } from "@/lib/api/keys";
 import { accounts } from "@/lib/api/accounts";
-import { getPack, TOP_UP_THRESHOLDS } from "@/lib/api/packs";
+import { scheduleCreditNudge } from "@/lib/api/credit-nudge";
+import { getTopUpPack, TOP_UP_THRESHOLDS, TRIAL_CREDIT_CENTS } from "@/lib/api/packs";
+import { grantTrialCredit } from "@/lib/api/trial";
+import { track } from "@/lib/stats";
 import { removeWebhook, setWebhook, validateWebhookUrl, WebhookUrlError } from "@/lib/api/webhooks";
 
 // Every action checks on its own that the account belongs to the signed-in email:
 // server actions can be POSTed directly, so the page being protected is not enough.
 
-export type NewKeyState = { key: string | null; error: string | null };
+export type NewKeyState = { key: string | null; error: string | null; trialCents?: number };
 
 export async function createKeyAction(_prev: NewKeyState, formData: FormData): Promise<NewKeyState> {
   const { id, account } = await requireMyAccount(formData.get("accountId"));
@@ -19,8 +22,11 @@ export async function createKeyAction(_prev: NewKeyState, formData: FormData): P
   if (active >= MAX_ACTIVE_KEYS) return { key: null, error: `At most ${MAX_ACTIVE_KEYS} active keys. Revoke one first.` };
   const name = String(formData.get("name") ?? "").trim().slice(0, 60) || "Default";
   const { key } = await createApiKey(id, name);
+  await track({ apiKeysCreated: 1 });
+  const afterTrial = await grantTrialCredit(id, account);
+  await scheduleCreditNudge(id, { ...account, balanceCents: afterTrial ?? account.balanceCents });
   revalidatePath("/account");
-  return { key, error: null };
+  return { key, error: null, trialCents: afterTrial === null ? 0 : TRIAL_CREDIT_CENTS };
 }
 
 export async function revokeKeyAction(formData: FormData) {
@@ -55,7 +61,7 @@ export async function setAutoTopUpAction(_prev: AutoTopUpState, formData: FormDa
   const { id, account } = await requireMyAccount(formData.get("accountId"));
   const enabled = formData.get("enabled") === "on";
   const thresholdCents = Number(formData.get("threshold"));
-  const pack = getPack(formData.get("packId"));
+  const pack = getTopUpPack(formData.get("packId"));
   if (!TOP_UP_THRESHOLDS.includes(thresholdCents) || !pack) return { error: "Pick a threshold and a pack.", saved: false };
   if (enabled && !account.paymentMethod) return { error: "Buy a pack once first: that saves your card for top-ups.", saved: false };
   await accounts()

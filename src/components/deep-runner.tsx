@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { DeepStatusView } from "@/lib/deep/status";
+import { blockedByFirewall, type DeepStatusView } from "@/lib/deep/status";
+import { RetestAccess } from "./deep-checkout";
 import { Radar, StepIcon } from "./scan-progress";
 
 const PHASES: { id: DeepStatusView["phase"]; label: string }[] = [
@@ -88,6 +89,11 @@ export function DeepRunner({
             : "You'll get a full refund. If you don't see it within a few days,"}{" "}
           {included || status.refunded ? "Write" : "write"} to <a className="text-accent underline" href="mailto:hello@spamlyze.com">hello@spamlyze.com</a>.
         </p>
+        {!included && !serverDriven && blockedByFirewall(status.error) && (
+          <div className="mt-6 border-t border-line pt-6">
+            <RetestAccess id={id} domain={host} />
+          </div>
+        )}
       </div>
     );
   }

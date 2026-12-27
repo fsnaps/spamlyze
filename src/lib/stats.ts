@@ -13,6 +13,8 @@ export const STAT_KEYS = [
   "deepDone",
   "deepFailed",
   "deepBlockedAtCheckout",
+  "accessTests",
+  "accessTestsBlocked",
   "deepLowCoverage",
   "signupsWaitlist",
   "signupsReport",

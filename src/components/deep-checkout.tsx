@@ -5,7 +5,7 @@ import { adSource, trackEvent } from "@/lib/analytics";
 import { formatPages, formatUsd, LARGE_TIER_MAX_PAGES, SMALL_TIER_MAX_PAGES, XL_TIER_MAX_PAGES } from "@/lib/pricing";
 
 /** One size the buyer can pay for, with its Stripe session. */
-type Offer = {
+export type Offer = {
   url: string;
   cents: number;
   regularCents: number;
@@ -15,7 +15,7 @@ type Offer = {
 };
 
 /** What /api/deep/checkout answers: a Stripe session priced for the size it counted. */
-type Quote = Offer & {
+export type Quote = Offer & {
   sitemapUrlCount: number | null;
   domain: string;
   /** Every size the buyer can pick, smallest first. The top-level offer is the recommended one. */
@@ -35,17 +35,20 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  // A firewall challenged SpamlyzeBot during the access test: how to let it in, and a free test again.
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   async function requestQuote(target: string, large = false) {
     setPending(true);
     setError("");
+    setBlocked(null);
     try {
       const res = await fetch("/api/deep/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: target, large, source: adSource() }),
       });
-      const data = (await res.json().catch(() => ({}))) as Partial<Quote> & { error?: string };
+      const data = (await res.json().catch(() => ({}))) as Partial<Quote> & { error?: string; blocked?: string };
       if (data.url && typeof data.cents === "number") {
         const q = data as Quote;
         const counted = typeof q.sitemapUrlCount === "number" && q.sitemapUrlCount > 0;
@@ -54,6 +57,12 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
           return;
         }
         setQuote(q);
+        setPending(false);
+        return;
+      }
+      if (data.blocked === "challenge") {
+        setBlocked(target);
+        setError(data.error ?? "");
         setPending(false);
         return;
       }
@@ -74,6 +83,17 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     void requestQuote(url ?? String(form.get("url") ?? ""));
+  }
+
+  if (blocked && !pending) {
+    return (
+      <FirewallBlocked
+        message={error}
+        pending={pending}
+        onRetest={() => void requestQuote(blocked)}
+        onChange={url ? undefined : () => { setBlocked(null); setError(""); }}
+      />
+    );
   }
 
   if (quote) {
@@ -112,10 +132,15 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
         disabled={pending}
         className="h-12 rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong disabled:opacity-60"
       >
-        {pending ? "Counting your pages…" : price ? `Get the Deep Report · ${price}` : "Get my exact price"}
+        {pending ? "Checking your site…" : price ? `Get the Deep Report · ${price}` : "Get my exact price"}
       </button>
-      {!url && !pending && (
-        <p className="-mt-1 text-sm text-muted">We count your pages and show your price before you pay.</p>
+      {pending ? (
+        <p className="-mt-1 text-sm text-muted">
+          We count your pages and load some of them the way our crawler will, to make sure your firewall lets us in.
+          It takes up to 30 seconds and it&apos;s free.
+        </p>
+      ) : (
+        !url && <p className="-mt-1 text-sm text-muted">We count your pages and show your price before you pay.</p>
       )}
       <p aria-live="polite" className="min-h-5 text-sm text-red-600 dark:text-red-400">
         {error}
@@ -124,8 +149,76 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
   );
 }
 
+/**
+ * The free access test found a firewall challenging SpamlyzeBot: nothing was charged. How to let it in,
+ * then the same test again, as often as needed (within the daily caps).
+ */
+export function FirewallBlocked({
+  message,
+  pending,
+  onRetest,
+  onChange,
+  retestLabel = "Test access again",
+}: {
+  message: string;
+  pending: boolean;
+  onRetest: () => void;
+  onChange?: () => void;
+  retestLabel?: string;
+}) {
+  return (
+    <div className="flex w-full flex-col gap-3" aria-live="polite">
+      <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm leading-relaxed">
+        <p className="font-semibold">Your firewall is blocking our crawler</p>
+        {message && <p className="mt-1 text-muted">{message}</p>}
+        <FirewallHowTo />
+      </div>
+      <button
+        type="button"
+        onClick={onRetest}
+        disabled={pending}
+        className="h-12 rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong disabled:opacity-60"
+      >
+        {pending ? "Testing access… (up to 30 seconds)" : retestLabel}
+      </button>
+      <p className="-mt-1 text-sm text-muted">
+        Free, nothing is charged. We load up to 100 of your pages the way our crawler will. A firewall that only reacts
+        later in a big crawl can still stop us: if that happens, you get a full refund automatically.
+      </p>
+      {onChange && (
+        <button type="button" onClick={onChange} className="self-start text-sm text-muted underline underline-offset-4 hover:text-foreground">
+          Check another site
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Short how-to for the firewalls we meet most. */
+export function FirewallHowTo() {
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer font-medium text-foreground">How to let SpamlyzeBot in</summary>
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted">
+        <li>
+          Our crawler identifies itself with the user agent <code className="text-foreground">SpamlyzeBot/0.1 (+https://spamlyze.com)</code>.
+        </li>
+        <li>
+          <span className="text-foreground">Vercel:</span> Firewall → add a custom rule “User Agent contains SpamlyzeBot” with the action
+          Bypass. Attack Mode lets only known bots through: turn it off while the report runs.
+        </li>
+        <li>
+          <span className="text-foreground">Cloudflare:</span> Security → WAF → custom rule “User Agent contains SpamlyzeBot” with the action
+          Skip (rate limiting rules and Super Bot Fight Mode). Bot Fight Mode can&apos;t be skipped: turn it off while the report runs.
+        </li>
+        <li>Other firewalls: allow that user agent, or raise the rate limit for it.</li>
+      </ul>
+    </details>
+  );
+}
+
 /** What we found and what it costs, with one button to pay. Bigger sites choose a size, the right one pre-selected. */
-function QuoteCard({
+export function QuoteCard({
   quote: q,
   pending,
   error,
@@ -315,5 +408,54 @@ function MonitoringHint({ domain }: { domain: string }) {
       </a>
       <p className="mt-2 text-xs text-muted">Or get another one-off Deep Report below.</p>
     </div>
+  );
+}
+
+/**
+ * On a Deep Report that failed behind a firewall: "Test access again" (free, no Claude call). When our
+ * crawler gets through, the price card for the same site appears, to run the Deep Report again. Nothing
+ * restarts on its own: the failed report was refunded, the new one is a new payment.
+ */
+export function RetestAccess({ id, domain }: { id: string; domain: string }) {
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; error?: string; quote?: Quote } | null>(null);
+
+  async function retest() {
+    setPending(true);
+    try {
+      const res = await fetch(`/api/deep/${id}/retest`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; quote?: Quote };
+      setResult({ ok: data.ok === true, error: data.error ?? (data.ok ? undefined : "Something went wrong. Please try again."), quote: data.quote });
+    } catch {
+      setResult({ ok: false, error: "We couldn't reach our server. Check your connection and try again." });
+    }
+    setPending(false);
+  }
+
+  function pay(offer: Offer) {
+    setPending(true);
+    trackEvent("begin_checkout", { currency: "USD", value: offer.cents / 100 });
+    window.location.href = offer.url;
+  }
+
+  if (result?.ok && result.quote) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 px-4 py-3 text-sm font-medium">
+          Good news: our crawler can read {domain.replace(/^www\./, "")} now. Run the Deep Report again:
+        </p>
+        <QuoteCard quote={result.quote} pending={pending} error="" onPay={pay} onLarger={() => {}} />
+      </div>
+    );
+  }
+  if (result?.ok) {
+    return <p className="text-sm text-muted">Our crawler can read your site now. {result.error}</p>;
+  }
+  return (
+    <FirewallBlocked
+      message={result ? `Still blocked. ${result.error ?? ""}` : ""}
+      pending={pending}
+      onRetest={() => void retest()}
+    />
   );
 }

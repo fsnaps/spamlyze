@@ -70,3 +70,33 @@ export async function cachedCheck(domain: string): Promise<string | null> {
   if (!at || Date.now() - at.toMillis() > CACHE_HOURS * 3_600_000) return null;
   return (snap.get("checkId") as string) ?? null;
 }
+
+const ACCESS_TESTS_PER_IP_DAILY = Number(process.env.ACCESS_TESTS_PER_IP_DAILY ?? 20);
+const ACCESS_TESTS_PER_DOMAIN_DAILY = Number(process.env.ACCESS_TESTS_PER_DOMAIN_DAILY ?? 12);
+
+/**
+ * The access test sends up to ~100 requests to a site: capped per visitor and per site so nobody can
+ * use it to flood a site. Returns false once a cap is reached (the caller falls back to a lighter check).
+ */
+export async function takeAccessTestQuota(ip: string, domain: string): Promise<boolean> {
+  const salt = process.env.IP_HASH_SALT ?? "spamlyze";
+  const ipKey = createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+  const domainKey = createHash("sha256").update(domain.toLowerCase().replace(/^www\./, "")).digest("hex").slice(0, 32);
+  const day = today();
+  const ipRef = db().collection("rateLimits").doc(`access_ip_${ipKey}_${day}`);
+  const domainRef = db().collection("rateLimits").doc(`access_site_${domainKey}_${day}`);
+  const expiresAt = Timestamp.fromMillis(Date.now() + 2 * 86_400_000);
+  try {
+    return await db().runTransaction(async (tx) => {
+      const [ipSnap, domainSnap] = await Promise.all([tx.get(ipRef), tx.get(domainRef)]);
+      if ((ipSnap.get("count") ?? 0) >= ACCESS_TESTS_PER_IP_DAILY) return false;
+      if ((domainSnap.get("count") ?? 0) >= ACCESS_TESTS_PER_DOMAIN_DAILY) return false;
+      tx.set(ipRef, { count: FieldValue.increment(1), expiresAt }, { merge: true });
+      tx.set(domainRef, { count: FieldValue.increment(1), expiresAt }, { merge: true });
+      return true;
+    });
+  } catch (err) {
+    console.error("access test quota", err instanceof Error ? err.message : err);
+    return true;
+  }
+}

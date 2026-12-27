@@ -9,7 +9,7 @@ import type { ApiAccount } from "@/lib/api/accounts";
 import { API_PRICES } from "@/lib/api/config";
 import { listLedger, spentToday } from "@/lib/api/credits";
 import { listApiKeys } from "@/lib/api/keys";
-import { CREDIT_PACKS, packCreditCents, TOP_UP_THRESHOLDS } from "@/lib/api/packs";
+import { CREDIT_PACKS, packCreditCents, TOP_UP_PACKS, TOP_UP_THRESHOLDS } from "@/lib/api/packs";
 import { MAX_TOP_UPS_PER_DAY } from "@/lib/api/topup";
 import { fulfillFromRedirect, syncSavedPaymentMethod } from "@/lib/api/purchase";
 import { site } from "@/lib/site";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "API account", robots: { index: false
 
 const usd = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;
 const date = (t: Timestamp | null | undefined) => (t ? t.toDate().toISOString().slice(0, 16).replace("T", " ") : "never");
-const REASONS: Record<string, string> = { quick_check: "Quick Check", deep_report: "Deep Report", manual: "Credits added", purchase: "Credits bought", auto_top_up: "Automatic top-up" };
+const REASONS: Record<string, string> = { quick_check: "Quick Check", deep_report: "Deep Report", manual: "Credits added", purchase: "Credits bought", auto_top_up: "Automatic top-up", trial: "Free trial credit" };
 const what = (type: string, reason: string) =>
   type === "refund" ? `Refund: ${REASONS[reason] ?? reason}` : type === "credit" ? (REASONS[reason] ?? "Credits added") : (REASONS[reason] ?? reason);
 const ERRORS: Record<string, string> = {
@@ -142,7 +142,7 @@ async function AccountCard({ account: a }: { account: ApiAccount & { id: string 
         <>
           <h3 className="mt-8 font-semibold">Buy credits</h3>
           <p className="mt-1 text-xs text-muted">Prepaid, no subscription. Larger packs include bonus credits. Paid securely through Stripe.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {CREDIT_PACKS.map((p) => (
               <div key={p.id} className="rounded-2xl border border-line bg-surface p-4">
                 <p className="font-medium">{p.label}</p>
@@ -179,9 +179,9 @@ async function AccountCard({ account: a }: { account: ApiAccount & { id: string 
                 accountId={a.id}
                 enabled={a.autoTopUp?.enabled ?? false}
                 thresholdCents={a.autoTopUp?.thresholdCents ?? TOP_UP_THRESHOLDS[0]}
-                packId={a.autoTopUp?.packId ?? CREDIT_PACKS[0].id}
+                packId={a.autoTopUp?.packId ?? TOP_UP_PACKS[0].id}
                 thresholds={TOP_UP_THRESHOLDS}
-                packs={CREDIT_PACKS.map((p) => ({ id: p.id, label: p.label, priceCents: p.priceCents, creditCents: packCreditCents(p) }))}
+                packs={TOP_UP_PACKS.map((p) => ({ id: p.id, label: p.label, priceCents: p.priceCents, creditCents: packCreditCents(p) }))}
               />
             </>
           ) : (
@@ -229,6 +229,7 @@ async function AccountCard({ account: a }: { account: ApiAccount & { id: string 
               <tr>
                 <td className="px-4 py-4 text-muted" colSpan={5}>
                   No active key.
+                  {!a.trialCreditAt && !a.stripeCustomerId && !a.beta && " Your first key comes with $1 of free credit to try a few Quick Checks."}
                 </td>
               </tr>
             )}

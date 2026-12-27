@@ -454,8 +454,8 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
 
       <H2 id="billing">Credits and billing</H2>
       <P>
-        Add credits by card on your <Link href="/account" className="text-accent underline">account page</Link>: $50, $200 (+$20 free)
-        or $500 (+$100 free). You can turn on automatic top-up when the balance runs low, and see every movement with{" "}
+        Add credits by card on your <Link href="/account" className="text-accent underline">account page</Link>: $15, $50, $200 (+$20 free)
+        or $500 (+$100 free). Your first key comes with $1 of free credit to try a few Quick Checks. You can turn on automatic top-up when the balance runs low, and see every movement with{" "}
         <C>GET /v1/ledger</C>. We email you when your balance gets low. See the{" "}
         <Link href="/terms#api" className="text-accent underline">API terms</Link>.
       </P>

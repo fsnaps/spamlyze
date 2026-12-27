@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue, Timestamp, type Transaction } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
 import { accounts } from "./accounts";
+import { cancelCreditNudge } from "./credit-nudge";
 
 // Prepaid credits. The balance lives on the account document and only changes inside a
 // transaction that also writes a ledger entry, so the two can never disagree. Entry ids are
@@ -146,7 +147,7 @@ export async function addCredits(accountId: string, cents: number, reason: strin
   checkRef(ref);
   if (!Number.isInteger(cents) || cents <= 0) throw new Error("credit must be a positive integer");
   const entryId = `credit_${ref}`;
-  return db().runTransaction(async (tx) => {
+  const result = await db().runTransaction(async (tx) => {
     const [acct, existing] = await Promise.all([readAccount(tx, accountId), tx.get(ledger(accountId).doc(entryId))]);
     const balance = (acct.get("balanceCents") as number) ?? 0;
     if (existing.exists) return { entryId, balanceCents: balance, replayed: true };
@@ -163,6 +164,9 @@ export async function addCredits(accountId: string, cents: number, reason: strin
     });
     return { entryId, balanceCents: after, replayed: false };
   });
+  // The free trial credit is not a purchase: the "add credits" reminder still makes sense after it.
+  if (!result.replayed && reason !== "trial") await cancelCreditNudge(accountId);
+  return result;
 }
 
 export async function spentToday(accountId: string): Promise<number> {

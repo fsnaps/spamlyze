@@ -14,13 +14,22 @@ export function AdminPage({ title, wide, aside, children }: { title: string; wid
   );
 }
 
-export function Tile({ label, value, hint, warn }: { label: string; value: string; hint?: string; warn?: boolean }) {
-  return (
-    <div className={`min-w-0 rounded-2xl border bg-surface p-3.5 sm:p-5 ${warn ? "border-amber-500/60" : "border-line"}`}>
+export function Tile({ label, value, hint, warn, href }: { label: string; value: string; hint?: string; warn?: boolean; href?: string }) {
+  const className = `min-w-0 rounded-2xl border bg-surface p-3.5 sm:p-5 ${warn ? "border-amber-500/60" : "border-line"}`;
+  const body = (
+    <>
       <p className="text-xs text-muted sm:text-sm">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums sm:text-3xl">{value}</p>
       {hint && <p className="mt-1 text-xs break-words text-muted">{hint}</p>}
-    </div>
+    </>
+  );
+  // A plain <a>: admin pages are dynamic, and the whole tile is the link.
+  return href ? (
+    <a href={href} className={`${className} block hover:border-foreground/30`}>
+      {body}
+    </a>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }
 

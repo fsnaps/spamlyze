@@ -38,6 +38,10 @@ export const STAT_KEYS = [
   "apiCreditsPurchasedCents",
   "apiMcpToolCalls",
   "apiMonitoringCalls",
+  // Calls refused with 402 (valid key, not enough credits), new keys, free trial credits given.
+  "apiNoCredits",
+  "apiKeysCreated",
+  "apiTrialCredits",
   "hitYes",
   "hitNo",
   "hitUnsure",

@@ -65,8 +65,11 @@ export async function authenticate(request: Request): Promise<ApiContext | Respo
 }
 
 /** Maps a credits failure to its API error (402 for money, 429 for the daily cap). */
-export function creditErrorResponse(err: CreditError): Response {
-  if (err.code === "insufficient_credits") return apiError(402, err.code, err.message);
+export async function creditErrorResponse(err: CreditError): Promise<Response> {
+  if (err.code === "insufficient_credits") {
+    await track({ apiNoCredits: 1 });
+    return apiError(402, err.code, err.message);
+  }
   if (err.code === "daily_cap_reached") return apiError(429, err.code, err.message);
   return apiError(401, "invalid_api_key", "This API key is invalid or has been revoked.");
 }

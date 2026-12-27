@@ -64,6 +64,11 @@ export function NewKeyForm({ accountId }: { accountId: string }) {
             </code>
             <CopyButton value={state.key} label="Copy key" />
           </div>
+          {!!state.trialCents && (
+            <p className="mt-2 text-xs text-emerald-800 dark:text-emerald-300" data-testid="trial-credit">
+              We added ${(state.trialCents / 100).toFixed(2)} of free credit to your balance, enough for a few Quick Checks to try the API.
+            </p>
+          )}
         </div>
       )}
     </form>

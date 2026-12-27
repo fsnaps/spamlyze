@@ -9,6 +9,7 @@ import { AdminPage, AdminSkeleton, Tile, TILE_GRID } from "./ui";
 import { calibrationCounts } from "@/lib/check/calibration";
 import { refundsByDay, totalRefunds } from "@/lib/deep/refunds";
 import { apiCostUsd, lastDays, STAT_KEYS, type DayStats, type StatKey } from "@/lib/stats";
+import { apiActivity } from "@/lib/api/activity";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
 
@@ -33,12 +34,13 @@ export default function AdminStatsPage() {
 
 async function Dashboard() {
   await connection();
-  const [days, checks, deeps, calib, refunds] = await Promise.all([
+  const [days, checks, deeps, calib, refunds, api] = await Promise.all([
     lastDays(30),
     db().collection("checks").orderBy("createdAt", "desc").limit(15).get(),
     db().collection("deepReports").orderBy("createdAt", "desc").limit(30).get(),
     calibrationCounts(),
     refundsByDay(30),
+    apiActivity(30),
   ]);
   const t = sum(days);
   const t7 = sum(days.slice(0, 7));
@@ -99,6 +101,26 @@ async function Dashboard() {
           hint={`${calib.answered} with a "hit?" answer · ${calib.withGsc} with Search Console · score review at 250`}
         />
         <Tile label="Monitoring / API interest" value={`${t.signupsMonitoring} / ${t.signupsApi}`} />
+        <Tile
+          label="API sign-ins"
+          value={String(api.accounts)}
+          warn={api.recent}
+          href="/admin/api"
+          hint={`${api.accounts7} in the last 7 days · ${api.keys} keys created${api.last ? ` · last: ${api.last}` : ""}`}
+        />
+        <Tile
+          label="API / MCP calls"
+          value={String(t.apiQuickChecks + t.apiDeepReports)}
+          warn={t.apiNoCredits > 0}
+          href="/admin/api"
+          hint={`${t.apiQuickChecks} Quick Checks · ${t.apiDeepReports} Deep Reports · ${t.apiMcpToolCalls} MCP tool calls · ${t.apiNoCredits} refused for lack of credits · ${t.apiAuthFailures} with a bad key`}
+        />
+        <Tile
+          label="API credits bought"
+          value={usd(t.apiCreditsPurchasedCents / 100)}
+          href="/admin/api"
+          hint={`${usd((t.apiChargedCents - t.apiRefundedCents) / 100)} used by calls · ${t.apiTrialCredits} free $1 trials given`}
+        />
         <Tile
           label="From Google Ads"
           value={`${t.adsDeepPaid + t.adsMonitoringSubscribed} sales · ${usd((t.adsRevenueCents - refunded.adsCents) / 100)}`}

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SIGNED_IN_HINT } from "@/lib/account/hint";
 import { ACCOUNT_COOKIE, ACCOUNT_NEXT, ACCOUNT_NONCE, ACCOUNT_SESSION_DAYS, accountRedirect, makeAccountSession, safeNext } from "@/lib/account/session";
 import { exchangeCode, readState, revoke } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
@@ -31,6 +32,8 @@ export async function GET(request: NextRequest) {
     maxAge: ACCOUNT_SESSION_DAYS * 86_400,
     path: "/",
   });
+  // Readable by the page, holds nothing: it only makes the header show a Dashboard link.
+  res.cookies.set(SIGNED_IN_HINT, "1", { secure: true, sameSite: "lax", maxAge: ACCOUNT_SESSION_DAYS * 86_400, path: "/" });
   res.cookies.delete({ name: ACCOUNT_NONCE, path: "/api/account" });
   res.cookies.delete({ name: ACCOUNT_NEXT, path: "/api/account" });
   return res;

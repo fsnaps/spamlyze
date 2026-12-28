@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { CookieSettingsLink } from "./analytics";
-import { HeaderAction, HeaderLink } from "./header-action";
+import { FooterAccountLink, HeaderAction, HeaderLink } from "./header-action";
 import { site } from "@/lib/site";
 import { CHECKER_PATH } from "@/lib/spam-signals";
 
@@ -71,6 +71,7 @@ export function Footer() {
             Contact
           </a>
           <CookieSettingsLink />
+          <FooterAccountLink />
         </nav>
       </div>
     </footer>

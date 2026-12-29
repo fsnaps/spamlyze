@@ -88,6 +88,7 @@ const { Timestamp } = await import("firebase-admin/firestore");
 const st = await import("../src/lib/referrals/stripe");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 st.referralDeps.stripe = () => fake as any;
+const em = await import("../src/lib/referrals/emails");
 const p = await import("../src/lib/referrals/program");
 const billing = await import("../src/lib/monitoring/billing");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -305,7 +306,8 @@ assert.equal(await reasonOf(f7), "the referrer has no purchase of their own left
 await db().collection("deepReports").doc(cat.id).update({ refunded: true });
 const past = await p.pastBuyers();
 assert.ok(past.includes("old@x.com") && !past.includes("cat@x.com") && !past.includes("ann@x.com"));
-assert.equal(await p.inviteOnce("old@x.com", "deep"), true);
+assert.equal(await p.inviteOnce("old@x.com", "deep", (r) => em.sendPastBuyer(r)), true);
+assert.ok(mails.at(-1)!.html.includes("more than 300 reports") && mails.at(-1)!.html.includes("/r/"));
 assert.equal(await p.inviteOnce("old@x.com", "deep"), false);
 assert.ok(!(await p.pastBuyers()).includes("old@x.com"));
 assert.equal(mailsTo("old@x.com").length, 1);
@@ -340,7 +342,9 @@ assert.deepEqual(full, { ...plain, cents: full.cents });
 jar.set("sl_ref", ann.code);
 const reduced = await quote("brand-new.com");
 assert.deepEqual(reduced, { cents: full.cents.map((c) => Math.round(c * 0.8)), promo: 20, discounts: [{ coupon: "referral-friend-20" }], field: undefined, code: ann.code });
-assert.equal((made2[0].line_items as { price_data: { unit_amount: number } }[])[0].price_data.unit_amount, full.cents[0], "Stripe takes the discount off once");
+// The sessions of a quote are created together, in any order.
+const amounts = made2.map((m) => (m.line_items as { price_data: { unit_amount: number } }[])[0].price_data.unit_amount);
+assert.deepEqual(amounts.sort((a, b) => a - b), full.cents.toSorted((a, b) => a - b), "Stripe takes the discount off once");
 assert.deepEqual(await quote("ann.com"), { ...plain, cents: full.cents }, "site already analyzed");
 jar.set("sl_bought", "1");
 assert.deepEqual(await quote("brand-new.com"), { ...plain, cents: full.cents }, "customer's browser");

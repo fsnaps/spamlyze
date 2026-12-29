@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { AdminPage, AdminSkeleton, Tile, TILE_GRID } from "../ui";
 import { referralsEnabled } from "@/lib/referrals/config";
-import { inviteHtml, inviteSubject } from "@/lib/referrals/emails";
+import { PAST_BUYER_SUBJECT, pastBuyerHtml } from "@/lib/referrals/emails";
 import { pastBuyers, referralsCol, referrersCol, sampleReferrer, type Referral, type Referrer, type Reward } from "@/lib/referrals/program";
 import { InviteForm, SettleForm } from "./forms";
 
@@ -57,8 +57,8 @@ async function Lists() {
           {past.length ? `${past.length} buyer${past.length === 1 ? " hasn't" : "s haven't"} heard of the program yet. Each gets it once, with their own link.` : "Every buyer has been told about the program."}
         </p>
         <details className="mt-3 rounded-2xl border border-line bg-surface p-4 text-sm">
-          <summary className="cursor-pointer font-medium">Preview: “{inviteSubject(sampleReferrer())}”</summary>
-          <iframe title="Email preview" srcDoc={inviteHtml(sampleReferrer())} sandbox="" className="mt-3 h-[42rem] w-full rounded-xl border border-line bg-white" />
+          <summary className="cursor-pointer font-medium">Preview: “{PAST_BUYER_SUBJECT}”</summary>
+          <iframe title="Email preview" srcDoc={pastBuyerHtml(sampleReferrer())} sandbox="" className="mt-3 h-[42rem] w-full rounded-xl border border-line bg-white" />
         </details>
         <InviteForm count={past.length} />
       </section>

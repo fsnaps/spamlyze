@@ -41,6 +41,31 @@ export function referralBlock(r: Referrer | null): string {
 
 export const inviteSubject = (r: Pick<Referrer, "friendPercentOff">) => `Give ${r.friendPercentOff ?? friendPercentOff()}% off Spamlyze, get a month of Monitoring`;
 
+const stopLine = (r: Referrer) =>
+  `<p style="margin:20px 0 0;font-size:12px;color:#57534e">You get this email because you bought from Spamlyze. <a href="${track(r)}&amp;stop=1" style="color:#57534e">Stop referral emails</a>.</p>`;
+
+export const PAST_BUYER_SUBJECT = "300 reports later, we have something for you";
+/** Sent once, from the admin page, to those who bought a Deep Report before the program existed. */
+export function pastBuyerHtml(r: Referrer): string {
+  return layout(
+    "We're launching our referral program, and you're first in line",
+    `${p("Hi,")}
+${p(`Spamlyze has now run ${strong("more than 300 reports")}. You're one of the first customers who trusted us with a Deep Report, and we wanted to say it properly: thank you.`)}
+${p("We're a bit excited about what comes next. We'd like to build a community of site owners who help each other stay on the right side of Google's spam updates, and it starts with the people who already know us.")}
+${p(`So here is your own link. Anyone who uses it gets ${strong(`${percentOf(r)}% off`)} their first Deep Report or first month of Monitoring, and you earn a reward for each of your first three friends:`)}
+${shareBox(r)}
+${ladder()}
+${p("And if there's something you'd like Spamlyze to do better, just reply to this email. We read everything.")}
+${p("Thank you for being here early,<br>The Spamlyze team")}
+${rules()}`,
+    track(r),
+    "Follow my referrals",
+    `${noAccount}
+${stopLine(r)}`,
+  );
+}
+export const sendPastBuyer = (r: Referrer, to = r.email) => sendEmail(to, PAST_BUYER_SUBJECT, pastBuyerHtml(r));
+
 export function inviteHtml(r: Referrer): string {
   return layout(
     "Know someone whose site could be at risk?",
@@ -51,7 +76,7 @@ ${rules()}`,
     track(r),
     "Follow my referrals",
     `${noAccount}
-<p style="margin:20px 0 0;font-size:12px;color:#57534e">You get this email because you bought from Spamlyze. <a href="${track(r)}&amp;stop=1" style="color:#57534e">Stop referral emails</a>.</p>`,
+${stopLine(r)}`,
   );
 }
 export const sendInvite = (r: Referrer, to = r.email) => sendEmail(to, inviteSubject(r), inviteHtml(r));

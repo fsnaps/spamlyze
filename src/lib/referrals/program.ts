@@ -455,10 +455,10 @@ async function giveRewards(key: string): Promise<void> {
 }
 
 /** Presents the program by email, once per customer (after a purchase of API credits). */
-export async function inviteOnce(email: string, source: Source): Promise<boolean> {
+export async function inviteOnce(email: string, source: Source, send: (r: Referrer) => Promise<boolean> = sendInvite): Promise<boolean> {
   const r = await ensureReferrer(email, source);
   if (!r || r.introducedAt || r.optedOut) return false;
-  if (!(await sendInvite(r))) return false;
+  if (!(await send(r))) return false;
   await referrersCol().doc(emailKey(email)).update({ introducedAt: FieldValue.serverTimestamp() });
   return true;
 }

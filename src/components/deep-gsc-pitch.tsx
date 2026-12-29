@@ -59,6 +59,7 @@ export function DeepGscPitch({
             <li>Whether you were actually hit: your clicks before and after each spam and core update</li>
             <li>The exact pages that lost traffic, reviewed first</li>
             <li>An action plan tied to your real losses</li>
+            <li>More spam traces: lost searches for your name, hacked pages, pages Google won&apos;t index</li>
           </ul>
         </div>
         <div className="rounded-xl border border-line p-4">
@@ -67,6 +68,7 @@ export function DeepGscPitch({
             <li>An estimate of your exposure, from public pages only</li>
             <li>No way to tell whether an update actually cut your traffic</li>
             <li>Pages ranked by risk, not by what you lost</li>
+            <li>No check of your brand searches, hacked pages or index</li>
           </ul>
         </div>
       </div>

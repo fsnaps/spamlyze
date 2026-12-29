@@ -10,7 +10,7 @@ const BODY = `# ${site.name}
 - [Quick Check](${site.url}/spam-update-risk-checker): free spam update risk checker on the website, no sign-up, once per site per year. A risk estimate in under a minute from about 15 sampled pages. On a large site it is an estimate, not a verdict.
 - [Monitoring](${site.url}/monitoring): monthly subscription (1 site, 3 sites, or 1 site up to 2,500 pages) that starts with a Deep Report, turns it into an action plan the owner ticks off, re-checks the fixes and runs new analyses. No guarantee against Google updates.
 - [Spamlyze with your AI agent](${site.url}${"/ai-agents"}): Monitoring subscribers connect Claude, Cursor or another AI assistant to their action plan through the MCP server, included in the subscription.
-- [Deep Report](${site.url}/#deep-report): every page (up to 2,500) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan.
+- [Deep Report](${site.url}/#deep-report): every page (up to 2,500) judged against Google's spam policies, crossed with Search Console clicks before and after each Google update, with a prioritised action plan. Also checks the domain's past (Internet Archive) and publishing pace (sitemap dates) and, with Search Console, lost brand searches, signs of hacked content and sitemap pages Google won't index (URL Inspection).
 
 ## Google updates
 

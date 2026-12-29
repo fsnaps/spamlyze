@@ -12,7 +12,8 @@ import { deepIdOf, sitesCol, type MonitoredSite } from "./store";
 // owner clicks. The figures are always updated. The first connection always updates the plan (Claude); after
 // that it is rewritten at most once per REWRITE_GAP_MS and within the site's monthly budget.
 
-const REWRITE_GAP_MS = 24 * 60 * 60_000;
+/** A week: Search Console moves slowly, and the budget is shared with the automatic checks and follow-ups. */
+const REWRITE_GAP_MS = 7 * 24 * 60 * 60_000;
 /** Pages that lost clicks and weren't in the report: at most this many are read (deep/job.ts, MAX_GSC_EXTRA). */
 const MAX_NEW_PAGES = 100;
 

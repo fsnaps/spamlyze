@@ -429,7 +429,7 @@ assert.equal(r.urls!.length, 77);
   await attachSearchConsole(late, lateData, [], shown);
   assert.equal((await getDeepReport(late))!.status, "done", "an unchanged follow-up is never reopened for signals");
   // Read again from the Monitoring dashboard: the plan is rewritten though Search Console was already used, its cost
-  // goes to the site's month and the date of the last full analysis stays. Then limits: once a day, and the budget.
+  // goes to the site's month and the date of the last full analysis stays. Then limits: once a week, and the budget.
   {
     const { refreshSearchConsole } = await import("../src/lib/monitoring/search-console");
     const { tracesOf } = await import("../src/lib/deep/traces");
@@ -459,15 +459,21 @@ assert.equal(r.urls!.length, 77);
     assert.deepEqual(traces.filter((t) => t.warning).map((t) => t.id).sort(), ["hacked", "not_shown"]);
     assert.match(traces.find((t) => t.id === "hacked")!.text, /^7 casino/);
 
-    // Again the same day: figures and index coverage only, no Claude call.
+    // Again the same week: figures and index coverage only, no Claude call.
     assert.equal(await refreshSearchConsole(siteRef.id, late, { ...hacked, lostPages: 3 }, [], shown.slice(0, 1)), "figures");
     r = (await getDeepReport(late))!;
     assert.equal(r.status, "done");
     assert.equal(r.gsc!.lostPages, 3);
     assert.equal(r.indexCoverage!.withoutImpressions, 69, "index coverage follows the new figures");
 
-    // Days later, but the month's budget is used up. Then with budget, while a full analysis runs.
     await lateRef.update({ "gscRefresh.at": Date.now() - 3 * 86_400_000 });
+    assert.equal(await refreshSearchConsole(siteRef.id, late, hacked, [], shown), "figures", "three days later: too soon");
+    const { createFollowUpReport } = await import("../src/lib/deep/job");
+    const next = (await getDeepReport(await createFollowUpReport(siteRef.id, late, (await getDeepReport(late))!, 500)))!;
+    assert.equal(next.gscRefresh!.at, (await getDeepReport(late))!.gscRefresh!.at, "a new report doesn't reset the limit");
+
+    // More than a week later, but the month's budget is used up. Then with budget, while a full analysis runs.
+    await lateRef.update({ "gscRefresh.at": Date.now() - 8 * 86_400_000 });
     await siteRef.collection("spend").doc(new Date().toISOString().slice(0, 7)).set({ usd: 14.9 });
     assert.equal(await refreshSearchConsole(siteRef.id, late, hacked, [], shown), "figures", "over budget");
     await siteRef.collection("spend").doc(new Date().toISOString().slice(0, 7)).set({ usd: 0 });

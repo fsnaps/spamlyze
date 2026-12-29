@@ -1,0 +1,175 @@
+import type { ReactNode } from "react";
+import type { SearchSignals, IndexCoverage } from "@/lib/gsc/signals";
+
+/**
+ * Deep Report, after the traffic chart: what Search Console says beyond clicks per update.
+ * Your own name, searches that point to a hack, and sitemap pages Google never shows.
+ */
+
+/** Above this share of impressions, "suspicious" searches are simply what the site is about (or its language). */
+const SUSPICIOUS_MAX_SHARE = 0.3;
+
+const n = (x: number) => x.toLocaleString("en-US");
+const sign = (x: number | null) => (x == null ? "n/a" : `${x > 0 ? "+" : ""}${Math.round(x)}%`);
+const path = (url: string) => {
+  try {
+    const u = new URL(url);
+    return `${u.pathname}${u.search}` || "/";
+  } catch {
+    return url;
+  }
+};
+
+function Card({ title, tone, wide, children }: { title: string; tone?: "bad" | "ok"; wide?: boolean; children: ReactNode }) {
+  const dot = tone === "bad" ? "bg-red-500" : tone === "ok" ? "bg-emerald-500" : "bg-stone-400";
+  return (
+    <div className={`min-w-0 break-inside-avoid rounded-2xl border border-line bg-surface p-5 sm:p-6 ${wide ? "lg:col-span-2" : ""}`}>
+      <h3 className="flex items-center gap-2 font-semibold">
+        <span className={`size-2 shrink-0 rounded-full ${dot}`} aria-hidden />
+        {title}
+      </h3>
+      <div className="mt-2 space-y-3 text-sm leading-6 text-muted">{children}</div>
+    </div>
+  );
+}
+
+function Brand({ brand }: { brand: NonNullable<SearchSignals["brand"]> }) {
+  const lost = brand.updates.filter((u) => u.verdict === "lost");
+  const measured = brand.updates.filter((u) => u.verdict !== "too_small");
+  const m = brand.lastMonth;
+  if (!measured.length && m.clicks + m.clicksBefore < 20) {
+    return (
+      <Card title="Searches for your own name">
+        <p>
+          Almost nobody searches for &ldquo;{brand.term}&rdquo; yet, so your own name can&apos;t tell us whether Google
+          demoted the whole site.
+        </p>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Searches for your own name" tone={lost.length ? "bad" : "ok"} wide>
+      <p>
+        {lost.length
+          ? `Searches for "${brand.term}" dropped after the ${lost.map((u) => u.name).join(" and the ")}. When a site loses its own name, Google usually demoted it as a whole: check Search Console's Manual actions report too.`
+          : `Searches for "${brand.term}" held up through Google's updates: Google still sees you as the answer for your own name.`}
+      </p>
+      {measured.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[20rem] text-left text-xs tabular-nums sm:text-sm">
+            <thead className="text-xs uppercase tracking-wide">
+              <tr>
+                <th className="py-1 pr-3 font-medium">Update</th>
+                <th className="py-1 pr-3 font-medium">Brand clicks a day</th>
+                <th className="py-1 font-medium">Position</th>
+              </tr>
+            </thead>
+            <tbody>
+              {measured.slice(0, 6).map((u) => (
+                <tr key={u.name} className={`border-t border-line ${u.verdict === "lost" ? "text-red-700 dark:text-red-300" : ""}`}>
+                  <td className="py-1.5 pr-3 text-foreground">{u.name}</td>
+                  <td className="py-1.5 pr-3">
+                    {u.clicksBefore} → {u.clicksAfter} <span className="text-xs">({sign(u.clicksChangePct)})</span>
+                  </td>
+                  <td className="py-1.5">
+                    {u.positionBefore ?? "n/a"} → {u.positionAfter ?? "n/a"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs">
+        Last 28 days: {n(m.clicks)} brand clicks ({sign(m.changePct)} on the 28 days before)
+        {brand.shareOfClicks != null ? `, ${Math.round(brand.shareOfClicks * 100)}% of your clicks over 90 days` : ""}.
+      </p>
+    </Card>
+  );
+}
+
+function Suspicious({ s }: { s: SearchSignals["suspicious"] }) {
+  if (!s.queries) {
+    return (
+      <Card title="Signs of hacked content" tone="ok">
+        <p>No casino, pharma, adult or foreign-script searches showed your pages over the last 90 days.</p>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Signs of hacked content" tone="bad">
+      <p>
+        {n(s.queries)} {s.queries === 1 ? "search" : "searches"} you probably never targeted showed {n(s.pages)}{" "}
+        {s.pages === 1 ? "page" : "pages"} of your site ({n(s.impressions)} impressions in 90 days). Hackers often inject
+        pages like these: check them, and Search Console&apos;s Security issues report.
+      </p>
+      <ul className="space-y-1">
+        {s.rows.slice(0, 8).map((r) => (
+          <li key={`${r.query}|${r.url}`} className="border-t border-line pt-1.5">
+            <span className="block font-medium text-foreground">&ldquo;{r.query}&rdquo;</span>
+            <a href={r.url} rel="nofollow noopener" target="_blank" className="break-all underline">
+              {path(r.url)}
+            </a>
+            <span className="tabular-nums"> · {n(r.impressions)} impressions</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function Coverage({ c }: { c: IndexCoverage }) {
+  const share = Math.round(c.withoutImpressionsShare * 100);
+  const about = c.approximate ? "about " : "";
+  const sections = c.sections.filter((s) => s.withoutImpressions > 0 && s.pages >= 5).slice(0, 5);
+  return (
+    <Card title="Pages Google doesn't show" tone={share >= 40 ? "bad" : share <= 15 ? "ok" : undefined}>
+      <p>
+        {about}
+        {n(c.withoutImpressions)} of the {n(c.sitemapPages)} pages {c.sitemapSampled ? "we read from" : "in"} your sitemap ({share}%) had
+        no impression at all in Google over the last 90 days.
+        {share >= 40 ? " Google indexes or ranks few of them: a common sign of pages it judges thin or mass-produced." : ""}
+      </p>
+      {sections.length > 0 && (
+        <ul className="space-y-1 tabular-nums">
+          {sections.map((s) => (
+            <li key={s.section}>
+              <span className="font-medium text-foreground">{s.section}</span>: {n(s.withoutImpressions)} of {n(s.pages)} never shown
+            </li>
+          ))}
+        </ul>
+      )}
+      {c.outsideSitemap != null && c.outsideSitemap > 0 && (
+        <p>
+          {n(c.outsideSitemap)} {c.outsideSitemap === 1 ? "page" : "pages"} Google showed {c.outsideSitemap === 1 ? "isn't" : "aren't"} in your
+          sitemap, for example{" "}
+          {c.topOutside.slice(0, 3).map((p, i) => (
+            <span key={p.url}>
+              {i > 0 && ", "}
+              <a href={p.url} rel="nofollow noopener" target="_blank" className="break-all underline">
+                {path(p.url)}
+              </a>
+            </span>
+          ))}
+          . Old pages you forgot, or pages someone else added.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+export function SearchSignalsSection({ signals, coverage }: { signals?: SearchSignals; coverage?: IndexCoverage }) {
+  if (!signals && !coverage) return null;
+  const suspicious = signals && (signals.suspicious.shareOfImpressions ?? 0) <= SUSPICIOUS_MAX_SHARE ? signals.suspicious : null;
+  return (
+    <section id="search-signals" className="mt-12 scroll-mt-16">
+      <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">More from Search Console</h2>
+      <p className="mt-2 text-sm text-muted">Other traces a spam update leaves in your Search Console data, beyond lost clicks.</p>
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {signals?.brand && <Brand brand={signals.brand} />}
+        {suspicious && <Suspicious s={suspicious} />}
+        {coverage && <Coverage c={coverage} />}
+      </div>
+    </section>
+  );
+}

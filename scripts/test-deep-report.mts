@@ -372,6 +372,35 @@ assert.deepEqual(
 );
 assert.equal(r.urls!.length, 77);
 
+// Brand, suspicious queries and the pages Google showed: compared with the sitemap at the end.
+{
+  const signals = {
+    recent: { from: "2026-09-01", to: "2026-11-29" },
+    brand: null,
+    suspicious: { queries: 1, pages: 1, impressions: 500, shareOfImpressions: 0.01, rows: [{ query: "casino bonus", url: "https://shop.test/x/casino", clicks: 1, impressions: 500 }] },
+    pagesWithImpressions: 3,
+    pagesCapped: false,
+  };
+  const shown: [string, number, number][] = [
+    ["shop.test/guides/guide-0", 10, 300],
+    ["shop.test/guides/guide-1", 5, 200],
+    ["shop.test/x/casino", 1, 500],
+  ];
+  const withSignals = await startPaid("https://shop.test/");
+  await attachSearchConsole(withSignals, { ...gscData, signals }, losses, shown);
+  for (let i = 0; i < 40 && r.status !== "done"; i++) r = (await runStep(withSignals))!;
+  r = (await getDeepReport(withSignals))!;
+  assert.equal(r.status, "done", `ended in ${r.status}: ${r.error}`);
+  const c = r.indexCoverage!;
+  assert.equal(c.sitemapPages, 70);
+  assert.equal(c.withoutImpressions, 68);
+  assert.equal(c.outsideSitemap, 1);
+  assert.equal(c.topOutside[0].url, "https://shop.test/x/casino");
+  assert.deepEqual(c.sections[0], { section: "/guides", pages: 50, withoutImpressions: 48 });
+  assert.ok(lastPlanInput.includes('"indexCoverage"') && lastPlanInput.includes("casino bonus"), "the plan sees the new signals");
+  r = (await getDeepReport(early))!;
+}
+
 // Connected mid-crawl: the remaining losing pages jump the queue.
 const mid = await startPaid("https://shop.test/");
 r = (await runStep(mid))!; // discover

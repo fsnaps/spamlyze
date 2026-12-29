@@ -51,6 +51,12 @@ function serializeSearchConsole(id: string, r: DeepReport) {
     pagesThatLostClicks: r.gsc ? (r.gsc.lostPages ?? r.gscLosses?.length ?? 0) : null,
     /** Before/after figures for each recent spam and core update, newest first. Null if not connected (or imported before 2026-12-06). */
     updates: r.gsc?.updateMetrics ?? null,
+    /** Searches for the site's own name, per update and week by week. Null if not connected, or the name is too short to search. */
+    brand: r.gsc?.signals?.brand ?? null,
+    /** Gambling, pharma, adult or foreign-script searches showing the site's pages (last 90 days): the trace of hacked content. */
+    suspiciousQueries: r.gsc?.signals?.suspicious ?? null,
+    /** Sitemap pages with no impression over the last 90 days, and pages Google showed outside the sitemap. Set with the analysis. */
+    indexCoverage: r.indexCoverage ?? null,
   };
 }
 

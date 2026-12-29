@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { DeepRunner } from "@/components/deep-runner";
 import { DeepGscPitch } from "@/components/deep-gsc-pitch";
 import { GscSection } from "@/components/gsc-section";
+import { SearchSignalsSection } from "@/components/search-signals";
 import { Badge, Chevron, ExamplePages, FlaggedLink, Label, PRIORITY_LABELS } from "@/components/deep-report-parts";
 import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
 import { PagesToReview } from "@/components/deep-pages";
@@ -400,6 +401,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           verdictOf={qualityOf}
         />
       )}
+      {report.gsc && <SearchSignalsSection signals={report.gsc.signals} coverage={report.indexCoverage} />}
 
       {/* The longest list comes last, so nothing sits out of reach below it. */}
       {flagged.length > 0 && (

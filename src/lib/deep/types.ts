@@ -2,6 +2,7 @@ import type { PageData } from "@/lib/check/crawl";
 import type { Metrics } from "@/lib/check/metrics";
 import type { DeepAnalysis, PageVerdict } from "./analyze";
 import type { GscData, PageLoss } from "@/lib/gsc/data";
+import type { IndexCoverage } from "@/lib/gsc/signals";
 import type { HitAnswer } from "@/lib/hit-answers";
 import type { Acquisition } from "@/lib/ads/source";
 
@@ -109,6 +110,8 @@ export type DeepReport = {
   usage?: { input: number; output: number };
   /** Search Console figures, imported once when the buyer connects their property. */
   gsc?: GscData;
+  /** Sitemap pages against the pages Google showed lately (needs Search Console and a sitemap), set with the analysis. */
+  indexCoverage?: IndexCoverage;
   /** Pages that lost clicks around the worst update: crawled first, cross-referenced in the plan. */
   gscLosses?: PageLoss[];
   /** Set when Search Console was just connected: the next step folds the losing pages into the job. */

@@ -398,6 +398,36 @@ assert.equal(r.urls!.length, 77);
   assert.equal(c.topOutside[0].url, "https://shop.test/x/casino");
   assert.deepEqual(c.sections[0], { section: "/guides", pages: 50, withoutImpressions: 48 });
   assert.ok(lastPlanInput.includes('"indexCoverage"') && lastPlanInput.includes("casino bonus"), "the plan sees the new signals");
+  // Connected after delivery with no losing page: the plan is still rewritten with the new signals, once,
+  // without crawling or reviewing anything again and without a second email.
+  const late = await startPaid("https://shop.test/");
+  r = (await getDeepReport(late))!;
+  for (let i = 0; i < 40 && r.status === "running"; i++) r = (await runStep(late))!;
+  assert.equal(r.status, "done", `ended in ${r.status}: ${r.error}`);
+  assert.equal(r.indexCoverage, undefined);
+  const count = (kind: string) => claudeCalls.filter((c) => c === kind).length;
+  const before = { plan: count("plan"), judge: count("judge"), emails: buyerEmails().length };
+  const lateData = { ...gscData, losers: null, lostPages: 0, signals };
+  await attachSearchConsole(late, lateData, [], shown);
+  r = (await getDeepReport(late))!;
+  assert.equal(r.status, "running", "reopened without any losing page");
+  for (let i = 0; i < 10 && r.status === "running"; i++) r = (await runStep(late))!;
+  assert.equal(r.status, "done", `update ended in ${r.status}: ${r.error}`);
+  assert.equal(r.indexCoverage!.withoutImpressions, 68);
+  assert.ok(lastPlanInput.includes("casino bonus"), "the rewritten plan sees the suspicious queries");
+  assert.equal(count("plan") - before.plan, 1);
+  assert.equal(count("judge"), before.judge, "no page is reviewed again");
+  assert.equal(r.pagesCrawled, 71);
+  assert.equal(buyerEmails().length, before.emails, "no second 'ready' email");
+  await attachSearchConsole(late, lateData, [], shown);
+  assert.equal((await getDeepReport(late))!.status, "done", "a refresh doesn't rewrite the plan again");
+  // Without the extra signals and without losing pages there is nothing to rewrite.
+  await db().collection("deepReports").doc(late).update({ gscMerged: false });
+  await attachSearchConsole(late, { ...gscData, losers: null, lostPages: 0 }, []);
+  assert.equal((await getDeepReport(late))!.status, "done");
+  await db().collection("deepReports").doc(late).update({ unchanged: true });
+  await attachSearchConsole(late, lateData, [], shown);
+  assert.equal((await getDeepReport(late))!.status, "done", "an unchanged follow-up is never reopened for signals");
   // Sitemap URLs to inspect, rebuilt on the site's origin from the stored keys.
   const { sitemapUrlsFor } = await import("../src/lib/deep/job");
   const toInspect = await sitemapUrlsFor(withSignals);

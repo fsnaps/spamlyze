@@ -6,11 +6,16 @@ import { blockedByFirewall, type DeepStatusView } from "@/lib/deep/status";
 import { RetestAccess } from "./deep-checkout";
 import { Radar, StepIcon } from "./scan-progress";
 
-const PHASES: { id: DeepStatusView["phase"]; label: string }[] = [
-  { id: "discover", label: "Reading robots.txt and sitemaps" },
+// Each phase lists what it checks: the extra checks are part of what the report is worth.
+const PHASES: { id: DeepStatusView["phase"]; label: string; checks?: string[]; gscChecks?: string[] }[] = [
+  { id: "discover", label: "Reading robots.txt and sitemaps", checks: ["Reading your domain's history in the Internet Archive"] },
   { id: "crawl", label: "Crawling your pages" },
   { id: "analyze", label: "Reviewing each page" },
-  { id: "synthesize", label: "Writing your action plan" },
+  {
+    id: "synthesize",
+    label: "Writing your action plan",
+    gscChecks: ["Checking searches for your brand", "Looking for hacked pages", "Finding pages Google doesn't show"],
+  },
 ];
 const ORDER = ["discover", "crawl", "analyze", "synthesize", "done"];
 
@@ -120,15 +125,22 @@ export function DeepRunner({
           {PHASES.map((p, i) => {
             const state = i < current ? "done" : i === current ? "active" : "todo";
             return (
-              <li key={p.id} className="flex items-center gap-3 text-sm">
-                <StepIcon state={state} />
-                <span
-                  className={
-                    state === "active" ? "sl-shimmer font-medium" : state === "done" ? "text-foreground" : "text-muted"
-                  }
-                >
-                  {p.label}
+              <li key={p.id} className="text-sm">
+                <span className="flex items-center gap-3">
+                  <StepIcon state={state} />
+                  <span
+                    className={
+                      state === "active" ? "sl-shimmer font-medium" : state === "done" ? "text-foreground" : "text-muted"
+                    }
+                  >
+                    {p.label}
+                  </span>
                 </span>
+                {[...(p.checks ?? []), ...(status.searchConsole ? (p.gscChecks ?? []) : [])].map((c) => (
+                  <span key={c} className={`ml-8 mt-1 block text-xs ${state === "todo" ? "text-muted/70" : "text-muted"}`}>
+                    {c}
+                  </span>
+                ))}
               </li>
             );
           })}

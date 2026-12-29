@@ -165,6 +165,31 @@ function DeepNextStep({
  * What the Deep Report adds to a signal: the affected pages across the whole site. The blurred
  * figure is a stand-in, never a real count.
  */
+/** Quick Check: what the domain was about in the Internet Archive, and why the Deep Report matters if it changed. */
+function DomainPast({ verdict, note, years }: { verdict: string; note: string; years: number[] }) {
+  const changed = verdict === "different_topic" || verdict === "lapsed";
+  const since = years.length ? ` · archived since ${years[0]}` : "";
+  return (
+    <section
+      className={`sl-fade-up mt-6 rounded-2xl border p-5 sm:p-6 ${changed ? "border-amber-500/40 bg-amber-500/5" : "border-line bg-surface"}`}
+    >
+      <p className="text-sm font-semibold uppercase tracking-wide text-muted">
+        Your domain&apos;s past{since}
+      </p>
+      <p className="mt-2 leading-relaxed">{note}</p>
+      {changed && (
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Google&apos;s expired domain abuse policy targets domains bought for their old reputation and reused for unrelated content.
+          The Deep Report checks whether your pages could be read that way, and what to change if so.{" "}
+          <a href="#next-step" className="whitespace-nowrap font-semibold text-foreground underline underline-offset-4 print:hidden">
+            See the Deep Report
+          </a>
+        </p>
+      )}
+    </section>
+  );
+}
+
 function SiteWidePages({ total }: { total: number | null }) {
   // A believable stand-in, never more pages than the site has.
   const shown = total ? Math.min(24, Math.max(1, Math.round(total * 0.3))) : 24;
@@ -556,6 +581,9 @@ async function Report({
               hitQuestion
             )}
           </div>
+          {a.domainHistory && a.domainHistory.verdict !== "no_history" && a.domainHistory.note && (
+            <DomainPast verdict={a.domainHistory.verdict} note={a.domainHistory.note} years={check.domainHistory?.status === "found" ? check.domainHistory.years : []} />
+          )}
           <DeepNextStep
             sampled={sampled}
             c={c}

@@ -379,6 +379,12 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
           Google showed over the last 90 days: sitemap pages with no impression at all, by section, and pages with impressions
           that aren&apos;t in the sitemap. Set when the analysis is done.
         </li>
+        <li>
+          <strong className="text-foreground">Domain history</strong>: <C>domainHistory</C> (top level of the report, with or
+          without Search Console) is the homepage in the Internet Archive: first capture, years, gaps of several years and a
+          few old titles. Quick Checks get a <C>domainHistory</C> verdict (<C>same_site</C>, <C>different_topic</C>,{" "}
+          <C>lapsed</C>, <C>no_history</C>) with a one-line note.
+        </li>
       </ul>
       <Example id="deep-example" label="Example response: GET /v1/reports/{id}?pages=true, done, with Search Console" value={deepReportExample} />
 

@@ -10,6 +10,8 @@ export type DeepStatusView = {
   refunded: boolean;
   /** A delivered report being updated with Search Console data. */
   updating: boolean;
+  /** Search Console is connected: the progress shows its extra checks. */
+  searchConsole: boolean;
 };
 
 export function publicStatus(r: DeepReport): DeepStatusView {
@@ -22,6 +24,7 @@ export function publicStatus(r: DeepReport): DeepStatusView {
     error: r.error ?? null,
     refunded: Boolean(r.refunded),
     updating: Boolean(r.finishedAt),
+    searchConsole: Boolean(r.gsc),
   };
 }
 

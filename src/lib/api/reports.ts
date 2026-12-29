@@ -135,6 +135,8 @@ export async function serializeReport(id: string, r: DeepReport, withPages: bool
     refunded: Boolean(r.refunded),
     hitBySpamUpdate: r.hitAnswer ?? null,
     searchConsole: serializeSearchConsole(id, r),
+    /** The homepage in the Internet Archive: first capture, years, multi-year gaps, a few old titles. */
+    domainHistory: r.domainHistory?.status === "found" ? r.domainHistory : null,
     /** GET this (with your key) for progress, then the results. Free. */
     statusUrl: `${site.url}/v1/reports/${id}`,
     reportUrl: `${site.url}/deep/${id}`,

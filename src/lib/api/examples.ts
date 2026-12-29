@@ -68,6 +68,7 @@ export const quickCheckExample = {
       exampleUrls: [],
     },
   ],
+  domainHistory: { verdict: "same_site", note: "Archived since 2016 as the same cooking blog." },
   metrics: {
     pagesAnalyzed: 15,
     sitemapUrlCount: 412,

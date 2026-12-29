@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { SearchSignals, IndexCoverage } from "@/lib/gsc/signals";
+import type { DomainHistory } from "@/lib/check/domain-history";
 
 /**
  * Deep Report, after the traffic chart: what Search Console says beyond clicks per update.
@@ -158,17 +159,47 @@ function Coverage({ c }: { c: IndexCoverage }) {
   );
 }
 
-export function SearchSignalsSection({ signals, coverage }: { signals?: SearchSignals; coverage?: IndexCoverage }) {
-  if (!signals && !coverage) return null;
+function History({ h }: { h: Extract<DomainHistory, { status: "found" }> }) {
+  const shown = h.snapshots.filter((x) => x.title || x.h1 || x.description);
+  return (
+    <Card title="Your domain's past" tone={h.gaps.length ? "bad" : undefined}>
+      <p>
+        The Internet Archive has kept your homepage since {h.firstSeen.slice(0, 4)}.
+        {h.gaps.map((g) => ` Nothing was archived from ${g.from} to ${g.to}: the domain may have lapsed then.`).join("")}{" "}
+        A domain bought for its old reputation and reused for unrelated content falls under Google&apos;s expired domain abuse
+        policy: our verdict is in the expired domain signal above.
+      </p>
+      {shown.length > 0 && (
+        <ul className="space-y-1.5">
+          {shown.map((x) => (
+            <li key={x.date} className="border-t border-line pt-1.5">
+              <span className="font-medium tabular-nums text-foreground">{x.year}</span>: {x.title || x.h1}
+              {x.description && <span className="block text-xs">{x.description}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+export function SearchSignalsSection({ signals, coverage, history }: { signals?: SearchSignals; coverage?: IndexCoverage; history?: DomainHistory }) {
+  const past = history?.status === "found" ? history : null;
+  if (!signals && !coverage && !past) return null;
   const suspicious = signals && (signals.suspicious.shareOfImpressions ?? 0) <= SUSPICIOUS_MAX_SHARE ? signals.suspicious : null;
   return (
     <section id="search-signals" className="mt-12 scroll-mt-16">
-      <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">More from Search Console</h2>
-      <p className="mt-2 text-sm text-muted">Other traces a spam update leaves in your Search Console data, beyond lost clicks.</p>
+      <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Other spam traces</h2>
+      <p className="mt-2 text-sm text-muted">
+        {signals || coverage
+          ? "What your Search Console data and your domain's past say, beyond the pages we reviewed."
+          : "What your domain's past says, beyond the pages we reviewed."}
+      </p>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {signals?.brand && <Brand brand={signals.brand} />}
         {suspicious && <Suspicious s={suspicious} />}
         {coverage && <Coverage c={coverage} />}
+        {past && <History h={past} />}
       </div>
     </section>
   );

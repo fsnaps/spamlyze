@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 const STEPS = [
   "Reading robots.txt and sitemap",
   "Fetching a sample of pages",
+  "Reading your domain's history",
   "Measuring thin, duplicate and link-heavy pages",
   "Comparing with Google's spam policies",
   "Writing your report",
 ];
-const STEP_MS = 6500;
+const STEP_MS = 5500;
 
 export function Radar({ host }: { host: string }) {
   return (

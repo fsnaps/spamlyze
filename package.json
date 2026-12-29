@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx scripts/test-coverage.mts && tsx --conditions=react-server scripts/test-access.mts && tsx scripts/test-ads.mts && tsx --conditions=react-server scripts/test-gsc-metrics.mts && tsx --conditions=react-server scripts/test-gsc-signals.mts && tsx --conditions=react-server scripts/test-api-docs.mts && tsx scripts/test-ranking-updates.mts && tsx --conditions=react-server scripts/test-quick-check.mts",
+    "test": "tsx scripts/test-coverage.mts && tsx --conditions=react-server scripts/test-access.mts && tsx scripts/test-ads.mts && tsx --conditions=react-server scripts/test-gsc-metrics.mts && tsx --conditions=react-server scripts/test-gsc-signals.mts && tsx --conditions=react-server scripts/test-domain-history.mts && tsx --conditions=react-server scripts/test-api-docs.mts && tsx scripts/test-ranking-updates.mts && tsx --conditions=react-server scripts/test-quick-check.mts",
     "test:access": "tsx --conditions=react-server scripts/test-access.mts",
     "test:deep": "tsx --conditions=react-server scripts/test-deep-report.mts && tsx --conditions=react-server scripts/test-deep-tasks.mts",
     "e2e:api": "tsx --conditions=react-server scripts/e2e-api.mts",

@@ -401,7 +401,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           verdictOf={qualityOf}
         />
       )}
-      {report.gsc && <SearchSignalsSection signals={report.gsc.signals} coverage={report.indexCoverage} />}
+      <SearchSignalsSection signals={report.gsc?.signals} coverage={report.indexCoverage} history={report.domainHistory} />
 
       {/* The longest list comes last, so nothing sits out of reach below it. */}
       {flagged.length > 0 && (

@@ -8,6 +8,7 @@ import { computeMetrics } from "@/lib/check/metrics";
 import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { indexCoverage, pack, unpack, type GscPageRow } from "@/lib/gsc/signals";
+import { domainHistory } from "@/lib/check/domain-history";
 import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
@@ -79,6 +80,7 @@ const pagesOf = (id: string) => reports().doc(id).collection("pages");
 /** Large lists kept beside a report (gzipped JSON): "sitemap" (page keys) and "gscPages" (GscPageRow[]). */
 const extraOf = (id: string) => reports().doc(id).collection("extra");
 const RAW_GSC_DAYS = 30;
+const HISTORY_BUDGET_MS = 20_000;
 const expired = (snap: FirebaseFirestore.DocumentSnapshot) => ((snap.get("expiresAt") as Timestamp | undefined)?.toMillis() ?? Infinity) < Date.now();
 
 export function isDeepId(id: string) {
@@ -666,11 +668,12 @@ async function matchStep(id: string, r: DeepReport, cursor: number): Promise<Pat
 
 const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise<Patch>> = {
   async discover(id, r) {
-    const site = await discoverSite(new URL(r.inputUrl), DEEP_SITEMAP_LIMITS);
+    // The domain's past (Wayback Machine) is read while the sitemaps load: no extra wait.
+    const [site, history] = await Promise.all([discoverSite(new URL(r.inputUrl), DEEP_SITEMAP_LIMITS), domainHistory(r.domain, HISTORY_BUDGET_MS)]);
     const home: DeepPage = { ...site.homepage, index: 0 };
     await pagesOf(id).doc("0").set(home);
     if (site.robotsBlocked) {
-      return { status: "done", phase: "done", robotsBlocked: true, origin: site.origin, finishedAt: FieldValue.serverTimestamp() };
+      return { status: "done", phase: "done", robotsBlocked: true, origin: site.origin, finishedAt: FieldValue.serverTimestamp(), domainHistory: history };
     }
     // Pages that lost clicks in Search Console (if already connected) go first.
     const homeKey = pageKey(site.homepage.url);
@@ -699,6 +702,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       sitemapErrors: site.sitemapErrors,
       sitemapChallenged: site.sitemapChallenged,
       sitemapSample: spreadSample(site.sitemapUrls, 200).map((u) => new URL(u).pathname),
+      domainHistory: history,
       urls,
       crawlCursor: 1,
       pagesCrawled: 1,
@@ -837,6 +841,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       await getRankingUpdates(),
       coverage,
     );
+    if (r.domainHistory?.status === "found") input.domainHistory = r.domainHistory;
     const memory = r.siteId ? await followedSiteMemory(r.siteId) : null;
     const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions ?? r.previousActions, memory);
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);

@@ -1,12 +1,13 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
 import { CrawlError, botChallengeMessage, discoverSite, fetchPage, mapLimit, spreadSample, type PageData } from "@/lib/check/crawl";
 import { FetchBlockedError } from "@/lib/check/safe-fetch";
 import { computeMetrics } from "@/lib/check/metrics";
 import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
+import { indexCoverage, pack, unpack, type GscPageRow } from "@/lib/gsc/signals";
 import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
@@ -75,6 +76,10 @@ export function lowCoverage(planned: number, crawled: number): boolean {
 
 const reports = () => db().collection("deepReports");
 const pagesOf = (id: string) => reports().doc(id).collection("pages");
+/** Large lists kept beside a report (gzipped JSON): "sitemap" (page keys) and "gscPages" (GscPageRow[]). */
+const extraOf = (id: string) => reports().doc(id).collection("extra");
+const RAW_GSC_DAYS = 30;
+const expired = (snap: FirebaseFirestore.DocumentSnapshot) => ((snap.get("expiresAt") as Timestamp | undefined)?.toMillis() ?? Infinity) < Date.now();
 
 export function isDeepId(id: string) {
   return /^[A-Za-z0-9_-]{16,40}$/.test(id);
@@ -206,7 +211,22 @@ export async function createFollowUpReport(siteId: string, previousDeepId: strin
       ...(previous.hitAnswer ? { hitAnswer: previous.hitAnswer } : {}),
       ...(previous.gsc ? { gsc: previous.gsc, gscLosses: previous.gscLosses ?? [], gscMerged: true } : {}),
     });
+  // Search Console isn't read again: keep the pages it showed, to compare with the new crawl's sitemap.
+  const shown = previous.gsc?.signals ? await extraOf(previousDeepId).doc("gscPages").get() : null;
+  if (shown?.exists && !expired(shown)) await extraOf(id).doc("gscPages").set(shown.data()!);
   return id;
+}
+
+/** Sitemap pages against the pages Google showed, from the lists kept beside the report. */
+async function coverageOf(id: string, signals: NonNullable<GscData["signals"]>) {
+  const [sitemap, shown] = await Promise.all([extraOf(id).doc("sitemap").get(), extraOf(id).doc("gscPages").get()]);
+  if (!sitemap.exists || !shown.exists || expired(shown)) return null;
+  try {
+    return indexCoverage(unpack<string[]>(sitemap.get("gz")), Boolean(sitemap.get("complete")), unpack<GscPageRow[]>(shown.get("gz")), signals);
+  } catch (err) {
+    console.error("index coverage failed", id, err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 /** Deletes a report that never started. */
@@ -294,7 +314,14 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
  * Stores imported Search Console data. The first time, the job folds the pages that lost
  * clicks into its crawl, and a finished report is reopened to update its action plan.
  */
-export async function attachSearchConsole(id: string, gsc: GscData, losses: PageLoss[]) {
+export async function attachSearchConsole(id: string, gsc: GscData, losses: PageLoss[], gscPages?: GscPageRow[]) {
+  // Every page Google showed lately: too many for the report itself, compared with the sitemap at the end.
+  // Raw Search Console data: deleted after 30 days like gscImports (Firestore TTL on extra.expiresAt, see the privacy policy).
+  if (gscPages) {
+    await extraOf(id)
+      .doc("gscPages")
+      .set({ gz: pack(gscPages), at: Date.now(), expiresAt: Timestamp.fromMillis(Date.now() + RAW_GSC_DAYS * 86_400_000) });
+  }
   await db().runTransaction(async (tx) => {
     const ref = reports().doc(id);
     const r = (await tx.get(ref)).data() as DeepReport | undefined;
@@ -656,6 +683,13 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       maxPagesOf(r) - 1 - losing.length,
     );
     const urls = [site.homepage.url, ...losing, ...sample];
+    // Kept to compare with the pages Google showed (Search Console), whenever it gets connected.
+    const sitemapKeys = [...new Set(site.sitemapUrls.map(pageKey))];
+    if (sitemapKeys.length) {
+      await extraOf(id).doc("sitemap").set({ gz: pack(sitemapKeys), complete: site.sitemapUrlCount === site.sitemapUrls.length, at: Date.now() });
+    } else {
+      await extraOf(id).doc("sitemap").delete();
+    }
     return {
       phase: "crawl",
       origin: site.origin,
@@ -786,6 +820,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       sitemapSample: r.sitemapSample ?? [],
       robotsBlocked: false,
     });
+    const coverage = r.gsc?.signals && r.sitemapStatus === "found" ? await coverageOf(id, r.gsc.signals) : null;
     const input = buildSummaryInput(
       r.origin!,
       homepage,
@@ -800,6 +835,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       },
       r.hitAnswer,
       await getRankingUpdates(),
+      coverage,
     );
     const memory = r.siteId ? await followedSiteMemory(r.siteId) : null;
     const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions ?? r.previousActions, memory);
@@ -807,6 +843,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
     return {
       metrics,
       analysis,
+      indexCoverage: coverage ?? FieldValue.delete(),
       // Then one more step or so to match the flagged pages to the plan. Nothing flagged: delivered now.
       ...(analysis.actions.length && all.some(isFlagged) ? { matchCursor: 0 } : finished()),
       "usage.input": FieldValue.increment(usage.input),

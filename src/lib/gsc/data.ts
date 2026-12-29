@@ -1,5 +1,6 @@
 import "server-only";
 import { isSearchUpdate, overlapping, statusOf, type RankingUpdate } from "./updates";
+import type { SearchSignals } from "./signals";
 
 const API = "https://searchconsole.googleapis.com/webmasters/v3";
 export const WINDOW_DAYS = 28;
@@ -27,6 +28,8 @@ export type GscData = {
   lostPages?: number;
   /** Before/after figures for each recent spam and core update (Deep Reports imported since 2026-12-06). */
   updateMetrics?: UpdateMetrics[];
+  /** Deep Reports: brand searches and suspicious queries (signals.ts). */
+  signals?: SearchSignals;
 };
 
 /** A page or a query that lost clicks, figures per 28 days. */
@@ -106,9 +109,9 @@ export function fillGaps(points: DailyPoint[], until?: string): DailyPoint[] {
   return out;
 }
 
-type Row = { keys: string[]; clicks: number; impressions: number; position?: number };
+export type Row = { keys: string[]; clicks: number; impressions: number; position?: number };
 
-async function query(token: string, property: string, body: Record<string, unknown>): Promise<Row[]> {
+export async function query(token: string, property: string, body: Record<string, unknown>): Promise<Row[]> {
   const { rows = [] } = await call<{ rows?: Row[] }>(
     token,
     `/sites/${encodeURIComponent(property)}/searchAnalytics/query`,
@@ -123,7 +126,7 @@ function avg(points: DailyPoint[], from: number, to: number, key: "c" | "i") {
   return inRange.reduce((s, p) => s + p[key], 0) / inRange.length;
 }
 
-function windows(u: RankingUpdate, lastDay: number) {
+export function windows(u: RankingUpdate, lastDay: number) {
   const start = day(u.start);
   const end = u.end ? day(u.end) : null;
   const before = { from: start - WINDOW_DAYS * DAY, to: start - DAY };

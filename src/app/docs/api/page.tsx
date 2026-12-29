@@ -364,6 +364,21 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
           <strong className="text-foreground">Losers</strong>: <C>topLosingPages</C> and <C>topLosingQueries</C>, up to 10 each,
           with clicks and position before and after. Search Console hides rare queries, so the query list is never complete.
         </li>
+        <li>
+          <strong className="text-foreground">Brand</strong>: <C>brand</C> follows searches for the site&apos;s own name, per
+          update (<C>verdict</C> <C>lost</C> when they drop sharply or the site falls from the top 3) and week by week. A site
+          that stops ranking for its own name after a spam update was likely hit as a whole.
+        </li>
+        <li>
+          <strong className="text-foreground">Hacked content</strong>: <C>suspiciousQueries</C> lists gambling, pharma, adult or
+          foreign-script searches that showed the site&apos;s pages over the last 90 days. On a site that isn&apos;t about these
+          topics, they usually mean injected pages.
+        </li>
+        <li>
+          <strong className="text-foreground">Index coverage</strong>: <C>indexCoverage</C> compares the sitemap with the pages
+          Google showed over the last 90 days: sitemap pages with no impression at all, by section, and pages with impressions
+          that aren&apos;t in the sitemap. Set when the analysis is done.
+        </li>
       </ul>
       <Example id="deep-example" label="Example response: GET /v1/reports/{id}?pages=true, done, with Search Console" value={deepReportExample} />
 

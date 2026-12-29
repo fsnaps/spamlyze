@@ -6,6 +6,7 @@ import { getCheck } from "@/lib/check/run";
 import { attachSearchConsole, getDeepReport } from "@/lib/deep/job";
 import { noteGsc } from "@/lib/gsc/activity";
 import { findProperty, GscError, importSearchData } from "@/lib/gsc/data";
+import { importSearchSignals } from "@/lib/gsc/signals";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { exchangeCode, GSC_SCOPE, NONCE_COOKIE, readState, revoke } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
@@ -48,8 +49,14 @@ export async function GET(request: NextRequest) {
     const { data: gsc, losses } = await importSearchData(token, property, await getRankingUpdates(), { details: kind === "d" });
     await track({ gscConnected: 1 });
     if (kind === "d") {
+      // Brand searches, suspicious queries and the pages Google showed: read now, the token isn't kept.
+      // Extra figures only: the report goes on without them if Search Console refuses.
+      const extra = await importSearchSignals(token, property, domain, gsc).catch((err) => {
+        console.error("gsc signals failed", id, err instanceof Error ? err.message : err);
+        return null;
+      });
       // The job crawls and reviews the pages that lost clicks first, and ties the action plan to them.
-      await attachSearchConsole(id, gsc, losses);
+      await attachSearchConsole(id, extra ? { ...gsc, signals: extra.signals } : gsc, losses, extra?.pages);
       return back("connected");
     }
     // Quick Checks are shared by everyone who checks the same domain, so the

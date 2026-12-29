@@ -436,6 +436,21 @@ export const openApiSpec = {
                   "Every spam and core update of the last 16 months, newest first: clicks, impressions, CTR and position in the 28 days before it starts and the 28 days after its rollout ends, and the pages and queries that lost the most clicks. Null when Search Console is not connected.",
                 items: ref("UpdateMetrics"),
               },
+              brand: {
+                type: ["object", "null"],
+                description:
+                  "Searches for the site's own name (term, matched with optional spaces, dots or hyphens): shareOfClicks over the last 90 days, weekly (26 weeks), per update (clicks per day before and after, position, verdict lost, stable or too_small), lastMonth against the 28 days before, and topQueries. A site that stops ranking for its own name after a spam update was likely hit site-wide. Null when not connected or the name is under 4 characters.",
+              },
+              suspiciousQueries: {
+                type: ["object", "null"],
+                description:
+                  "Gambling, pharma, adult or foreign-script searches that showed the site's pages over the last 90 days: queries, pages, impressions, shareOfImpressions and the top 30 rows (query, url, clicks, impressions). On a site that isn't about these topics, the usual trace of hacked or injected content. Null when not connected.",
+              },
+              indexCoverage: {
+                type: ["object", "null"],
+                description:
+                  "Sitemap against the pages Google showed over the last 90 days: sitemapPages, withoutImpressions (and its share, by section, with examples), outsideSitemap (pages with impressions missing from the sitemap, top 15 and by section; null when the sitemap was too large to read whole). approximate: true when the site had over 10,000 pages with impressions. Set when the analysis is done; null without Search Console or a sitemap.",
+              },
             },
           },
           statusUrl: { type: "string", description: "GET it with your key for progress, then the results (free)." },

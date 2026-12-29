@@ -124,6 +124,15 @@ export type DeepReport = {
   gscPending?: boolean;
   /** The losing pages were folded in once. A later refresh only updates the figures. */
   gscMerged?: boolean;
+  /** Search Console read again from the Monitoring dashboard: the last time it rewrote the plan (monitoring/search-console.ts). */
+  gscRefresh?: {
+    siteId: string;
+    at: number;
+    /** The rewrite is under way. */
+    running: boolean;
+    /** Tokens used before it, to count only what it cost toward the site's budget. */
+    usageBefore: { input: number; output: number };
+  };
   /** API option: wait for Search Console until `until` (ms), then run without it or cancel (credits go back to the balance). */
   gscWait?: { until: number; onTimeout: "run" | "cancel" };
   /** The owner's answer to "Did your traffic drop after a spam update?" (progress page or API). */

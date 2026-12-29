@@ -7,12 +7,14 @@ import { AddSiteForm } from "@/components/add-site-form";
 import { Badge } from "@/components/deep-report-parts";
 import { DeepRunner } from "@/components/deep-runner";
 import { MonitorBoard, type BoardAction } from "@/components/monitor-board";
+import { MonitorTraces } from "@/components/monitor-traces";
 import { PassDates } from "@/components/monitor-history";
 import { SiteBar, type SiteBarItem } from "@/components/site-bar";
 import { accountEmail } from "@/lib/account/session";
 import { humanize } from "@/lib/check/labels";
 import { actionId } from "@/lib/deep/actions";
 import { reviewOf } from "@/lib/deep/review";
+import { tracesOf } from "@/lib/deep/traces";
 import { publicStatus } from "@/lib/deep/status";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { deepTasksEnabled } from "@/lib/deep/tasks";
@@ -85,7 +87,7 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
       )}
       {sites.length + Number(canAdd) > 1 && <SiteTabs sites={sites} currentId={current?.id} canAdd={canAdd} adding={adding} />}
       {current ? (
-        <SiteView key={current.id} site={current} />
+        <SiteView key={current.id} site={current} gscResult={typeof params.gsc === "string" ? params.gsc : undefined} />
       ) : adding ? (
         <section className="mt-5">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{sites.length ? "Add a site" : "Add your first site"}</h1>
@@ -181,7 +183,7 @@ function SiteTabs({ sites, currentId, canAdd, adding }: { sites: DashboardSite[]
   );
 }
 
-async function SiteView({ site }: { site: DashboardSite }) {
+async function SiteView({ site, gscResult }: { site: DashboardSite; gscResult?: string }) {
   const { report } = site;
   const startDeepId = deepIdOf(site);
   const a = report?.analysis;
@@ -268,6 +270,16 @@ async function SiteView({ site }: { site: DashboardSite }) {
       welcome={!site.currentDeepId}
       update={update}
       lossNote={lossNote}
+      traces={
+        <MonitorTraces
+          siteId={site.id}
+          deepId={startDeepId}
+          traces={tracesOf(report)}
+          importedAt={report.gsc?.importedAt ?? null}
+          canConnect={gscEnabled()}
+          result={gscResult}
+        />
+      }
       header={
         <>
           <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{site.domain}</h1>

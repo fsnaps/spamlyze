@@ -37,6 +37,7 @@ export function MonitorBoard({
   update,
   lossNote,
   demo = false,
+  traces,
 }: {
   siteId: string;
   header: ReactNode;
@@ -54,6 +55,8 @@ export function MonitorBoard({
   lossNote?: string;
   /** Sample board on the /monitoring page: ticks are shown but never saved. */
   demo?: boolean;
+  /** "Other spam traces" and the Search Console data they come from, above the plan. */
+  traces?: ReactNode;
 }) {
   const [marks, setMarks] = useState(initial);
   const [checks, setChecks] = useState(initialChecks);
@@ -146,6 +149,8 @@ export function MonitorBoard({
           {verifying ? " and we'll check them." : " as you go."}
         </p>
       )}
+
+      {traces}
 
       <section id="action-plan" className="mt-5 scroll-mt-4">
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>

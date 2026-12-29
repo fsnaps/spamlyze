@@ -9,6 +9,7 @@ import { findProperty, GscError, importSearchData } from "@/lib/gsc/data";
 import { importSearchSignals, inspectionCandidates, inspectUrls } from "@/lib/gsc/signals";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { exchangeCode, GSC_SCOPE, NONCE_COOKIE, readState, revoke } from "@/lib/gsc/oauth";
+import { refreshSearchConsole } from "@/lib/monitoring/search-console";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { gscSummary } from "@/lib/check/calibration";
@@ -19,15 +20,16 @@ const QUICK_IMPORT_DAYS = 30;
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const target = readState(params.get("state"), request.cookies.get(NONCE_COOKIE)?.value);
-  const [kind, id] = target?.split("~") ?? [];
+  // A third part: started from the Monitoring dashboard, for this site (ownership checked by /api/gsc/connect, state signed).
+  const [kind, id, siteId] = target?.split("~") ?? [];
   if (!id || (kind !== "d" && kind !== "c")) return NextResponse.redirect(`${site.url}/?gsc=expired`);
 
-  const page = kind === "d" ? `/deep/${id}` : `/report/${id}`;
+  const page = siteId ? "/monitor" : kind === "d" ? `/deep/${id}` : `/report/${id}`;
   // A report ordered through the API: the site owner only connects Search Console. They get a
   // confirmation page, not the progress page meant for the buyer.
-  const apiReport = kind === "d" && (await getDeepReport(id))?.source === "api";
-  const back = async (result: "connected" | "denied" | "no_property" | "error", extra = "") => {
-    if (result !== "connected") await Promise.all([noteGsc(kind, id, result), track({ gscFailed: 1 })]);
+  const apiReport = !siteId && kind === "d" && (await getDeepReport(id))?.source === "api";
+  const back = async (result: "connected" | "figures" | "denied" | "no_property" | "error", extra = siteId ? `&site=${siteId}` : "") => {
+    if (result !== "connected" && result !== "figures") await Promise.all([noteGsc(kind, id, result), track({ gscFailed: 1 })]);
     const res = NextResponse.redirect(
       apiReport && result === "connected" ? `${site.url}/deep/${id}/connected` : `${site.url}${page}?gsc=${result}${extra}#search-console`,
     );
@@ -63,7 +65,9 @@ export async function GET(request: NextRequest) {
         extra.signals.inspection = await inspectUrls(token, property, inspectionCandidates(sitemapUrls, extra.pages)).catch(() => null);
       }
       // The job crawls and reviews the pages that lost clicks first, and ties the action plan to them.
-      await attachSearchConsole(id, extra ? { ...gsc, signals: extra.signals } : gsc, losses, extra?.pages);
+      const data = extra ? { ...gsc, signals: extra.signals } : gsc;
+      if (siteId) return back(await refreshSearchConsole(siteId, id, data, losses, extra?.pages));
+      await attachSearchConsole(id, data, losses, extra?.pages);
       return back("connected");
     }
     // Quick Checks are shared by everyone who checks the same domain, so the

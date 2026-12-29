@@ -3,11 +3,13 @@ import { getCheck } from "@/lib/check/run";
 import { getDeepReport, isDeepId } from "@/lib/deep/job";
 import { noteGsc } from "@/lib/gsc/activity";
 import { authUrl, gscEnabled, makeState, NONCE_COOKIE } from "@/lib/gsc/oauth";
+import { reportToConnect } from "@/lib/monitoring/search-console";
+import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 
 const notFound = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
-/** Starts the Google consent flow for a Deep Report (?deep=) or a Quick Check (?check=). */
+/** Starts the Google consent flow for a Deep Report (?deep=), a site on the Monitoring dashboard (?site=) or a Quick Check (?check=). */
 export async function GET(request: NextRequest) {
   // Without this, the build prerenders this handler as a static 404: the OAuth secret only
   // exists at runtime, so gscEnabled() is false at build time and the request is never read.
@@ -15,7 +17,14 @@ export async function GET(request: NextRequest) {
   if (!gscEnabled()) return notFound();
   const q = request.nextUrl.searchParams;
   let target: string;
-  if (q.get("deep")) {
+  if (q.get("site")) {
+    const siteId = q.get("site")!;
+    const report = await reportToConnect(siteId);
+    // Signed out, or not their site: the dashboard says what to do.
+    if (!report) return NextResponse.redirect(`${site.url}/monitor`);
+    if (report === "busy") return NextResponse.redirect(`${site.url}/monitor?site=${siteId}&gsc=busy`);
+    target = `d~${report.deepId}~${siteId}`;
+  } else if (q.get("deep")) {
     const id = q.get("deep")!;
     const report = isDeepId(id) ? await getDeepReport(id) : null;
     if (!report || report.status === "awaiting_payment") return notFound();

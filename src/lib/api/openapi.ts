@@ -652,7 +652,26 @@ export const openApiSpec = {
               clicksMeasuredAround: { type: ["string", "null"] },
             },
           },
-          progress: { type: ["object", "null"], description: "While the first analysis runs." },
+          otherSpamTraces: {
+            type: "array",
+            description:
+              "What the latest analysis found beyond the pages: searches for the site's own name, signs of hacked content, sitemap pages Google doesn't show, publishing pace, the domain's past. Only the ones it had data for; the first three need Search Console. Details are on the report page (report.url).",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string", enum: ["brand", "hacked", "not_shown", "pace", "past"] },
+                title: { type: "string" },
+                warning: { type: "boolean" },
+                text: { type: "string" },
+              },
+            },
+          },
+          searchConsole: {
+            type: "object",
+            description: "When Search Console was last read. The owner connects or refreshes it from the dashboard (site.dashboardUrl).",
+            properties: { connected: { type: "boolean" }, importedAt: { type: ["string", "null"], format: "date-time" } },
+          },
+          progress: { type: ["object", "null"], description: "While the first analysis runs, or while the plan is updated with new Search Console data." },
           actions: { type: "array", items: ref("PlanAction") },
           pagesToReview: { type: "array", items: ref("PlanPage"), description: "Flagged pages no action covers." },
           pagesToReviewTotal: { type: "integer" },

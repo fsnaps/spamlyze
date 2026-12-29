@@ -2,14 +2,12 @@ import type { ReactNode } from "react";
 import type { SearchSignals, IndexCoverage } from "@/lib/gsc/signals";
 import type { DomainHistory } from "@/lib/check/domain-history";
 import { isMassPublishing, type PublishingPace } from "@/lib/deep/publishing";
+import { NOT_SHOWN_BAD_PCT, SUSPICIOUS_MAX_SHARE } from "@/lib/deep/traces";
 
 /**
  * Deep Report, after the traffic chart: what Search Console says beyond clicks per update.
  * Your own name, searches that point to a hack, and sitemap pages Google never shows.
  */
-
-/** Above this share of impressions, "suspicious" searches are simply what the site is about (or its language). */
-const SUSPICIOUS_MAX_SHARE = 0.3;
 
 const n = (x: number) => x.toLocaleString("en-US");
 const sign = (x: number | null) => (x == null ? "n/a" : `${x > 0 ? "+" : ""}${Math.round(x)}%`);
@@ -125,12 +123,12 @@ function Coverage({ c, inspection }: { c: IndexCoverage; inspection?: SearchSign
   const about = c.approximate ? "about " : "";
   const sections = c.sections.filter((s) => s.withoutImpressions > 0 && s.pages >= 5).slice(0, 5);
   return (
-    <Card title="Pages Google doesn't show" tone={share >= 40 ? "bad" : share <= 15 ? "ok" : undefined}>
+    <Card title="Pages Google doesn't show" tone={share >= NOT_SHOWN_BAD_PCT ? "bad" : share <= 15 ? "ok" : undefined}>
       <p>
         {about}
         {n(c.withoutImpressions)} of the {n(c.sitemapPages)} pages {c.sitemapSampled ? "we read from" : "in"} your sitemap ({share}%) had
         no impression at all in Google over the last 90 days.
-        {share >= 40 ? " Google indexes or ranks few of them: a common sign of pages it judges thin or mass-produced." : ""}
+        {share >= NOT_SHOWN_BAD_PCT ? " Google indexes or ranks few of them: a common sign of pages it judges thin or mass-produced." : ""}
       </p>
       {sections.length > 0 && (
         <ul className="space-y-1 tabular-nums">

@@ -338,8 +338,16 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
 /**
  * Stores imported Search Console data. The first time, the job folds the pages that lost
  * clicks (if any) into its crawl, and a finished report is reopened to update its action plan.
+ * Returns whether the plan takes the new data into account, or only the figures changed.
  */
-export async function attachSearchConsole(id: string, gsc: GscData, losses: PageLoss[], gscPages?: GscPageRow[]) {
+export async function attachSearchConsole(
+  id: string,
+  gsc: GscData,
+  losses: PageLoss[],
+  gscPages?: GscPageRow[],
+  /** From the Monitoring dashboard: a delivered report that already used Search Console gets its plan rewritten too. */
+  refresh?: { siteId: string; rewrite: boolean },
+): Promise<"updating" | "figures"> {
   // Every page Google showed lately: too many for the report itself, compared with the sitemap at the end.
   // Raw Search Console data: deleted after 30 days like gscImports (Firestore TTL on extra.expiresAt, see the privacy policy).
   if (gscPages) {
@@ -347,14 +355,15 @@ export async function attachSearchConsole(id: string, gsc: GscData, losses: Page
       .doc("gscPages")
       .set({ gz: pack(gscPages), at: Date.now(), expiresAt: Timestamp.fromMillis(Date.now() + RAW_GSC_DAYS * 86_400_000) });
   }
-  await db().runTransaction(async (tx) => {
+  const result = await db().runTransaction(async (tx) => {
     const ref = reports().doc(id);
     const r = (await tx.get(ref)).data() as DeepReport | undefined;
-    if (!r) return;
+    if (!r) return null;
+    const rewrite = Boolean(refresh?.rewrite && r.status === "done" && r.analysis && !r.unchanged);
     // Brand searches, suspicious queries and index coverage change the plan too, even when no page lost clicks.
     // An "unchanged" follow-up has no verdicts of its own to write a plan from.
     const news = losses.length > 0 || Boolean(gsc.signals && !r.unchanged);
-    const merge = !r.gscMerged && news && !r.robotsBlocked;
+    const merge = (rewrite || (!r.gscMerged && news)) && !r.robotsBlocked;
     const reopen = merge && r.status === "done";
     // An API report that waited for Search Console starts now, with the losing pages first.
     const start = r.status === "waiting_for_search_console";
@@ -362,11 +371,20 @@ export async function attachSearchConsole(id: string, gsc: GscData, losses: Page
       gsc,
       ...(merge ? { gscLosses: losses, gscPending: true } : {}),
       ...(reopen ? { status: "running", failures: 0, leaseUntil: 0 } : {}),
+      ...(reopen && refresh
+        ? { gscRefresh: { siteId: refresh.siteId, at: Date.now(), running: true, usageBefore: { input: r.usage?.input ?? 0, output: r.usage?.output ?? 0 } } }
+        : {}),
       ...(start ? { status: "running", phase: "discover", failures: 0, leaseUntil: 0, startedAt: FieldValue.serverTimestamp() } : {}),
     });
+    return { merge, coverage: !merge && r.status === "done" && r.sitemapStatus === "found" };
   });
+  if (result?.coverage && gsc.signals) {
+    const coverage = await coverageOf(id, gsc.signals);
+    if (coverage) await reports().doc(id).update({ indexCoverage: coverage });
+  }
   // Running or just reopened: make sure the server keeps it moving even if the page is closed.
   await enqueueDeepStep(id, 0);
+  return result?.merge ? "updating" : "figures";
 }
 
 /**
@@ -512,6 +530,8 @@ export async function runStep(id: string): Promise<DeepReport | null> {
   const ref = reports().doc(id);
   try {
     const patch = report.gscPending ? mergeGsc(report) : await PHASES[report.phase](id, report);
+    // Search Console read again: the pages weren't, so the date of the last full analysis stays.
+    if (report.gscRefresh?.running) delete patch.finishedAt;
     const write = db().batch();
     write.update(ref, {
       ...patch,
@@ -530,6 +550,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       const usage = (await ref.get()).get("usage") as { input?: number; output?: number } | undefined;
       await recordSpend(report.siteId, { input: usage?.input ?? 0, output: usage?.output ?? 0 }, "report");
     }
+    if (patch.status === "done") await settleRefresh(id, report);
     if (patch.robotsBlocked === true && report.followUp) {
       await notifyAdmin(
         "deep",
@@ -588,6 +609,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
     if (failed && report.finishedAt) {
       // The Search Console update of a delivered report failed: keep the report as it was, no refund.
       await ref.update({ leaseUntil: 0, failures: 0, status: "done", phase: "done", gscPending: false, error: FieldValue.delete() });
+      await settleRefresh(id, report);
       return getDeepReport(id);
     }
     await ref.update({
@@ -608,6 +630,17 @@ export async function runStep(id: string): Promise<DeepReport | null> {
     }
   }
   return getDeepReport(id);
+}
+
+/** The plan was rewritten from the Monitoring dashboard (or couldn't be): what it cost counts toward the site's month. */
+async function settleRefresh(id: string, report: DeepReport) {
+  const refresh = report.gscRefresh;
+  if (!refresh?.running) return;
+  const ref = reports().doc(id);
+  const usage = (await ref.get()).get("usage") as { input?: number; output?: number } | undefined;
+  const used = { input: (usage?.input ?? 0) - refresh.usageBefore.input, output: (usage?.output ?? 0) - refresh.usageBefore.output };
+  await ref.update({ "gscRefresh.running": false });
+  if (used.input > 0) await recordSpend(refresh.siteId, used, "report");
 }
 
 /** A report we couldn't deliver is refunded in full, automatically. */

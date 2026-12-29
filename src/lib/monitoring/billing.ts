@@ -31,6 +31,9 @@ export const billingDeps = { stripe };
 import { monitoringEnabled } from "./config";
 import { sendCancellation } from "./cancellation-email";
 import { sendWelcome } from "./welcome-email";
+import { friendDiscount, introduce, recordPurchase, type CheckoutReward } from "@/lib/referrals/program";
+import { referralBlock } from "@/lib/referrals/emails";
+import { percentCoupon } from "@/lib/referrals/stripe";
 import { AD_SOURCE, parseAcquisition } from "@/lib/ads/source";
 export { monitoringEnabled };
 
@@ -103,6 +106,10 @@ export async function createMonitoringCheckout(input: {
   fromDeepId?: unknown;
   /** "google-ads" when the visit started with an ad click: kept in the metadata for the Ads stats. */
   source?: unknown;
+  /** The referral link this browser came through (cookie), if any. */
+  referralCode?: unknown;
+  /** The referral reward they activated, already checked. */
+  reward?: CheckoutReward | null;
 }): Promise<string> {
   if (!monitoringEnabled()) throw new MonitoringError("Not found.", 404);
   const plan = getMonitoringPlan(input.planId);
@@ -123,6 +130,16 @@ export async function createMonitoringCheckout(input: {
       throw new MonitoringError("This offer is not available right now. Please try again later.", 503);
     }
   }
+  // The Deep Report offer is for customers, the friend's discount for newcomers: never both.
+  const reward = offer ? null : (input.reward ?? null);
+  const referral = offer || reward ? null : await friendDiscount(input.referralCode, { emails: [email], domain: null });
+  const referralCoupon = referral
+    ? await percentCoupon("friend", referral.percentOff).catch((err) => {
+        console.error("referral coupon failed", err instanceof Error ? err.message : err);
+        return null;
+      })
+    : null;
+  const coupon = offer?.couponId ?? referralCoupon;
   const metadata = {
     kind: "monitoring",
     email,
@@ -132,12 +149,13 @@ export async function createMonitoringCheckout(input: {
     fromDeepId: offer?.deepId ?? "",
     firstMonthPercentOff: String(offer?.percentOff ?? 0),
     ...(parseAcquisition(input.source) && { acquisition: AD_SOURCE }),
+    ...(referral && { referralCode: referral.code }),
   };
   const session = await billingDeps.stripe().checkout.sessions.create({
     mode: "subscription",
     customer: await customerFor(email),
     line_items: [{ price, quantity: 1 }],
-    ...(offer ? { discounts: [{ coupon: offer.couponId }] } : { allow_promotion_codes: true }),
+    ...(reward ? { discounts: [{ promotion_code: reward.promotionCodeId }] } : coupon ? { discounts: [{ coupon }] } : { allow_promotion_codes: true }),
     metadata,
     subscription_data: { metadata },
     success_url: `${site.url}/monitoring/subscribe?session={CHECKOUT_SESSION_ID}`,
@@ -177,6 +195,17 @@ export function snapshotOf(sub: Stripe.Subscription): SubscriptionSnapshot | nul
   };
 }
 
+/** The amount of the subscription's first invoice, or null when Stripe can't tell. */
+async function firstPaidCents(sub: Stripe.Subscription): Promise<number | null> {
+  const id = typeof sub.latest_invoice === "string" ? sub.latest_invoice : sub.latest_invoice?.id;
+  if (!id) return null;
+  return billingDeps
+    .stripe()
+    .invoices.retrieve(id)
+    .then((i) => i.amount_paid)
+    .catch(() => null);
+}
+
 /** Mirrors a subscription, and on its first start: the Deep Report's site, the offer used, an admin email. Confirms a cancellation. */
 export async function applySubscription(sub: Stripe.Subscription): Promise<boolean> {
   const snap = snapshotOf(sub);
@@ -207,9 +236,11 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<boole
       );
     }
     const pct = Number(snap.metadata.firstMonthPercentOff) || 0;
-    const first = pct ? discountedCents(plan.priceCents, pct) : plan.priceCents;
+    // What was really paid (a friend's discount, a reward code), or the price we know of.
+    const first = (await firstPaidCents(sub)) ?? (pct ? discountedCents(plan.priceCents, pct) : plan.priceCents);
+    const referrer = snap.metadata.email ? await introduce(snap.metadata.email, "monitoring") : null;
     await Promise.all([
-      snap.metadata.email ? sendWelcome(snap.metadata.email, plan, domain) : null,
+      snap.metadata.email ? sendWelcome(snap.metadata.email, plan, domain, referralBlock(referrer)) : null,
       track({
         monitoringSubscribed: 1,
         revenueCents: first,
@@ -221,7 +252,7 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<boole
         [
           `Customer: ${snap.metadata.email}`,
           `Plan: ${plan.name} ($${(plan.priceCents / 100).toFixed(2)}/month)`,
-          pct ? `First month: -${pct}% from Deep Report ${deepId}` : "First month: full price",
+          pct ? `First month: -${pct}% from Deep Report ${deepId}` : `First month: $${(first / 100).toFixed(2)}`,
           domain ? `First site: ${domain}` : "No site yet",
         ],
         `${site.url}/admin`,
@@ -238,7 +269,9 @@ export async function handleMonitoringEvent(event: Stripe.Event): Promise<boolea
       const session = event.data.object;
       if (session.metadata?.kind !== "monitoring" || !session.subscription) return false;
       const id = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-      return applySubscription(await billingDeps.stripe().subscriptions.retrieve(id));
+      const applied = await applySubscription(await billingDeps.stripe().subscriptions.retrieve(id));
+      if (session.payment_status === "paid") await recordPurchase(session, "monitoring", id, null);
+      return applied;
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
@@ -274,7 +307,9 @@ export async function fulfillFromRedirect(email: string, sessionId: unknown): Pr
     const session = await billingDeps.stripe().checkout.sessions.retrieve(sessionId);
     if (session.metadata?.kind !== "monitoring" || session.metadata.email !== email.trim().toLowerCase() || !session.subscription) return false;
     const id = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-    return applySubscription(await billingDeps.stripe().subscriptions.retrieve(id));
+    const applied = await applySubscription(await billingDeps.stripe().subscriptions.retrieve(id));
+    if (session.payment_status === "paid") await recordPurchase(session, "monitoring", id, null);
+    return applied;
   } catch (err) {
     console.error("monitoring redirect fulfill failed", err instanceof Error ? err.message : err);
     return false;

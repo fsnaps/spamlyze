@@ -14,6 +14,7 @@ import { MAX_TOP_UPS_PER_DAY } from "@/lib/api/topup";
 import { fulfillFromRedirect, syncSavedPaymentMethod } from "@/lib/api/purchase";
 import { site } from "@/lib/site";
 import { revokeKeyAction } from "./actions";
+import { ReferralLine } from "@/components/referral-line";
 import { AutoTopUpForm, BuyCreditsForm, NewKeyForm, WebhookForm, CopyButton } from "./forms";
 
 export const metadata: Metadata = { title: "API account", robots: { index: false, follow: false } };
@@ -104,6 +105,7 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
       ) : (
         list.map((a) => <AccountCard key={a.id} account={a} />)
       )}
+      {list.some((a) => a.paymentMethod) && <ReferralLine />}
     </>
   );
 }

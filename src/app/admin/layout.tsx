@@ -9,6 +9,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
     { href: "/admin/checkouts", label: "Checkouts" },
     { href: "/admin/updates", label: "Google updates" },
     ...(monitoringEnabled() ? [{ href: "/admin/monitoring", label: "Monitoring" }] : []),
+    { href: "/admin/referrals", label: "Referrals" },
     { href: "/admin/outreach", label: "Outreach" },
     { href: "/admin/api", label: "API" },
   ];

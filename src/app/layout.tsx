@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@/components/analytics";
 import { Footer, Header } from "@/components/site-chrome";
+import { ReferralBanner } from "@/components/referral-banner";
+import { friendPercentOff, referralsEnabled } from "@/lib/referrals/config";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -37,6 +40,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       {/* Room for the Monitoring dashboard's bottom bar, so it never hides the footer. */}
       <body className="flex min-h-full flex-col font-sans max-lg:has-[[data-site-bar]]:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+        {referralsEnabled() && (
+          <Suspense fallback={null}>
+            <ReferralBanner percentOff={friendPercentOff()} />
+          </Suspense>
+        )}
         <Header />
         {children}
         <Footer />

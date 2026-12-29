@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { ReferralCard } from "@/components/referral-card";
+import { friendPercentOff, referralsEnabled } from "@/lib/referrals/config";
 import { DeepRunner } from "@/components/deep-runner";
 import { DeepGscPitch } from "@/components/deep-gsc-pitch";
 import { GscSection } from "@/components/gsc-section";
@@ -413,6 +415,10 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           </p>
           <PagesToReview update={update} pages={flagged} />
         </section>
+      )}
+
+      {referralsEnabled() && report.email && report.stripeSessionId && !report.accountId && !report.test && !report.refunded && (
+        <ReferralCard id={id} masked={maskEmail(report.email)} percentOff={friendPercentOff()} />
       )}
 
       <p className="mt-8 text-xs text-muted">

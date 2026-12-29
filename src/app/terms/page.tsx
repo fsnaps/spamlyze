@@ -1,3 +1,4 @@
+import { confirmDays, friendPercentOff, referralsEnabled, REWARD_DAYS, secondPercentOff, thirdPercentOff } from "@/lib/referrals/config";
 import type { Metadata } from "next";
 import { site } from "@/lib/site";
 import { monitoringEnabled } from "@/lib/monitoring/config";
@@ -128,6 +129,38 @@ export default function TermsPage() {
                 If a renewal payment fails, Stripe retries it and we may pause the follow-up of your sites
                 until it is paid. We may change prices with 30 days&apos; notice by email; a new price applies
                 from your next period after that notice.
+              </li>
+            </ul>
+          </>
+        )}
+
+        {referralsEnabled() && (
+          <>
+            <h2 id="referrals">Referral program</h2>
+            <ul>
+              <li>
+                Customers who bought a Deep Report, a Monitoring subscription or API credits get a personal link. A new customer who
+                buys through it gets {friendPercentOff()}% off a first Deep Report or a first month of Monitoring. The discount is for
+                people who never bought from us, for a site that has no paid Deep Report yet, and doesn&apos;t add up with another offer:
+                the better one applies.
+              </li>
+              <li>
+                A purchase counts for the referrer {confirmDays("deep")} days after a Deep Report and {confirmDays("monitoring")} days
+                after the start of a Monitoring subscription, if it was paid and not refunded or disputed. API credits don&apos;t count.
+                Each new customer counts once.
+              </li>
+              <li>
+                The first counted friend earns one month of Monitoring for one site, the second {secondPercentOff()}% off one purchase, the
+                third {thirdPercentOff()}% off another. Percentages apply to a Deep Report or a month of Monitoring, including the next invoice of a running subscription, one reward per invoice. They don&apos;t apply to API credits. Rewards work once, for {REWARD_DAYS} days, have no cash value and can&apos;t be sold. A
+                subscription started with a free month renews at its regular price until you cancel it.
+              </li>
+              <li>
+                When you share your link, say clearly that you get a reward. Don&apos;t send unsolicited messages, don&apos;t post it on
+                coupon sites, don&apos;t buy ads on our name, and don&apos;t promise results.
+              </li>
+              <li>
+                Referring yourself, another address of yours or fake customers doesn&apos;t count. We can cancel rewards obtained that
+                way. We can change or end the program; rewards already earned stay valid until they expire.
               </li>
             </ul>
           </>

@@ -102,6 +102,8 @@ export function sendDeepReady(
   level?: string,
   hasGsc = false,
   upsell: MonitoringUpsell | null = null,
+  /** The buyer's referral link (referrals/emails.ts), or "". */
+  referral = "",
 ) {
   const d = escape(domain);
   const verdict =
@@ -117,7 +119,7 @@ export function sendDeepReady(
 ${hasGsc ? "" : gscBlock(id, "Your report doesn't include your traffic yet. Connect it and we update the report in a few minutes, at no extra cost.")}`,
       reportLink(id),
       "Open my report",
-      upsell && !upsell.subscribed ? monitoringBlock(upsell, domain) : "",
+      `${upsell && !upsell.subscribed ? monitoringBlock(upsell, domain) : ""}${referral}`,
     ),
   );
 }

@@ -64,6 +64,8 @@ export type SearchSignals = {
   /** Pages with impressions over the recent window (at most MAX_GSC_PAGES kept). */
   pagesWithImpressions: number;
   pagesCapped: boolean;
+  /** How Google sees a sample of sitemap pages with no impression (URL Inspection API). */
+  inspection?: Inspection | null;
 };
 
 /** A compact list of pages with impressions: [pageKey, clicks, impressions]. */
@@ -308,4 +310,70 @@ export function indexCoverage(sitemapKeys: string[], complete: boolean, pages: G
       .slice(0, 15)
       .map((p) => ({ url: url(p[0]), clicks: p[1], impressions: p[2] })),
   };
+}
+
+// --- URL Inspection: why sitemap pages get no impressions ----------------------------------
+
+/** Sitemap pages without impressions asked about, at most (quota: 2,000 a day per property). */
+export const INSPECT_SAMPLE = 40;
+const INSPECT_CONCURRENCY = 10;
+
+export type Inspection = {
+  /** Sitemap pages with no impression that we asked Google about. */
+  inspected: number;
+  /** Google's coverage state ("Crawled - currently not indexed", "Submitted and indexed"...), most frequent first. */
+  states: { state: string; pages: number; examples: string[] }[];
+};
+
+type InspectResponse = { inspectionResult?: { indexStatusResult?: { coverageState?: string; verdict?: string } } };
+
+/**
+ * Asks Search Console's URL Inspection API how Google sees each URL, `INSPECT_CONCURRENCY` at a time,
+ * starting no new call after `budgetMs`. URLs outside a URL-prefix property are skipped.
+ */
+export async function inspectUrls(token: string, property: string, urls: string[], budgetMs = 10_000): Promise<Inspection | null> {
+  const inProperty = property.startsWith("sc-domain:") ? urls : urls.filter((u) => u.startsWith(property));
+  if (!inProperty.length) return null;
+  const deadline = Date.now() + budgetMs;
+  const results: { url: string; state: string }[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(INSPECT_CONCURRENCY, inProperty.length) }, async () => {
+      while (next < inProperty.length && Date.now() < deadline) {
+        const url = inProperty[next++];
+        try {
+          const res = await fetch("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", {
+            method: "POST",
+            headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ inspectionUrl: url, siteUrl: property }),
+            signal: AbortSignal.timeout(Math.max(1000, deadline - Date.now() + 2000)),
+          });
+          if (!res.ok) {
+            // Quota or permission: no point asking for the others.
+            if (res.status === 429 || res.status === 403) next = inProperty.length;
+            continue;
+          }
+          const state = ((await res.json()) as InspectResponse).inspectionResult?.indexStatusResult?.coverageState;
+          if (state) results.push({ url, state });
+        } catch {}
+      }
+    }),
+  );
+  if (!results.length) return null;
+  const byState = new Map<string, string[]>();
+  for (const r of results) byState.set(r.state, [...(byState.get(r.state) ?? []), r.url]);
+  return {
+    inspected: results.length,
+    states: [...byState.entries()]
+      .map(([state, list]) => ({ state, pages: list.length, examples: list.slice(0, 3) }))
+      .sort((a, b) => b.pages - a.pages),
+  };
+}
+
+/** Sitemap URLs (on the site's real origin) with no impression, spread across the list. */
+export function inspectionCandidates(sitemapUrls: string[], pages: GscPageRow[], max = INSPECT_SAMPLE): string[] {
+  const shown = new Set(pages.map((p) => p[0]));
+  const missing = sitemapUrls.filter((u) => !shown.has(pageKey(u)));
+  if (missing.length <= max) return missing;
+  return Array.from({ length: max }, (_, i) => missing[Math.floor((i * missing.length) / max)]);
 }

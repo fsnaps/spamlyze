@@ -9,7 +9,7 @@ import { levelFor, normalizeSignal, overallScore, RUBRIC, SCORE_VERSION } from "
 import type { PageData } from "@/lib/check/crawl";
 import type { Metrics } from "@/lib/check/metrics";
 import { pageKey, trafficSummary, WINDOW_DAYS, type GscData, type PageLoss } from "@/lib/gsc/data";
-import type { IndexCoverage, SearchSignals } from "@/lib/gsc/signals";
+import type { IndexCoverage, Inspection, SearchSignals } from "@/lib/gsc/signals";
 import type { DomainHistory } from "@/lib/check/domain-history";
 import type { PublishingPace } from "./publishing";
 import { statusOf, type RankingUpdate } from "@/lib/gsc/updates";
@@ -268,6 +268,8 @@ export type SiteSummaryInput = {
     suspiciousQueries?: SearchSignals["suspicious"];
     /** Sitemap pages with no impression over the last 90 days, and pages Google showed that aren't in the sitemap. */
     indexCoverage?: IndexCoverage;
+    /** Google's own index status (URL Inspection) for a sample of sitemap pages with no impression. */
+    notShownInspected?: Inspection;
   };
 };
 
@@ -369,6 +371,7 @@ export function buildSummaryInput(
       pagesThatLostClicks: gsc.lostPages ?? 0,
       losingPages,
       ...(gsc.signals ? { brand: gsc.signals.brand, suspiciousQueries: gsc.signals.suspicious } : {}),
+      ...(gsc.signals?.inspection ? { notShownInspected: gsc.signals.inspection } : {}),
       ...(indexCoverage ? { indexCoverage } : {}),
     };
   }
@@ -413,7 +416,7 @@ Rules:
 - searchConsole.notMeasured lists updates that came too soon after the site's data starts to compare before and after. Say that plainly, then use traffic.weekly around their dates. A site whose impressions rise in its first weeks and then fall back is a common pattern for new sites while Google settles on how to rank them; a core update in that period makes it sharper. It isn't evidence of a spam problem on its own: say so rather than raising spam scores.
 - searchConsole.brand is searches for the site's own name. A site that suddenly loses clicks or positions on its own name (verdict "lost", or lastMonth well down, position sliding from the top 3) right after a spam update is the clearest sign Google's spam systems or a manual action hit the whole site: say it in the summary, with the numbers. A brand drop after a core update alone is weaker evidence. If brand.term is a common word rather than a name, or brand searches were always tiny (verdict "too_small"), don't draw conclusions from it. Never raise a score from brand figures alone: they say the site was hit, the pages say why.
 - searchConsole.suspiciousQueries are gambling, pharma, adult or foreign-script searches that showed the site's pages. When the site is about that topic or written in that script (a large shareOfImpressions, or the homepage says so), ignore them. Otherwise they usually mean hacked or injected pages (Google's hacked content policy): name a few queries and URLs, and say so in the summary even if every other signal is low. Report it under site reputation abuse when you need a signal, and say plainly it looks like a hack, not the owner's content.
-- searchConsole.indexCoverage compares the sitemap with the pages Google showed over the last 90 days. A large share of sitemap pages with no impression at all (withoutImpressionsShare, by section) means Google indexes or ranks few of them: evidence for scaled content or thin pages when those sections were also rated weak. Pages outside the sitemap with impressions (topOutside) can be forgotten old pages, or pages injected by a hack: look at their URLs. When approximate is true, say "about"; when sitemapSampled is true, the figures come from part of the sitemap. New pages may not have impressions yet.
+- searchConsole.indexCoverage compares the sitemap with the pages Google showed over the last 90 days. A large share of sitemap pages with no impression at all (withoutImpressionsShare, by section) means Google indexes or ranks few of them: evidence for scaled content or thin pages when those sections were also rated weak. Pages outside the sitemap with impressions (topOutside) can be forgotten old pages, or pages injected by a hack: look at their URLs. When approximate is true, say "about"; when sitemapSampled is true, the figures come from part of the sitemap. New pages may not have impressions yet. searchConsole.notShownInspected is Google's own status for a sample of those pages: "Crawled - currently not indexed" means Google read them and chose not to index them (its quality judgment: strong evidence for thin or scaled content when they were also rated weak); "Discovered - currently not indexed" means Google hasn't bothered to crawl them yet (often too many low-value URLs); indexed pages with no impressions rank for nothing. Quote the counts.
 - domainHistory is what the Internet Archive kept of the homepage over the years. Compare its old captures (title, description, text) with today's homepage. If the domain was clearly about something unrelated before (another business, subject or language), or vanished for years and came back as a different site, say so in the expired domain reuse finding with the year and what it was, and weigh whether today's content looks built to profit from the old site's reputation (links, name) rather than to serve the same audience. A rebrand or redesign of the same business is not a change of owner. A different past alone isn't abuse: keep the score low when today's site stands on its own.
 - publishingPace comes from the sitemap's lastmod dates (last change, not always the publication date). A burst of many pages in 30 days, far above usualPer30Days, mostly in one section and on one URL pattern (examplePaths), is how mass-produced content usually lands: use it as evidence for scaled content when those pages were also rated weak or templated, with the dates and the count. A burst can also be a redesign, a migration or a bulk edit: if the pages look fine, say so instead of raising the score.
 - googleUpdates are Google's official update dates. A drop that lines up with a spam update (and not a core update) points to a spam policy problem. A drop that lines up with a core update points to how Google judges overall quality and relevance, not to a spam violation: say so and don't raise spam scores for it. When searchConsole.updates lists overlapsWith, the updates rolled out too close together to tell which one caused the change: say it's ambiguous. If an update has status "rolling", it isn't finished: a recent drop may still move, say so. Never invent update names or dates that aren't in googleUpdates.

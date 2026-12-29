@@ -452,6 +452,11 @@ export const openApiSpec = {
                 description:
                   "Gambling, pharma, adult or foreign-script searches that showed the site's pages over the last 90 days: queries, pages, impressions, shareOfImpressions and the top 30 rows (query, url, clicks, impressions). On a site that isn't about these topics, the usual trace of hacked or injected content. Null when not connected.",
               },
+              notShownInspected: {
+                type: ["object", "null"],
+                description:
+                  "Google's own index status (URL Inspection API) for up to 40 sitemap pages with no impression, read when Search Console is connected: inspected, and states (coverageState such as \"Crawled - currently not indexed\", pages, up to 3 examples). Null when not connected or nothing could be inspected.",
+              },
               indexCoverage: {
                 type: ["object", "null"],
                 description:

@@ -3,10 +3,10 @@ import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/firebase-admin";
 import { getCheck } from "@/lib/check/run";
-import { attachSearchConsole, getDeepReport } from "@/lib/deep/job";
+import { attachSearchConsole, getDeepReport, sitemapUrlsFor } from "@/lib/deep/job";
 import { noteGsc } from "@/lib/gsc/activity";
 import { findProperty, GscError, importSearchData } from "@/lib/gsc/data";
-import { importSearchSignals } from "@/lib/gsc/signals";
+import { importSearchSignals, inspectionCandidates, inspectUrls } from "@/lib/gsc/signals";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { exchangeCode, GSC_SCOPE, NONCE_COOKIE, readState, revoke } from "@/lib/gsc/oauth";
 import { site } from "@/lib/site";
@@ -51,10 +51,17 @@ export async function GET(request: NextRequest) {
     if (kind === "d") {
       // Brand searches, suspicious queries and the pages Google showed: read now, the token isn't kept.
       // Extra figures only: the report goes on without them if Search Console refuses.
-      const extra = await importSearchSignals(token, property, domain, gsc).catch((err) => {
-        console.error("gsc signals failed", id, err instanceof Error ? err.message : err);
-        return null;
-      });
+      const [extra, sitemapUrls] = await Promise.all([
+        importSearchSignals(token, property, domain, gsc).catch((err) => {
+          console.error("gsc signals failed", id, err instanceof Error ? err.message : err);
+          return null;
+        }),
+        sitemapUrlsFor(id).catch(() => [] as string[]),
+      ]);
+      // Why sitemap pages get no impression: Google's own verdict on a sample (about 10 seconds at most).
+      if (extra && sitemapUrls.length) {
+        extra.signals.inspection = await inspectUrls(token, property, inspectionCandidates(sitemapUrls, extra.pages)).catch(() => null);
+      }
       // The job crawls and reviews the pages that lost clicks first, and ties the action plan to them.
       await attachSearchConsole(id, extra ? { ...gsc, signals: extra.signals } : gsc, losses, extra?.pages);
       return back("connected");

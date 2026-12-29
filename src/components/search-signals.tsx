@@ -120,7 +120,7 @@ function Suspicious({ s }: { s: SearchSignals["suspicious"] }) {
   );
 }
 
-function Coverage({ c }: { c: IndexCoverage }) {
+function Coverage({ c, inspection }: { c: IndexCoverage; inspection?: SearchSignals["inspection"] }) {
   const share = Math.round(c.withoutImpressionsShare * 100);
   const about = c.approximate ? "about " : "";
   const sections = c.sections.filter((s) => s.withoutImpressions > 0 && s.pages >= 5).slice(0, 5);
@@ -140,6 +140,19 @@ function Coverage({ c }: { c: IndexCoverage }) {
             </li>
           ))}
         </ul>
+      )}
+      {inspection && inspection.inspected > 0 && (
+        <p>
+          We asked Google about {inspection.inspected} of them:{" "}
+          {inspection.states
+            .slice(0, 3)
+            .map((x) => `${n(x.pages)} "${x.state}"`)
+            .join(", ")}
+          .
+          {inspection.states[0]?.state.startsWith("Crawled")
+            ? " Google read these pages and chose not to index them: it doesn't find them useful enough."
+            : ""}
+        </p>
       )}
       {c.outsideSitemap != null && c.outsideSitemap > 0 && (
         <p>
@@ -247,7 +260,7 @@ export function SearchSignalsSection({
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {signals?.brand && <Brand brand={signals.brand} />}
         {suspicious && <Suspicious s={suspicious} />}
-        {coverage && <Coverage c={coverage} />}
+        {coverage && <Coverage c={coverage} inspection={signals?.inspection} />}
         {steady && <Pace p={steady} />}
         {past && <History h={past} />}
       </div>

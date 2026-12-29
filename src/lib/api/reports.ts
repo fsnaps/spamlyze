@@ -57,6 +57,8 @@ function serializeSearchConsole(id: string, r: DeepReport) {
     suspiciousQueries: r.gsc?.signals?.suspicious ?? null,
     /** Sitemap pages with no impression over the last 90 days, and pages Google showed outside the sitemap. Set with the analysis. */
     indexCoverage: r.indexCoverage ?? null,
+    /** Google's index status (URL Inspection) for up to 40 sitemap pages with no impression, read at connection. */
+    notShownInspected: r.gsc?.signals?.inspection ?? null,
   };
 }
 

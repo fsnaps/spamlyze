@@ -220,6 +220,28 @@ export async function createFollowUpReport(siteId: string, previousDeepId: strin
   return id;
 }
 
+/**
+ * Sitemap URLs to inspect when Search Console connects: from the job's discover step if it ran,
+ * otherwise read now (at most `budgetMs`, the owner is waiting on the redirect).
+ */
+export async function sitemapUrlsFor(id: string, budgetMs = 8000): Promise<string[]> {
+  const r = await getDeepReport(id);
+  if (!r) return [];
+  const stored = r.origin ? await extraOf(id).doc("sitemap").get() : null;
+  if (stored?.exists) {
+    const origin = new URL(r.origin!);
+    const bare = origin.host.replace(/^www\./, "");
+    return unpack<string[]>(stored.get("gz")).map((key) => {
+      const slash = key.indexOf("/");
+      const host = key.slice(0, slash);
+      return `${origin.protocol}//${host === bare ? origin.host : host}${key.slice(slash)}`;
+    });
+  }
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), budgetMs));
+  const site = await Promise.race([discoverSite(new URL(r.inputUrl)).catch(() => null), timeout]);
+  return site?.sitemapUrls ?? [];
+}
+
 /** Sitemap pages against the pages Google showed, from the lists kept beside the report. */
 async function coverageOf(id: string, signals: NonNullable<GscData["signals"]>) {
   const [sitemap, shown] = await Promise.all([extraOf(id).doc("sitemap").get(), extraOf(id).doc("gscPages").get()]);

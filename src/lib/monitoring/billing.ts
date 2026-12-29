@@ -31,7 +31,7 @@ export const billingDeps = { stripe };
 import { monitoringEnabled } from "./config";
 import { sendCancellation } from "./cancellation-email";
 import { sendWelcome } from "./welcome-email";
-import { friendDiscount, introduce, recordPurchase } from "@/lib/referrals/program";
+import { friendDiscount, introduce, recordPurchase, type CheckoutReward } from "@/lib/referrals/program";
 import { referralBlock } from "@/lib/referrals/emails";
 import { percentCoupon } from "@/lib/referrals/stripe";
 import { AD_SOURCE, parseAcquisition } from "@/lib/ads/source";
@@ -108,6 +108,8 @@ export async function createMonitoringCheckout(input: {
   source?: unknown;
   /** The referral link this browser came through (cookie), if any. */
   referralCode?: unknown;
+  /** The referral reward they activated, already checked. */
+  reward?: CheckoutReward | null;
 }): Promise<string> {
   if (!monitoringEnabled()) throw new MonitoringError("Not found.", 404);
   const plan = getMonitoringPlan(input.planId);
@@ -129,7 +131,8 @@ export async function createMonitoringCheckout(input: {
     }
   }
   // The Deep Report offer is for customers, the friend's discount for newcomers: never both.
-  const referral = offer ? null : await friendDiscount(input.referralCode, { emails: [email], domain: null });
+  const reward = offer ? null : (input.reward ?? null);
+  const referral = offer || reward ? null : await friendDiscount(input.referralCode, { emails: [email], domain: null });
   const referralCoupon = referral
     ? await percentCoupon("friend", referral.percentOff).catch((err) => {
         console.error("referral coupon failed", err instanceof Error ? err.message : err);
@@ -152,7 +155,7 @@ export async function createMonitoringCheckout(input: {
     mode: "subscription",
     customer: await customerFor(email),
     line_items: [{ price, quantity: 1 }],
-    ...(coupon ? { discounts: [{ coupon }] } : { allow_promotion_codes: true }),
+    ...(reward ? { discounts: [{ promotion_code: reward.promotionCodeId }] } : coupon ? { discounts: [{ coupon }] } : { allow_promotion_codes: true }),
     metadata,
     subscription_data: { metadata },
     success_url: `${site.url}/monitoring/subscribe?session={CHECKOUT_SESSION_ID}`,

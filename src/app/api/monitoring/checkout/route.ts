@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { accountEmail } from "@/lib/account/session";
 import { createMonitoringCheckout, monitoringEnabled, MonitoringError } from "@/lib/monitoring/billing";
 import { BOUGHT_COOKIE, REFERRAL_COOKIE } from "@/lib/referrals/config";
+import { visitorReward } from "@/lib/referrals/visitor";
 
 /** POST {plan, acceptedNoGuarantee, fromDeepId?}: Stripe Checkout for a Monitoring plan (signed-in customers). */
 export async function POST(request: Request) {
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
       acceptedNoGuarantee: body?.acceptedNoGuarantee,
       fromDeepId: body?.fromDeepId,
       source: body?.source,
+      reward: await visitorReward("monitoring"),
       referralCode: jar.has(BOUGHT_COOKIE) ? undefined : jar.get(REFERRAL_COOKIE)?.value,
     });
     return Response.json({ url });

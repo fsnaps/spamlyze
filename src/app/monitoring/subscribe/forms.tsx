@@ -23,12 +23,15 @@ export function SubscribeForm({
   initialPlan,
   fromDeepId,
   percentOff,
+  amountOffCents = 0,
 }: {
   plans: MonitoringPlan[];
   /** Picked on the /monitoring page (?plan=). */
   initialPlan?: string;
   fromDeepId: string | null;
   percentOff: number;
+  /** A free month earned with a referral: the price of the one-site plan off the first month. */
+  amountOffCents?: number;
 }) {
   const [plan, setPlan] = useState((plans.find((p) => p.id === initialPlan) ?? plans[0]).id);
   const [accepted, setAccepted] = useState(false);
@@ -45,7 +48,11 @@ export function SubscribeForm({
     }
   }
   const chosen = plans.find((p) => p.id === plan)!;
-  const first = percentOff ? Math.round((chosen.priceCents * (100 - percentOff)) / 100) : null;
+  const first = amountOffCents
+    ? Math.max(0, chosen.priceCents - amountOffCents)
+    : percentOff
+      ? Math.round((chosen.priceCents * (100 - percentOff)) / 100)
+      : null;
   return (
     <div className="mt-8">
       <fieldset className="grid gap-3 sm:grid-cols-3">
@@ -68,7 +75,7 @@ export function SubscribeForm({
       </fieldset>
       {first !== null && (
         <p className="mt-4 text-sm">
-          Your first month: <strong>{usd(first)}</strong> instead of {usd(chosen.priceCents)} (-{percentOff}%), then {usd(chosen.priceCents)} per month.
+          Your first month: <strong>{usd(first)}</strong> instead of {usd(chosen.priceCents)} ({amountOffCents ? "your referral reward" : `-${percentOff}%`}), then {usd(chosen.priceCents)} per month.
         </p>
       )}
       <button

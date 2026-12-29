@@ -69,32 +69,22 @@ async function promotionCode(code: string, coupon: string, params: { max_redempt
 export const createRewardCode = (code: string, coupon: string, expiresAt: number) =>
   promotionCode(code, coupon, { max_redemptions: 1, expires_at: Math.floor(expiresAt / 1000) });
 
-/** Which of these reward codes were used. Empty when Stripe can't tell: the page then shows them as they are. */
-export async function usedCodes(codes: string[]): Promise<Set<string>> {
-  const used = await Promise.all(
-    codes.map((code) =>
-      referralDeps
-        .stripe()
-        .promotionCodes.list({ code, limit: 1 })
-        .then((l) => (l.data[0]?.times_redeemed ?? 0) > 0)
-        .catch(() => false),
-    ),
-  );
-  return new Set(codes.filter((_, i) => used[i]));
+export type CodeState = { id: string; used: boolean; active: boolean };
+/** Whether a reward code was used at a checkout. Null when it doesn't exist. */
+export async function codeState(code: string): Promise<CodeState | null> {
+  const p = (await referralDeps.stripe().promotionCodes.list({ code, limit: 1 })).data[0];
+  return p ? { id: p.id, used: p.times_redeemed > 0, active: p.active } : null;
 }
 
-/** Takes the free month off the next invoice of a running subscription, keeping any discount already on it. Safe to repeat. */
-export async function applyFreeMonth(subscriptionId: string, idempotencyKey: string): Promise<void> {
-  const [sub, coupon] = await Promise.all([
-    referralDeps.stripe().subscriptions.retrieve(subscriptionId, { expand: ["discounts"] }),
-    freeMonthCoupon(),
-  ]);
+export const setCodeActive = (id: string, active: boolean) => referralDeps.stripe().promotionCodes.update(id, { active });
+
+/** Takes a coupon off the next invoice of a running subscription, keeping any discount already on it. Safe to repeat. */
+export async function discountNextInvoice(subscriptionId: string, coupon: string): Promise<void> {
+  const sub = await referralDeps.stripe().subscriptions.retrieve(subscriptionId, { expand: ["discounts"] });
   const existing = (sub.discounts ?? []).filter((d): d is Stripe.Discount => typeof d !== "string");
   const couponOf = (d: Stripe.Discount) => (typeof d.source.coupon === "string" ? d.source.coupon : d.source.coupon?.id);
   if (existing.some((d) => couponOf(d) === coupon)) return;
-  await referralDeps
-    .stripe()
-    .subscriptions.update(subscriptionId, { discounts: [...existing.map((d) => ({ discount: d.id })), { coupon }] }, { idempotencyKey });
+  await referralDeps.stripe().subscriptions.update(subscriptionId, { discounts: [...existing.map((d) => ({ discount: d.id })), { coupon }] });
 }
 
 /** Payments that went through for a payment intent or a customer, newest first. */

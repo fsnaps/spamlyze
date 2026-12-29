@@ -151,7 +151,7 @@ export default function TermsPage() {
               </li>
               <li>
                 The first counted friend earns one month of Monitoring for one site, the second {secondPercentOff()}% off one purchase, the
-                third {thirdPercentOff()}% off another. Codes work once, for {REWARD_DAYS} days, have no cash value and can&apos;t be sold. A
+                third {thirdPercentOff()}% off another. Percentages apply to a Deep Report or a month of Monitoring, including the next invoice of a running subscription, one reward per invoice. They don&apos;t apply to API credits. Rewards work once, for {REWARD_DAYS} days, have no cash value and can&apos;t be sold. A
                 subscription started with a free month renews at its regular price until you cancel it.
               </li>
               <li>

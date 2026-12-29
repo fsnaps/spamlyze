@@ -52,11 +52,12 @@ const fake = {
   promotionCodes: {
     create: up((p: { code: string; metadata: Record<string, string> }) => {
       if ([...promos.values()].some((x) => x.code === p.code)) throw err("resource_already_exists");
-      const x = { ...p, id: `promo_${++n}` };
+      const x = { active: true, times_redeemed: 0, ...p, id: `promo_${++n}` };
       promos.set(x.id, x);
       return x;
     }),
     list: up(({ code }: { code: string }) => ({ data: [...promos.values()].filter((x) => x.code === code) })),
+    update: up((id: string, a: { active: boolean }) => Object.assign(promos.get(id)!, a)),
   },
   subscriptions: {
     retrieve: up((id: string) => ({ id, discounts: subDiscounts.get(id) ?? [] })),
@@ -190,16 +191,15 @@ brevoDown = false;
 await Promise.all([p.settleReferrals(), p.settleReferrals(), p.settleReferrals()]);
 await p.settleReferrals();
 assert.deepEqual(mailsTo("ann@x.com"), ["Your first referral earned you a free month of Monitoring"]);
-assert.ok(mails.find((m) => m.to === "ann@x.com")!.html.includes(month.code!));
+assert.ok(mails.find((m) => m.to === "ann@x.com")!.html.includes(ann.token));
 assert.equal((await referrer("ann@x.com")).due, false);
 assert.deepEqual(coupons.get("referral-month-3900")!.applies_to, { products: ["prod_price_solo", "prod_price_trio", "prod_price_xl"] });
 const promo = [...promos.values()].find((x) => x.code === month.code)!;
 assert.equal(promo.max_redemptions, 1);
 assert.ok(Math.abs((promo.expires_at as number) * 1000 - Date.now() - 180 * DAY) < 60_000);
 
-assert.deepEqual([...(await st.usedCodes([month.code!, "THANKS9-X"]))], []);
-promo.times_redeemed = 1;
-assert.deepEqual([...(await st.usedCodes([month.code!]))], [month.code]);
+assert.deepEqual(await st.codeState(month.code!), { id: promo.id, used: false, active: true });
+assert.equal(await st.codeState("THANKS9-X"), null);
 
 // The same person with another card or another address is one friend only.
 const again = await buyDeep("f1+b@x.com", "f1b.com", "card_1b", ann.code);
@@ -227,7 +227,7 @@ assert.ok(!mails.some((m) => /f\d@x\.com|f\d\.com/.test(m.html) && m.to === "ann
 assert.equal([...promos.values()].filter((x) => x.code.startsWith("THANKS")).length, 3);
 
 // A Monitoring subscriber: the month comes off the next invoice, once, next to the discount already there.
-await db().collection("monitoringSubscriptions").doc("sub_bob").set({ email: "bob@x.com", status: "active", plan: "trio", startedAt: Timestamp.now(), cancelAtPeriodEnd: false, createdAt: Timestamp.now() });
+await db().collection("monitoringSubscriptions").doc("sub_bob").set({ email: "bob@x.com", status: "active", plan: "trio", startedAt: Timestamp.now(), cancelAtPeriodEnd: false, currentPeriodEnd: Timestamp.fromMillis(Date.now() + 10 * DAY), createdAt: Timestamp.now() });
 await db().collection("monitoringCustomers").doc(emailKey("bob@x.com")).set({ stripeCustomerId: "cus_bob" });
 charges.push({ customer: "cus_bob", paid: true, amount: 8900, amount_refunded: 0, refunded: false, disputed: false, payment_method_details: card("card_bob") });
 subDiscounts.set("sub_bob", [{ id: "di_old", source: { coupon: "BoYqOoRR" } }]);
@@ -239,10 +239,59 @@ await p.recordPurchase({ metadata: { referralCode: bob.code, email: "f6@x.com" }
 assert.equal((await later(14)).confirmed, 0);
 assert.equal((await later(15)).confirmed, 1);
 assert.deepEqual(subDiscounts.get("sub_bob")!.map((d) => d.source.coupon), ["BoYqOoRR", "referral-month-3900"]);
-await st.applyFreeMonth("sub_bob", "again");
+await st.discountNextInvoice("sub_bob", "referral-month-3900");
 assert.equal(subDiscounts.get("sub_bob")!.length, 2);
 assert.deepEqual(mailsTo("bob@x.com"), ["Your first referral earned you a free month"]);
 assert.equal((await referrer("bob@x.com")).rewards![1]!.code, undefined);
+
+// Bob's second and third rewards, on his running subscription: one per invoice, each used once.
+for (const i of [8, 9]) {
+  charges.push({ customer: `cus_f${i}`, paid: true, amount: 3120, amount_refunded: 0, refunded: false, disputed: false, payment_method_details: card(`card_${i}`) });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await p.recordPurchase({ metadata: { referralCode: bob.code, email: `f${i}@x.com` }, customer: `cus_f${i}`, payment_intent: null, amount_total: 3120 } as any, "monitoring", `sub_f${i}`, null);
+}
+assert.equal((await later(15)).confirmed, 2);
+const bobRef = p.referrersCol().doc(emailKey("bob@x.com"));
+const second = (await referrer("bob@x.com")).rewards![2]!;
+const codeOf = (code: string) => [...promos.values()].find((x) => x.code === code)!;
+const put = (tier: 1 | 2 | 3, email = "bob@x.com") => p.applyToInvoice(email, tier, []);
+assert.equal(await put(2), "wait", "the free month is already on the next invoice");
+const paidInvoice = (tier: number) => bobRef.update({ [`rewards.${tier}.invoiceAt`]: Timestamp.fromMillis(Date.now() - DAY) });
+await paidInvoice(1);
+subDiscounts.set("sub_bob", []);
+stripeDown = true;
+assert.equal(await put(2), "failed");
+stripeDown = false;
+assert.equal((await referrer("bob@x.com")).rewards![2]!.invoiceAt, undefined, "given back after a failure");
+const update = fake.subscriptions.update;
+fake.subscriptions.update = async () => {
+  throw err("api_error");
+};
+assert.equal(await put(2), "failed");
+assert.equal(codeOf(second.code!).active, true, "the code works again");
+fake.subscriptions.update = update;
+assert.deepEqual((await Promise.all([put(2), put(2), put(3)])).filter((x) => x === "applied").length, 1, "double click, or two rewards at once");
+const taken = (await referrer("bob@x.com")).rewards!;
+assert.equal([taken[2], taken[3]].filter((x) => x!.invoiceAt).length, 1);
+assert.equal(subDiscounts.get("sub_bob")!.length, 1);
+const [first, rest] = taken[2]!.invoiceAt ? ([2, 3] as const) : ([3, 2] as const);
+assert.equal(codeOf(taken[first]!.code!).active, false, "the code can't be used on top");
+assert.equal(await p.rewardForCheckout(["bob@x.com"], first, "deep"), null);
+assert.equal(await put(first), "used");
+await paidInvoice(first);
+// Next month: the last one was spent at a checkout meanwhile, with its code.
+codeOf(taken[rest]!.code!).times_redeemed = 1;
+assert.equal(await put(rest), "used");
+assert.equal((await referrer("bob@x.com")).rewards![rest]!.invoiceAt, undefined);
+assert.equal(await p.rewardForCheckout(["bob@x.com"], rest, "deep"), null);
+codeOf(taken[rest]!.code!).times_redeemed = 0;
+await db().collection("monitoringSubscriptions").doc("sub_bob").update({ cancelAtPeriodEnd: true });
+assert.equal(await put(rest), "no_subscription");
+await bobRef.update({ [`rewards.${rest}.expiresAt`]: Timestamp.fromMillis(Date.now() - 1) });
+assert.equal(await p.rewardForCheckout(["bob@x.com"], rest, "deep"), null, "expired");
+assert.equal(await put(2, "nobody@x.com"), "no_subscription");
+assert.equal(await p.rewardForCheckout(["ann@x.com"], 1, "deep"), null, "the free month is for Monitoring");
+assert.equal((await p.rewardForCheckout(["ann@x.com"], 1, "monitoring"))!.percentOff, null);
 
 // A referrer refunded themselves earns nothing.
 const cat = await buyDeep("cat@x.com", "cat.com", "card_cat");
@@ -304,6 +353,25 @@ assert.deepEqual(await v.knownEmails(), ["ann@x.com"]);
 assert.deepEqual(await quote("brand-new.com"), { ...plain, cents: full.cents }, "the referrer's own browser");
 jar.set("sl_referrer", signed.replace(/^[^.]+/, Buffer.from("bob@x.com").toString("base64url")));
 assert.deepEqual(await v.knownEmails(), [], "forged cookie");
+// A reward activated from the tracking page: applied for them, never for someone else, never on top of a sale.
+jar.set("sl_reward", "3-50");
+assert.deepEqual((await quote("ann.com")).discounts, undefined, "forged or missing sign-in: no reward");
+jar.set("sl_referrer", signed);
+const third = codeOf((await referrer("ann@x.com")).rewards![3]!.code!);
+const half = await quote("ann.com");
+assert.deepEqual(half, { cents: full.cents.map((c) => Math.round(c / 2)), promo: 50, discounts: [{ promotion_code: third.id }], field: undefined, code: undefined });
+jar.set("sl_reward", "1-90");
+assert.deepEqual(await quote("ann.com"), { ...plain, cents: full.cents }, "a free month doesn't pay a report");
+await billing.createMonitoringCheckout({ email: "ann@x.com", planId: "solo", acceptedNoGuarantee: true, reward: await v.visitorReward("monitoring") });
+assert.deepEqual(lastCheckout.discounts, [{ promotion_code: promo.id }]);
+third.times_redeemed = 1;
+jar.set("sl_reward", "3-50");
+assert.deepEqual(await quote("ann.com"), { ...plain, cents: full.cents }, "already used");
+for (const bad of ["9-50", "x", "", "0"]) {
+  jar.set("sl_reward", bad);
+  assert.equal(await v.visitorReward("deep"), null);
+}
+jar.delete("sl_reward");
 jar.delete("sl_referrer");
 stripeDown = true;
 coupons.clear();

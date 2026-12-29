@@ -5,10 +5,10 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { accountEmail } from "@/lib/account/session";
 import { fulfillFromRedirect, monitoringEnabled, offerFromDeep } from "@/lib/monitoring/billing";
-import { monitoringPlans } from "@/lib/monitoring/plans";
+import { getMonitoringPlan, monitoringPlans } from "@/lib/monitoring/plans";
 import { isLive, sitesFor, subscriptionsFor } from "@/lib/monitoring/store";
 import { ManageBillingButton, SubscribeForm } from "./forms";
-import { visitorDiscount } from "@/lib/referrals/visitor";
+import { visitorDiscount, visitorReward } from "@/lib/referrals/visitor";
 import { PurchaseTracker } from "@/components/purchase-tracker";
 
 // Subscribe to Monitoring, and manage billing once subscribed. Hidden (404) until
@@ -102,7 +102,8 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
   }
 
   const offer = deepParam ? await offerFromDeep(deepParam) : null;
-  const referral = offer ? null : await visitorDiscount(null, email);
+  const reward = offer ? null : await visitorReward("monitoring");
+  const referral = offer || reward ? null : await visitorDiscount(null, email);
   return (
     <div>
       <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
@@ -117,7 +118,8 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
         </Link>
       </p>
       {typeof params.canceled === "string" && <p className="mt-3 text-sm text-muted">Payment canceled. You can try again below.</p>}
-      <SubscribeForm plans={monitoringPlans()} initialPlan={planParam ?? undefined} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? referral?.percentOff ?? 0} />
+      <SubscribeForm plans={monitoringPlans()} initialPlan={planParam ?? undefined} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? reward?.percentOff ?? referral?.percentOff ?? 0}
+        amountOffCents={reward && reward.percentOff === null ? getMonitoringPlan("solo")!.priceCents : 0} />
     </div>
   );
 }

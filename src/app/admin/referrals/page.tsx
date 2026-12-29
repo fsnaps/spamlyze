@@ -16,7 +16,7 @@ const LOOK = {
   confirmed: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   rejected: "bg-foreground/5 text-muted",
 };
-const rewardLabel = (r: Reward) => `${r.kind === "month" ? "free month" : `-${r.percentOff}%`}${r.code ? ` ${r.code}` : " on invoice"}${r.emailedAt ? "" : " (email not sent yet)"}`;
+const rewardLabel = (r: Reward) => `${r.kind === "month" ? "free month" : `-${r.percentOff}%`}${r.invoiceAt ? ` on invoice of ${day(r.invoiceAt)}` : ` ${r.code}`}${r.emailedAt ? "" : " (email not sent yet)"}`;
 
 export default function AdminReferralsPage() {
   return (

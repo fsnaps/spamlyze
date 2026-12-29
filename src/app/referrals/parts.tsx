@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { REFERRAL_COOKIE } from "@/lib/referrals/config";
-import { stopEmailsAction } from "./actions";
+import { applyRewardAction, stopEmailsAction, type RewardState } from "./actions";
 
 /** A referrer who tried a referral link: without this, its discount would hide the promo code field of their own rewards. */
 export function ClearReferral() {
@@ -45,17 +45,35 @@ export function CopyLink({ link }: { link: string }) {
   );
 }
 
-export function CopyCode({ code, disabled }: { code: string; disabled: boolean }) {
-  const [copied, copy] = useCopy(code);
+export type Use = { where: "invoice" | "deep" | "monitoring"; label: string };
+
+/** One click to use a reward: nothing to type. The first way is the main one. */
+export function UseReward({ tier, uses }: { tier: number; uses: Use[] }) {
+  const [state, action, pending] = useActionState<RewardState, FormData>(applyRewardAction, { error: null });
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <code className={`text-lg font-semibold tracking-wide ${disabled ? "text-muted line-through" : ""}`}>{code}</code>
-      {!disabled && (
-        <button type="button" onClick={copy} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold hover:border-accent">
-          <span aria-live="polite">{copied ? "Copied" : "Copy code"}</span>
-        </button>
+    <form action={action}>
+      <input type="hidden" name="tier" value={tier} />
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {uses.map((u, i) => (
+          <button
+            key={u.where}
+            name="where"
+            value={u.where}
+            disabled={pending}
+            className={`min-h-11 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-60 ${
+              i === 0 ? "bg-accent text-white hover:bg-accent-strong" : "border border-line bg-surface hover:border-accent"
+            }`}
+          >
+            {u.label}
+          </button>
+        ))}
+      </div>
+      {state.error && (
+        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+          {state.error}
+        </p>
       )}
-    </div>
+    </form>
   );
 }
 

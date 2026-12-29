@@ -35,7 +35,7 @@ export function referralBlock(r: Referrer | null): string {
 <p style="margin:0 0 8px;line-height:1.6;font-weight:600">Give ${percentOf(r)}% off, get a month of Monitoring</p>
 <p style="margin:0 0 8px;line-height:1.6;color:#57534e">Share your link: friends get ${percentOf(r)}% off their first purchase. Your first friend earns you a month of Monitoring, the second ${secondPercentOff()}% off, the third ${thirdPercentOff()}% off.</p>
 <p style="margin:0 0 8px;line-height:1.6"><a href="${share(r)}" style="color:#dc2626;font-weight:600">${share(r)}</a></p>
-<p style="margin:0"><a href="${track(r)}" style="color:#dc2626;font-weight:600">Follow your referrals</a></p>
+<p style="margin:0"><a href="${track(r)}" style="color:#dc2626;font-weight:600">Follow your referrals</a> <span style="font-size:13px;color:#57534e">(no account needed)</span></p>
 </div>`;
 }
 
@@ -50,59 +50,56 @@ ${ladder()}
 ${rules()}`,
     track(r),
     "Follow my referrals",
-    `<p style="margin:20px 0 0;font-size:12px;color:#57534e">You get this email because you bought from Spamlyze. <a href="${track(r)}&amp;stop=1" style="color:#57534e">Stop referral emails</a>.</p>`,
+    `${noAccount}
+<p style="margin:20px 0 0;font-size:12px;color:#57534e">You get this email because you bought from Spamlyze. <a href="${track(r)}&amp;stop=1" style="color:#57534e">Stop referral emails</a>.</p>`,
   );
 }
 export const sendInvite = (r: Referrer, to = r.email) => sendEmail(to, inviteSubject(r), inviteHtml(r));
 
 const until = (reward: Reward) => reward.expiresAt!.toDate().toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
-const codeBox = (reward: Reward) => `<div style="margin:0 0 16px;padding:14px 16px;border:2px solid #dc2626;border-radius:12px;text-align:center">
-<p style="margin:0 0 4px;font-size:13px;color:#57534e">Your code</p>
-<p style="margin:0 0 4px;font-size:20px;font-weight:700;letter-spacing:.04em">${reward.code}</p>
-<p style="margin:0;font-size:13px;color:#57534e">One use, until ${until(reward)}</p>
-</div>`;
+const noAccount = `<p style="margin:16px 0 0;font-size:13px;color:#57534e">No account needed: this private link opens your page. Keep it to yourself.</p>`;
 
 export function rewardEmail(r: Referrer, tier: Tier, reward: Reward): { subject: string; html: string } {
-  const link = `${site.url}/monitoring/subscribe?plan=solo`;
+  const still = `Your link is still <a href="${share(r)}" style="color:#dc2626">${share(r)}</a>.`;
+  const next = [
+    p(`Next: a second friend gets you ${strong(`${secondPercentOff()}% off`)} your next purchase. ${still}`),
+    p(`Next: a third friend gets you ${strong(`${thirdPercentOff()}% off`)} another purchase. ${still}`),
+    p("You also reached the last step: we're preparing a partner program that pays a share of the sales you bring. You're on the list, and we'll write to you when it opens."),
+  ][tier - 1];
+  if (!reward.code) {
+    return {
+      subject: "Your first referral earned you a free month",
+      html: layout(
+        "Your next month is on us",
+        `${p("Someone you referred bought from Spamlyze. Thank you!")}${p("We take one month of the one-site Monitoring plan off your next invoice. There is nothing to do.")}${next}`,
+        track(r),
+        "Follow my referrals",
+        noAccount,
+      ),
+    };
+  }
   if (tier === 1) {
-    const next = p(`Next: a second friend gets you ${strong(`${secondPercentOff()}% off`)} your next purchase. Your link is still <a href="${share(r)}" style="color:#dc2626">${share(r)}</a>.`);
-    if (!reward.code) {
-      return {
-        subject: "Your first referral earned you a free month",
-        html: layout(
-          "Your next month is on us",
-          `${p("Someone you referred bought from Spamlyze. Thank you!")}${p("We take one month of the one-site Monitoring plan off your next invoice. There is nothing to do.")}${next}`,
-          track(r),
-          "Follow my referrals",
-        ),
-      };
-    }
     return {
       subject: "Your first referral earned you a free month of Monitoring",
       html: layout(
         "You earned a month of Monitoring",
-        `${p("Someone you referred bought from Spamlyze. Thank you! Here is your free month of Monitoring for one site: enter this code at checkout.")}
-${codeBox(reward)}
+        `${p(`Someone you referred bought from Spamlyze. Thank you! Your free month of Monitoring, for one site, is ready: activate it in one click until ${until(reward)}.`)}
 ${p("The subscription needs a card and renews at the regular price after the free month. You can cancel anytime before that from “Manage billing”.")}${next}`,
-        link,
-        "Start my free month",
+        track(r),
+        "Activate my free month",
+        noAccount,
       ),
     };
   }
-  const next =
-    tier === 2
-      ? p(`Next: a third friend gets you ${strong(`${thirdPercentOff()}% off`)} another purchase. Your link is still <a href="${share(r)}" style="color:#dc2626">${share(r)}</a>.`)
-      : p("You also reached the last step: we're preparing a partner program that pays a share of the sales you bring. You're on the list, and we'll write to you when it opens.");
   return {
     subject: `Your ${tier === 2 ? "second" : "third"} referral earned you ${reward.percentOff}% off`,
     html: layout(
-      `${reward.percentOff}% off your next purchase`,
-      `${p(`${tier === 2 ? "A second" : "A third"} friend bought from Spamlyze thanks to you. Enter this code at checkout, for a Deep Report or for one month of a new Monitoring subscription.`)}
-${codeBox(reward)}
+      `You earned ${reward.percentOff}% off`,
+      `${p(`${tier === 2 ? "A second" : "A third"} friend bought from Spamlyze thanks to you. Use your ${strong(`${reward.percentOff}% off`)} in one click, until ${until(reward)}: on a Deep Report, or on a month of Monitoring, including your next invoice if you're already subscribed.`)}
 ${next}`,
-      `${site.url}/#deep-report`,
-      "Use my code",
-      `<p style="margin:16px 0 0;font-size:13px"><a href="${track(r)}" style="color:#dc2626">Follow my referrals</a></p>`,
+      track(r),
+      "Use my reward",
+      noAccount,
     ),
   };
 }

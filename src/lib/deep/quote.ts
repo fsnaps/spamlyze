@@ -13,9 +13,9 @@ import { hasDeepReport } from "@/lib/check/history";
 import { monitoringEnabled } from "@/lib/monitoring/config";
 import { discountedCents } from "@/lib/monitoring/plans";
 import type { Acquisition } from "@/lib/ads/source";
-import { visitorDiscount } from "@/lib/referrals/visitor";
+import { visitorDiscount, visitorReward } from "@/lib/referrals/visitor";
 import { percentCoupon } from "@/lib/referrals/stripe";
-import type { FriendDiscount } from "@/lib/referrals/program";
+import type { CheckoutReward, FriendDiscount } from "@/lib/referrals/program";
 
 export type AccessResult =
   | { ok: true; site: SiteDiscovery; test: AccessTest | null }
@@ -82,9 +82,10 @@ export async function buildQuote(
   // A second Deep Report of the same site is never refused (it's paid for), but the form suggests
   // Monitoring first. Checked before createOffer, which adds a pending report of this domain.
   const repeat = monitoringEnabled() && (await hasDeepReport(url.hostname.toLowerCase().replace(/^www\./, "")));
-  // Came through a customer's referral link, and new here.
-  const referral = await visitorDiscount(url.hostname.toLowerCase().replace(/^www\./, ""));
-  const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition, retryOf, referral)));
+  // A referral reward they activated, or a newcomer who came through a customer's referral link.
+  const reward = await visitorReward("deep");
+  const referral = reward ? null : await visitorDiscount(url.hostname.toLowerCase().replace(/^www\./, ""));
+  const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition, retryOf, referral, reward)));
   const offer = options.find((o) => o.tier === recommended) ?? options[0];
   await track({ deepCheckouts: 1, ...(acquisition && { adsDeepCheckouts: 1 }) });
   // The form shows this before sending the buyer to Stripe: every size, the right one pre-selected.
@@ -103,18 +104,20 @@ const sizeChoices = (top: DeepTier): DeepTier[] =>
   top === "xl" ? ["small", "large", "xl"] : top === "large" ? ["small", "large"] : ["small"];
 
 /** A pending Deep Report and its Stripe session, for one size tier. */
-async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition, retryOf?: string, referral?: FriendDiscount | null) {
+async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition, retryOf?: string, referral?: FriendDiscount | null, reward?: CheckoutReward | null) {
   const maxPages = tierMaxPages(tier);
   // Priced at request time, so a promo starts and ends on schedule without a redeploy.
   let pricing: Pick<DeepPricing, "cents" | "regularCents" | "promo"> = deepPricing(Date.now(), tier);
   let promo = pricing.promo;
-  // A friend's discount and a sale don't add up: the better of the two applies. The referral counts either way.
-  let coupon: string | null = null;
-  if (referral && referral.percentOff > (promo?.percentOff ?? 0)) {
+  // A referral discount and a sale don't add up: the better of the two applies. The referral counts either
+  // way, and a reward that loses to a sale isn't spent.
+  let discount: { coupon: string } | { promotion_code: string } | null = null;
+  const percentOff = reward?.percentOff ?? referral?.percentOff ?? 0;
+  if (percentOff > (promo?.percentOff ?? 0)) {
     try {
-      coupon = await percentCoupon("friend", referral.percentOff);
+      discount = reward ? { promotion_code: reward.promotionCodeId } : { coupon: await percentCoupon("friend", percentOff) };
       promo = null;
-      pricing = { cents: discountedCents(pricing.regularCents, referral.percentOff), regularCents: pricing.regularCents, promo: null };
+      pricing = { cents: discountedCents(pricing.regularCents, percentOff), regularCents: pricing.regularCents, promo: null };
     } catch (err) {
       // Without its coupon, the price shown and paid is the usual one.
       console.error("referral coupon failed", err instanceof Error ? err.message : err);
@@ -139,8 +142,8 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
         quantity: 1,
         price_data: {
           currency: "usd",
-          // Stripe takes the friend's discount off by itself.
-          unit_amount: coupon ? pricing.regularCents : pricing.cents,
+          // Stripe takes a referral discount off by itself.
+          unit_amount: discount ? pricing.regularCents : pricing.cents,
           product_data: {
             name: `Spamlyze Deep Report, up to ${maxPages.toLocaleString("en-US")} pages${promo ? ` (${promo.label} -${promo.percentOff}%)` : ""}`,
             description: `Page-by-page spam risk analysis of ${url.hostname}. ${found}.`,
@@ -160,7 +163,7 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
     },
     payment_intent_data: { metadata: { deepId: id, domain: url.hostname } },
     // One or the other, says Stripe.
-    ...(coupon ? { discounts: [{ coupon }] } : { allow_promotion_codes: true }),
+    ...(discount ? { discounts: [discount] } : { allow_promotion_codes: true }),
     success_url: `${site.url}/deep/${id}?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${site.url}/?canceled=1#deep-report`,
   });
@@ -168,7 +171,7 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
     url: session.url,
     cents: pricing.cents,
     regularCents: pricing.regularCents,
-    promo: coupon ? { label: "Referral", percentOff: referral!.percentOff } : promo ? { label: promo.label, percentOff: promo.percentOff } : null,
+    promo: discount ? { label: "Referral", percentOff } : promo ? { label: promo.label, percentOff: promo.percentOff } : null,
     tier,
     maxPages,
   };

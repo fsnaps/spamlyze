@@ -9,7 +9,7 @@ import { monitoringEnabled } from "@/lib/monitoring/config";
 import { customersCol, emailKey, subscriptionsFor } from "@/lib/monitoring/store";
 import { confirmDays, friendPercentOff, parseCode, referralsEnabled, REWARD_DAYS, secondPercentOff, thirdPercentOff } from "./config";
 import { sendInvite, sendReward, sendThanks } from "./emails";
-import { applyFreeMonth, chargesOf, createRewardCode, freeMonthCoupon, paymentIntentOf, percentCoupon } from "./stripe";
+import { chargesOf, codeState, createRewardCode, discountNextInvoice, freeMonthCoupon, paymentIntentOf, percentCoupon, setCodeActive } from "./stripe";
 
 // Referral program. A customer gets a link. A friend who buys a Deep Report or Monitoring through it
 // gets a discount, applied by us at checkout: there is no public promotion code to leak to coupon sites.
@@ -24,8 +24,10 @@ export type Source = "deep" | "monitoring" | "api";
 export type Reward = {
   kind: "month" | "percent";
   percentOff?: number;
-  /** Stripe promotion code to type at checkout. Absent when the month went straight to a running subscription. */
+  /** Stripe promotion code behind the reward, applied for them or typed. Absent when the month went straight to a running subscription. */
   code?: string;
+  /** Taken off a Monitoring invoice instead of a checkout: when that invoice is due. */
+  invoiceAt?: Timestamp;
   expiresAt?: Timestamp;
   unlockedAt: Timestamp;
   emailedAt?: Timestamp;
@@ -327,15 +329,25 @@ const rewardCode = (r: Referrer, tier: Tier) => {
   return `THANKS${tier}-${Array.from(h.subarray(0, 8), (b) => ALPHABET[b % ALPHABET.length]).join("")}`;
 };
 
-async function unlock(key: string, r: Referrer, tier: Tier): Promise<Reward> {
+/** Their running subscription that will be invoiced again, under any of these addresses. */
+export async function renewingSubscription(emails: string[]) {
+  if (!monitoringEnabled()) return null;
+  for (const e of new Set(emails.map(normal))) {
+    const sub = (await subscriptionsFor(e)).find((s) => ["active", "trialing"].includes(s.status) && !s.cancelAtPeriodEnd && s.currentPeriodEnd);
+    if (sub) return sub;
+  }
+  return null;
+}
+
+async function unlock(r: Referrer, tier: Tier): Promise<Reward> {
   const unlockedAt = Timestamp.now();
   const expires = unlockedAt.toMillis() + REWARD_DAYS * 86_400_000;
   const code = rewardCode(r, tier);
   if (tier === 1) {
-    const sub = monitoringEnabled() ? (await subscriptionsFor(r.email)).find((s) => ["active", "trialing"].includes(s.status) && !s.cancelAtPeriodEnd) : null;
+    const sub = await renewingSubscription([r.email]);
     if (sub) {
-      await applyFreeMonth(sub.id, `referral_month_${key}`);
-      return { kind: "month", unlockedAt };
+      await discountNextInvoice(sub.id, await freeMonthCoupon());
+      return { kind: "month", invoiceAt: sub.currentPeriodEnd!, unlockedAt };
     }
     await createRewardCode(code, await freeMonthCoupon(), expires);
     return { kind: "month", code, expiresAt: Timestamp.fromMillis(expires), unlockedAt };
@@ -343,6 +355,65 @@ async function unlock(key: string, r: Referrer, tier: Tier): Promise<Reward> {
   const percentOff = tier === 2 ? secondPercentOff() : thirdPercentOff();
   await createRewardCode(code, await percentCoupon("reward", percentOff), expires);
   return { kind: "percent", percentOff, code, expiresAt: Timestamp.fromMillis(expires), unlockedAt };
+}
+
+/** The invoice a reward already comes off, if it isn't paid yet: Stripe would spend two on the same one. */
+export const pendingInvoice = (r: Referrer, now = Date.now()): Timestamp | null =>
+  Object.values(r.rewards ?? {}).find((x) => x.invoiceAt && x.invoiceAt.toMillis() > now)?.invoiceAt ?? null;
+
+const isLiveReward = (x: Reward | undefined, now = Date.now()): x is Reward & { code: string } =>
+  Boolean(x?.code && !x.invoiceAt && x.expiresAt!.toMillis() > now);
+
+export type InvoiceResult = "applied" | "used" | "wait" | "no_subscription" | "failed";
+/** Takes a reward off the next Monitoring invoice of a subscriber. Its code stops working, so it can't be used twice. */
+export async function applyToInvoice(email: string, tier: Tier, emails: string[]): Promise<InvoiceResult> {
+  const ref = referrersCol().doc(emailKey(email));
+  const sub = await renewingSubscription([email, ...emails]);
+  if (!sub) return "no_subscription";
+  // Claimed first: a double click, or two rewards at once, can't both go through.
+  const claim = await db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data() as Referrer | undefined;
+    const reward = r?.rewards?.[tier];
+    if (!r || !isLiveReward(reward)) return "used" as const;
+    if (pendingInvoice(r)) return "wait" as const;
+    tx.update(ref, { [`rewards.${tier}.invoiceAt`]: sub.currentPeriodEnd });
+    return reward;
+  });
+  if (typeof claim === "string") return claim;
+  const release = () => ref.update({ [`rewards.${tier}.invoiceAt`]: FieldValue.delete() });
+  let code: Awaited<ReturnType<typeof codeState>> = null;
+  try {
+    code = await codeState(claim.code);
+    if (code?.used) {
+      await release();
+      return "used";
+    }
+    if (code?.active) await setCodeActive(code.id, false);
+    await discountNextInvoice(sub.id, claim.kind === "month" ? await freeMonthCoupon() : await percentCoupon("reward", claim.percentOff!));
+    return "applied";
+  } catch (err) {
+    console.error("reward on invoice failed", tier, err instanceof Error ? err.message : err);
+    if (code?.active) await setCodeActive(code.id, true).catch(() => null);
+    await release();
+    return "failed";
+  }
+}
+
+export type CheckoutReward = { tier: Tier; promotionCodeId: string; percentOff: number | null };
+/** The reward to apply for them at a checkout, checked with Stripe. Null when it can't be used there. */
+export async function rewardForCheckout(emails: string[], tier: Tier, product: "deep" | "monitoring"): Promise<CheckoutReward | null> {
+  if (!referralsEnabled()) return null;
+  try {
+    for (const e of emails) {
+      const reward = (await referrerByEmail(e))?.rewards?.[tier];
+      if (!isLiveReward(reward) || (reward.kind === "month" && product !== "monitoring")) continue;
+      const code = await codeState(reward.code);
+      if (code?.active && !code.used) return { tier, promotionCodeId: code.id, percentOff: reward.percentOff ?? null };
+    }
+  } catch (err) {
+    console.error("reward at checkout failed", err instanceof Error ? err.message : err);
+  }
+  return null;
 }
 
 async function giveRewards(key: string): Promise<void> {
@@ -361,7 +432,7 @@ async function giveRewards(key: string): Promise<void> {
       if (r.confirmed < tier) break;
       let reward = r.rewards?.[tier];
       if (!reward) {
-        reward = await unlock(key, r, tier);
+        reward = await unlock(r, tier);
         await ref.update({ [`rewards.${tier}`]: reward });
         await notifyAdmin("deep", `Referral reward ${tier} unlocked: ${r.email}`, [`Friends counted: ${r.confirmed}`], `${site.url}/admin/referrals`);
       }

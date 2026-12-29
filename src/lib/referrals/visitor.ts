@@ -2,8 +2,8 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { ACCOUNT_COOKIE, readAccountSession } from "@/lib/account/session";
-import { BOUGHT_COOKIE, REFERRAL_COOKIE } from "./config";
-import { friendDiscount, referrerByEmail, type FriendDiscount } from "./program";
+import { BOUGHT_COOKIE, REFERRAL_COOKIE, REWARD_COOKIE } from "./config";
+import { friendDiscount, referrerByEmail, rewardForCheckout, type CheckoutReward, type FriendDiscount, type Tier } from "./program";
 
 // Who is browsing, for the referral program: a referrer who opened the private link of our emails
 // (signed cookie), or a customer signed in with Google.
@@ -44,6 +44,13 @@ export async function visitorDiscount(domain: string | null, email?: string): Pr
   if (!code || jar.has(BOUGHT_COOKIE)) return null;
   const emails = await knownEmails();
   return friendDiscount(code, { emails: email ? [...new Set([email, ...emails])] : emails, domain });
+}
+
+/** The reward this customer activated for a checkout, or null. The cookie only says which: it takes their own sign-in or private link. */
+export async function visitorReward(product: "deep" | "monitoring"): Promise<CheckoutReward | null> {
+  const tier = Number((await cookies()).get(REWARD_COOKIE)?.value.split("-")[0]);
+  if (![1, 2, 3].includes(tier)) return null;
+  return rewardForCheckout(await knownEmails(), tier as Tier, product);
 }
 
 /** Whether a referral link should do nothing here: this browser is a customer's, or the referrer's own. */

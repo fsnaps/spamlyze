@@ -3,10 +3,10 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { confirmDays, friendPercentOff, referralsEnabled, secondPercentOff, thirdPercentOff } from "@/lib/referrals/config";
-import { eligibleSource, ensureReferrer, friendsOf, referralLink, referrerByEmail, type Referrer, type Reward, type Tier } from "@/lib/referrals/program";
-import { usedCodes } from "@/lib/referrals/stripe";
+import { eligibleSource, ensureReferrer, friendsOf, pendingInvoice, referralLink, referrerByEmail, renewingSubscription, type Referrer, type Reward, type Tier } from "@/lib/referrals/program";
+import { codeState } from "@/lib/referrals/stripe";
 import { knownEmails } from "@/lib/referrals/visitor";
-import { ClearReferral, CopyCode, CopyLink, StopEmails } from "./parts";
+import { ClearReferral, CopyLink, StopEmails, UseReward, type Use } from "./parts";
 
 // Where a customer shares their link and follows their rewards. Opens from the private link of our
 // emails (Deep Report buyers have no account), or with the Google sign-in of Monitoring and the API.
@@ -48,7 +48,13 @@ async function Referrals({ searchParams }: { searchParams: PageProps<"/referrals
   if (!r) return <Door email={emails[0]} badLink={params.error === "link"} />;
 
   const codes = Object.values(r.rewards ?? {}).flatMap((x) => (x.code ? [x.code] : []));
-  const [friends, used] = await Promise.all([friendsOf(r.email), usedCodes(codes)]);
+  const [friends, sub, ...states] = await Promise.all([
+    friendsOf(r.email),
+    renewingSubscription([r.email, ...emails]),
+    // When Stripe can't tell, the reward shows as usable: the button checks again.
+    ...codes.map((c) => codeState(c).catch(() => null)),
+  ]);
+  const usage: Usage = { used: new Set(codes.filter((_, i) => states[i]?.used)), subscriber: Boolean(sub), pending: pendingInvoice(r) };
   const pending = friends.filter((f) => f.status === "pending");
   const percentOff = r.friendPercentOff ?? friendPercentOff();
   const link = referralLink(r.code);
@@ -84,9 +90,9 @@ async function Referrals({ searchParams }: { searchParams: PageProps<"/referrals
           </p>
         </div>
         <ol className="mt-5">
-          <Step n={1} r={r} used={used} title="1 month of Monitoring" text="For one site. Already subscribed? It comes off your next invoice." />
-          <Step n={2} r={r} used={used} title={`${secondPercentOff()}% off your next purchase`} text="A Deep Report, or one month of a new Monitoring subscription." />
-          <Step n={3} r={r} used={used} title={`${thirdPercentOff()}% off another purchase`} text="A Deep Report, or one month of a new Monitoring subscription." />
+          <Step n={1} r={r} usage={usage} title="1 month of Monitoring" text="For one site. Already subscribed? It comes off your next invoice." />
+          <Step n={2} r={r} usage={usage} title={`${secondPercentOff()}% off your next purchase`} text="A Deep Report, or a month of Monitoring: new, or the one you have." />
+          <Step n={3} r={r} usage={usage} title={`${thirdPercentOff()}% off another purchase`} text="A Deep Report, or a month of Monitoring: new, or the one you have." />
           <li className="grid grid-cols-[2.25rem_1fr] gap-x-4">
             <Dot done={left <= 0}>+</Dot>
             <div className="pt-1.5">
@@ -161,7 +167,7 @@ function Dot({ done, children }: { done: boolean; children: ReactNode }) {
   );
 }
 
-function Step({ n, r, used, title, text }: { n: Tier; r: Referrer; used: Set<string>; title: string; text: string }) {
+function Step({ n, r, usage, title, text }: { n: Tier; r: Referrer; usage: Usage; title: string; text: string }) {
   const done = r.confirmed >= n;
   const reward = r.rewards?.[n];
   return (
@@ -184,33 +190,50 @@ function Step({ n, r, used, title, text }: { n: Tier; r: Referrer; used: Set<str
           {title}
           {done && <span className="sr-only"> (unlocked)</span>}
         </p>
-        {reward ? <Unlocked reward={reward} used={used.has(reward.code ?? "")} /> : <p className="mt-1 text-sm leading-relaxed text-muted">{done ? "Unlocked. Your reward is on its way by email." : text}</p>}
+        {reward ? <Unlocked tier={n} reward={reward} usage={usage} /> : <p className="mt-1 text-sm leading-relaxed text-muted">{done ? "Unlocked. Your reward is on its way by email." : text}</p>}
       </div>
     </li>
   );
 }
 
-function Unlocked({ reward, used }: { reward: Reward; used: boolean }) {
-  if (!reward.code) return <p className="mt-1 text-sm text-muted">Taken off your next Monitoring invoice.</p>;
-  if (used) return <p className="mt-1 text-sm text-muted">Used. Enjoy!</p>;
-  const expired = reward.expiresAt!.toMillis() < new Date().getTime();
+type Usage = { used: Set<string>; subscriber: boolean; pending: { toDate(): Date } | null };
+
+function Unlocked({ tier, reward, usage }: { tier: Tier; reward: Reward; usage: Usage }) {
+  const note = "mt-1 text-sm text-muted";
+  if (reward.invoiceAt) {
+    const due = reward.invoiceAt.toMillis() > new Date().getTime();
+    return (
+      <p className={note}>
+        {due ? "Applied: it comes off" : "Used: taken off"} your Monitoring invoice of {day(reward.invoiceAt)}.
+      </p>
+    );
+  }
+  if (usage.used.has(reward.code!)) return <p className={note}>Used. Enjoy!</p>;
+  if (reward.expiresAt!.toMillis() < new Date().getTime()) return <p className={note}>Expired on {day(reward.expiresAt!)}.</p>;
+  // Two rewards on one invoice would waste the second: it waits for the next one.
+  const onInvoice: Use[] = usage.subscriber && !usage.pending ? [{ where: "invoice", label: "Apply to my next invoice" }] : [];
+  const uses: Use[] =
+    reward.kind === "month"
+      ? usage.subscriber
+        ? onInvoice
+        : [{ where: "monitoring", label: "Start my free month" }]
+      : [
+          ...onInvoice,
+          { where: "deep", label: "Use on a Deep Report" },
+          ...(usage.subscriber ? [] : [{ where: "monitoring", label: "Use on Monitoring" } as const]),
+        ];
   return (
     <div className="mt-3 rounded-xl border border-accent/40 bg-accent/5 p-4">
-      <CopyCode code={reward.code} disabled={expired} />
-      <p className="mt-2 text-sm text-muted">
-        {expired ? `Expired on ${day(reward.expiresAt!)}.` : `Enter it at checkout. One use, until ${day(reward.expiresAt!)}.`}
-        {!expired && (
-          <>
-            {" "}
-            <a href={reward.kind === "month" ? "/monitoring/subscribe?plan=solo" : "/#deep-report"} className="font-medium text-foreground underline underline-offset-4">
-              {reward.kind === "month" ? "Start my free month" : "Use it now"}
-            </a>
-          </>
-        )}
+      {uses.length > 0 && <UseReward tier={tier} uses={uses} />}
+      <p className={`text-sm text-muted ${uses.length ? "mt-3" : ""}`}>
+        {usage.subscriber && usage.pending && `Another reward comes off your invoice of ${day(usage.pending)}. You can apply this one to the next invoice after that date. `}
+        One use, until {day(reward.expiresAt!)}.
+        {onInvoice.length > 0 && " On an invoice, it's lost if you cancel before it's due."}
+        {reward.kind === "month" && !usage.subscriber && " Needs a card. Renews at the regular price after the free month, unless you cancel before."}
       </p>
-      {reward.kind === "month" && !expired && (
-        <p className="mt-1 text-xs text-muted">Needs a card. Renews at the regular price after the free month, unless you cancel before.</p>
-      )}
+      <p className="mt-1 text-xs text-muted">
+        Buying on another device? Type <code className="font-semibold text-foreground">{reward.code}</code> at checkout.
+      </p>
     </div>
   );
 }

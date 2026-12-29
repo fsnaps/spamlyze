@@ -337,7 +337,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
 
 /**
  * Stores imported Search Console data. The first time, the job folds the pages that lost
- * clicks into its crawl, and a finished report is reopened to update its action plan.
+ * clicks (if any) into its crawl, and a finished report is reopened to update its action plan.
  */
 export async function attachSearchConsole(id: string, gsc: GscData, losses: PageLoss[], gscPages?: GscPageRow[]) {
   // Every page Google showed lately: too many for the report itself, compared with the sitemap at the end.
@@ -351,7 +351,10 @@ export async function attachSearchConsole(id: string, gsc: GscData, losses: Page
     const ref = reports().doc(id);
     const r = (await tx.get(ref)).data() as DeepReport | undefined;
     if (!r) return;
-    const merge = !r.gscMerged && losses.length > 0 && !r.robotsBlocked;
+    // Brand searches, suspicious queries and index coverage change the plan too, even when no page lost clicks.
+    // An "unchanged" follow-up has no verdicts of its own to write a plan from.
+    const news = losses.length > 0 || Boolean(gsc.signals && !r.unchanged);
+    const merge = !r.gscMerged && news && !r.robotsBlocked;
     const reopen = merge && r.status === "done";
     // An API report that waited for Search Console starts now, with the losing pages first.
     const start = r.status === "waiting_for_search_console";

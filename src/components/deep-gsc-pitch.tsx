@@ -49,7 +49,7 @@ export function DeepGscPitch({
           ? `This Deep Report was ordered for your site and starts as soon as Search Console is connected, so it is built on your real traffic: which pages lost clicks, and after which Google update.${until ? ` The link works until ${until}.` : ""}`
           : running
           ? "This is what turns the report from an estimate into a diagnosis. Public pages show how exposed your site is; only your own traffic shows whether Google actually acted on it."
-          : "This report is built on your public pages only, so it estimates your exposure. Connect Search Console and we add your traffic to it: if pages lost clicks, we review them and update your action plan, in a few minutes and at no extra cost."}
+          : "This report is built on your public pages only, so it estimates your exposure. Connect Search Console and we add your traffic to it, review any page that lost clicks and update your action plan, in a few minutes and at no extra cost."}
       </p>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">

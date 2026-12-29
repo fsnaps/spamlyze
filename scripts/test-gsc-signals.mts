@@ -103,4 +103,32 @@ const short = await importSearchSignals("t", "sc-domain:abc.io", "abc.io", data)
 assert.equal(short.signals.brand, null);
 assert.equal(bodies.length, 2);
 
+// URL Inspection on a sample of sitemap pages with no impression.
+const { inspectUrls, inspectionCandidates } = await import("../src/lib/gsc/signals");
+const sitemapUrls = Array.from({ length: 100 }, (_, i) => `https://www.acme-tools.com/p/${i}`).concat("https://www.acme-tools.com/hammers/");
+const candidates = inspectionCandidates(sitemapUrls, pages);
+assert.equal(candidates.length, 40);
+assert.ok(!candidates.includes("https://www.acme-tools.com/hammers/"), "shown pages aren't inspected");
+const inspected: string[] = [];
+globalThis.fetch = (async (url: string, init?: RequestInit) => {
+  assert.equal(url, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect");
+  const body = JSON.parse(String(init?.body));
+  inspected.push(body.inspectionUrl);
+  if (body.inspectionUrl.endsWith("/p/0")) return new Response("", { status: 500 });
+  const n = Number(body.inspectionUrl.split("/").pop());
+  return Response.json({ inspectionResult: { indexStatusResult: { coverageState: n % 3 ? "Crawled - currently not indexed" : "Submitted and indexed" } } });
+}) as typeof fetch;
+const ins = (await inspectUrls("t", "sc-domain:acme-tools.com", candidates))!;
+assert.equal(inspected.length, 40);
+assert.equal(ins.inspected, 39);
+assert.equal(ins.states[0].state, "Crawled - currently not indexed");
+assert.equal(ins.states[0].pages + ins.states[1].pages, 39);
+assert.equal(ins.states[0].examples.length, 3);
+// URL-prefix property: only its URLs; a quota error stops the rest.
+inspected.length = 0;
+assert.equal(await inspectUrls("t", "https://other.com/", candidates), null);
+assert.equal(inspected.length, 0);
+globalThis.fetch = (async () => new Response("quota", { status: 429 })) as typeof fetch;
+assert.equal(await inspectUrls("t", "sc-domain:acme-tools.com", candidates), null);
+
 console.log("gsc signals ok");

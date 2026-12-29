@@ -398,6 +398,14 @@ assert.equal(r.urls!.length, 77);
   assert.equal(c.topOutside[0].url, "https://shop.test/x/casino");
   assert.deepEqual(c.sections[0], { section: "/guides", pages: 50, withoutImpressions: 48 });
   assert.ok(lastPlanInput.includes('"indexCoverage"') && lastPlanInput.includes("casino bonus"), "the plan sees the new signals");
+  // Sitemap URLs to inspect, rebuilt on the site's origin from the stored keys.
+  const { sitemapUrlsFor } = await import("../src/lib/deep/job");
+  const toInspect = await sitemapUrlsFor(withSignals);
+  assert.equal(toInspect.length, 70);
+  assert.ok(toInspect.includes("https://shop.test/guides/guide-3"), toInspect[0]);
+  // Connected before the job started: read from the site now.
+  const fresh = await startPaid("https://shop.test/");
+  assert.equal((await sitemapUrlsFor(fresh)).length, 70);
   r = (await getDeepReport(early))!;
 }
 

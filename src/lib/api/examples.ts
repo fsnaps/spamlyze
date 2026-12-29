@@ -232,6 +232,13 @@ export const deepReportExample = {
       topQueries: [{ query: "example recipes", clicks: 96, impressions: 610, position: 1.1 }],
     },
     suspiciousQueries: { queries: 0, pages: 0, impressions: 0, shareOfImpressions: 0, rows: [] },
+    notShownInspected: {
+      inspected: 40,
+      states: [
+        { state: "Crawled - currently not indexed", pages: 29, examples: ["https://example.com/tag/quick-dinners"] },
+        { state: "Submitted and indexed", pages: 11, examples: ["https://example.com/tag/vegan"] },
+      ],
+    },
     indexCoverage: {
       recent: { from: "2026-09-04", to: "2026-12-02" },
       sitemapPages: 412,

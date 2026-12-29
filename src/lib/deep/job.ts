@@ -213,6 +213,8 @@ export async function createFollowUpReport(siteId: string, previousDeepId: strin
       ...(previous.private ? { private: true } : {}),
       ...(previous.hitAnswer ? { hitAnswer: previous.hitAnswer } : {}),
       ...(previous.gsc ? { gsc: previous.gsc, gscLosses: previous.gscLosses ?? [], gscMerged: true } : {}),
+      // The limit on plan rewrites (monitoring/search-console.ts) is per site: a new report doesn't reset it.
+      ...(previous.gscRefresh ? { gscRefresh: { ...previous.gscRefresh, running: false } } : {}),
     });
   // Search Console isn't read again: keep the pages it showed, to compare with the new crawl's sitemap.
   const shown = previous.gsc?.signals ? await extraOf(previousDeepId).doc("gscPages").get() : null;

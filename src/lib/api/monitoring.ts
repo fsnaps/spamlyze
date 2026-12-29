@@ -3,6 +3,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { humanize } from "@/lib/check/labels";
 import { actionId } from "@/lib/deep/actions";
 import { reviewOf } from "@/lib/deep/review";
+import { tracesOf } from "@/lib/deep/traces";
 import { publicStatus } from "@/lib/deep/status";
 import type { DeepReport } from "@/lib/deep/types";
 import { db } from "@/lib/firebase-admin";
@@ -224,7 +225,9 @@ export async function getActionPlan(ctx: ApiContext, ref: unknown, opts: { actio
       progress: report ? publicStatus(report) : null,
       actions: [],
       pagesToReview: [],
-      next: running
+      next: running && report?.finishedAt
+        ? `The action plan of ${site.domain} is being updated with new Search Console data. Ask again in a few minutes (free).`
+        : running
         ? `The first analysis of ${site.domain} is running: the action plan shows up when it is done. Ask again in a few minutes (free).`
         : `There is no finished analysis for ${site.domain}. Questions: ${brand.contactEmail}`,
     });
@@ -294,6 +297,9 @@ export async function getActionPlan(ctx: ApiContext, ref: unknown, opts: { actio
       summary: humanize(a.summary),
       clicksMeasuredAround: update ?? null,
     },
+    /** Beyond the pages: one line each, only for what the report could look at. */
+    otherSpamTraces: tracesOf(report),
+    searchConsole: { connected: Boolean(report.gsc), importedAt: report.gsc?.importedAt ?? null },
     actions,
     pagesToReview,
     pagesToReviewTotal: others.length,

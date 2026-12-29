@@ -57,7 +57,7 @@ const MONITORING_TOOLS = () =>
         "The prioritised action plan from the site's latest Spamlyze analysis: for each action its id, priority (now, next, later), effort, why, the steps to follow, " +
         "the pages it concerns (with the problem found on each page and lost Search Console clicks when known), its status (todo, done, not_applicable) " +
         "and, once marked done, the result of Spamlyze's check of the fix (verification: queued, verified, partial, still_there, no_page). " +
-        "Also the flagged pages no action covers (pagesToReview). Up to 10 pages per action: set actionId for all the pages of one action, or allPages. " +
+        "Also the flagged pages no action covers (pagesToReview), and otherSpamTraces: what was found beyond the pages (brand searches, hacked content, pages Google doesn't show, publishing pace, the domain's past). Up to 10 pages per action: set actionId for all the pages of one action, or allPages. " +
         "Use it to fix the site with the user: work through the actions with priority now first. " +
         INCLUDED,
       inputSchema: {

@@ -428,6 +428,58 @@ assert.equal(r.urls!.length, 77);
   await db().collection("deepReports").doc(late).update({ unchanged: true });
   await attachSearchConsole(late, lateData, [], shown);
   assert.equal((await getDeepReport(late))!.status, "done", "an unchanged follow-up is never reopened for signals");
+  // Read again from the Monitoring dashboard: the plan is rewritten though Search Console was already used, its cost
+  // goes to the site's month and the date of the last full analysis stays. Then limits: once a day, and the budget.
+  {
+    const { refreshSearchConsole } = await import("../src/lib/monitoring/search-console");
+    const { tracesOf } = await import("../src/lib/deep/traces");
+    const siteRef = db().collection("monitoredSites").doc("refreshSite0001");
+    const lateRef = db().collection("deepReports").doc(late);
+    await siteRef.set({ email: "buyer@example.com", domain: "shop.test", maxPages: 500, status: "active", startDeepId: late });
+    await lateRef.update({ unchanged: false, gscMerged: true });
+    const start = (await getDeepReport(late))!;
+    const plans = count("plan");
+    const hacked = { ...lateData, signals: { ...signals, suspicious: { ...signals.suspicious, queries: 7 } } };
+    const month = async () => (await siteRef.collection("spend").get()).docs[0]?.data();
+    assert.equal(await refreshSearchConsole(siteRef.id, late, hacked, [], shown), "connected");
+    r = (await getDeepReport(late))!;
+    assert.equal(r.status, "running");
+    for (let i = 0; i < 10 && r.status === "running"; i++) r = (await runStep(late))!;
+    r = (await getDeepReport(late))!;
+    assert.equal(r.status, "done", `refresh ended in ${r.status}: ${r.error}`);
+    assert.equal(count("plan") - plans, 1);
+    assert.equal(count("judge"), before.judge, "no page is reviewed again");
+    assert.equal(buyerEmails().length, before.emails);
+    assert.equal(r.finishedAt!.toMillis(), start.finishedAt!.toMillis(), "the last full analysis keeps its date");
+    assert.equal(r.gscRefresh!.running, false);
+    const spent = await month();
+    assert.equal(spent.inputTokens, r.usage!.input - start.usage!.input, "only the rewrite is counted");
+    assert.ok(spent.usd > 0);
+    const traces = tracesOf(r);
+    assert.deepEqual(traces.filter((t) => t.warning).map((t) => t.id).sort(), ["hacked", "not_shown"]);
+    assert.match(traces.find((t) => t.id === "hacked")!.text, /^7 casino/);
+
+    // Again the same day: figures and index coverage only, no Claude call.
+    assert.equal(await refreshSearchConsole(siteRef.id, late, { ...hacked, lostPages: 3 }, [], shown.slice(0, 1)), "figures");
+    r = (await getDeepReport(late))!;
+    assert.equal(r.status, "done");
+    assert.equal(r.gsc!.lostPages, 3);
+    assert.equal(r.indexCoverage!.withoutImpressions, 69, "index coverage follows the new figures");
+
+    // Days later, but the month's budget is used up. Then with budget, while a full analysis runs.
+    await lateRef.update({ "gscRefresh.at": Date.now() - 3 * 86_400_000 });
+    await siteRef.collection("spend").doc(new Date().toISOString().slice(0, 7)).set({ usd: 14.9 });
+    assert.equal(await refreshSearchConsole(siteRef.id, late, hacked, [], shown), "figures", "over budget");
+    await siteRef.collection("spend").doc(new Date().toISOString().slice(0, 7)).set({ usd: 0 });
+    const busy = await startPaid("https://shop.test/");
+    await siteRef.update({ followUpDeepId: busy });
+    assert.equal(await refreshSearchConsole(siteRef.id, late, hacked, [], shown), "figures", "a full analysis is running");
+    await db().collection("deepReports").doc(busy).update({ status: "failed" });
+    assert.equal(await refreshSearchConsole(siteRef.id, late, hacked, [], shown), "connected");
+    for (let i = 0, s = "running"; i < 10 && s === "running"; i++) s = (await runStep(late))!.status;
+    assert.equal((await getDeepReport(late))!.status, "done");
+    assert.equal(count("plan") - plans, 2);
+  }
   // Sitemap URLs to inspect, rebuilt on the site's origin from the stored keys.
   const { sitemapUrlsFor } = await import("../src/lib/deep/job");
   const toInspect = await sitemapUrlsFor(withSignals);

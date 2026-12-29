@@ -50,7 +50,7 @@ const faqs = [
   },
   {
     q: "What's in the Deep Report?",
-    a: "Up to 2,500 pages reviewed one by one, your Search Console data built into the analysis, a risk score for each spam policy, a prioritized action plan with the exact pages to fix, and a PDF export. It's a one-time payment, priced by size: one price up to 100 pages, another up to 500, a third up to 2,500. We count the pages in your sitemap before checkout (a site over 500 pages can also choose a 500-page review, starting with the pages losing clicks in Search Console), and you get a full refund if we can't analyze your site.",
+    a: "Up to 2,500 pages reviewed one by one, your Search Console data built into the analysis, a risk score for each spam policy, a prioritized action plan with the exact pages to fix, and a PDF export. We also check your domain's past and publishing pace and, with Search Console, whether you lost searches for your own name, show signs of hacked pages, or have pages Google won't index. It's a one-time payment, priced by size: one price up to 100 pages, another up to 500, a third up to 2,500. We count the pages in your sitemap before checkout (a site over 500 pages can also choose a 500-page review, starting with the pages losing clicks in Search Console), and you get a full refund if we can't analyze your site.",
   },
   {
     q: "Is there an API?",
@@ -169,6 +169,7 @@ export default function Home() {
               <Perk>Estimated risk score, extrapolated from that sample</Perk>
               <Perk>Top 3 issues with example pages</Perk>
               <Perk>Search Console traffic chart around each update</Perk>
+              <Perk>Your domain&apos;s past, from the Internet Archive</Perk>
               <Perk>Results in about 30 seconds</Perk>
             </ul>
           </div>
@@ -181,6 +182,8 @@ export default function Home() {
             <ul className="mt-6 space-y-2 text-muted">
               <Perk>Up to 100, 500 or 2,500 pages analyzed one by one, depending on your site&apos;s size</Perk>
               <Perk>Search Console built in: the pages that lost clicks are added and reviewed</Perk>
+              <Perk>With Search Console, more spam traces: lost brand searches, hacked pages, pages Google won&apos;t index</Perk>
+              <Perk>Your domain&apos;s past and publishing pace checked</Perk>
               <Perk>Risk score and findings for every spam policy</Perk>
               <Perk>Prioritized action plan with the pages to fix</Perk>
               <Perk>PDF export</Perk>
@@ -260,6 +263,11 @@ const COMPARE: { label: string; quick: string; deep: string }[] = [
     label: "Pages that lost traffic",
     quick: "Not used in the score",
     deep: "Added to the crawl and reviewed first",
+  },
+  {
+    label: "Other spam traces",
+    quick: "Your domain's past",
+    deep: "Domain's past and publishing pace; with Search Console, brand searches, hacked pages and pages Google won't index",
   },
   { label: "Risk score", quick: "Extrapolated from the sample", deep: "Built from every page reviewed" },
   { label: "What you get", quick: "Top 3 issues", deep: "Prioritized action plan with the exact pages, PDF export" },

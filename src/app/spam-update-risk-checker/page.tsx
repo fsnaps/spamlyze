@@ -136,6 +136,13 @@ export default function SpamUpdateRiskCheckerPage() {
         ))}
       </div>
 
+      <P>
+        Beyond the pages, every check reads your domain&apos;s past in the Internet Archive: a domain that used to be about
+        something else may fall under the expired domain abuse policy. The Deep Report adds your publishing pace and, with
+        Search Console, three traces a spam update leaves: searches for your own name that dropped, gambling or pharma
+        searches pointing to hacked pages, and sitemap pages Google refuses to index.
+      </P>
+
       <H2>How the risk score works</H2>
       <ol className="mt-6 space-y-6">
         {HOW.map((s, i) => (

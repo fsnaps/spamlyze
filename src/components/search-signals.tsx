@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { SearchSignals, IndexCoverage } from "@/lib/gsc/signals";
 import type { DomainHistory } from "@/lib/check/domain-history";
+import { isMassPublishing, type PublishingPace } from "@/lib/deep/publishing";
 
 /**
  * Deep Report, after the traffic chart: what Search Console says beyond clicks per update.
@@ -183,22 +184,71 @@ function History({ h }: { h: Extract<DomainHistory, { status: "found" }> }) {
   );
 }
 
-export function SearchSignalsSection({ signals, coverage, history }: { signals?: SearchSignals; coverage?: IndexCoverage; history?: DomainHistory }) {
+const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+function Pace({ p }: { p: PublishingPace }) {
+  const mass = isMassPublishing(p.burst);
+  const max = Math.max(...p.monthly.map((m) => m.pages), 1);
+  const b = p.burst;
+  return (
+    <Card title="Publishing pace" tone={mass ? "bad" : "ok"}>
+      <p>
+        {mass && b
+          ? `${n(b.pages)} pages of your sitemap were published or updated between ${fmtDay(b.from)} and ${fmtDay(b.to)}, against about ${n(Math.round(b.usualPer30Days))} in a usual month before. A wave of pages on one template in a few weeks is what Google's scaled content policy looks for.`
+          : "No sudden wave of new pages in your sitemap: your publishing pace looks steady."}
+      </p>
+      <div className="flex h-16 items-end gap-0.5" role="img" aria-label="Pages published or updated per month, last 24 months">
+        {p.monthly.map((m) => (
+          <span
+            key={m.month}
+            title={`${m.month}: ${m.pages}`}
+            className="flex-1 rounded-t-sm bg-accent/60"
+            style={{ height: `${Math.max(2, (m.pages / max) * 100)}%` }}
+          />
+        ))}
+      </div>
+      <p className="flex justify-between text-xs">
+        <span>{p.monthly[0].month}</span>
+        <span>Pages per month, from your sitemap dates</span>
+        <span>{p.monthly[p.monthly.length - 1].month}</span>
+      </p>
+      {mass && b && b.sections.length > 0 && (
+        <p className="text-xs">
+          Mostly in {b.sections.slice(0, 3).map((x) => `${x.section} (${n(x.pages)})`).join(", ")}.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+export function SearchSignalsSection({
+  signals,
+  coverage,
+  history,
+  pace,
+}: {
+  signals?: SearchSignals;
+  coverage?: IndexCoverage;
+  history?: DomainHistory;
+  pace?: PublishingPace | null;
+}) {
   const past = history?.status === "found" ? history : null;
-  if (!signals && !coverage && !past) return null;
+  const steady = pace && !pace.sameDate ? pace : null;
+  if (!signals && !coverage && !past && !steady) return null;
   const suspicious = signals && (signals.suspicious.shareOfImpressions ?? 0) <= SUSPICIOUS_MAX_SHARE ? signals.suspicious : null;
   return (
     <section id="search-signals" className="mt-12 scroll-mt-16">
       <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Other spam traces</h2>
       <p className="mt-2 text-sm text-muted">
         {signals || coverage
-          ? "What your Search Console data and your domain's past say, beyond the pages we reviewed."
-          : "What your domain's past says, beyond the pages we reviewed."}
+          ? "What your Search Console data, your sitemap dates and your domain's past say, beyond the pages we reviewed."
+          : "What your sitemap dates and your domain's past say, beyond the pages we reviewed."}
       </p>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {signals?.brand && <Brand brand={signals.brand} />}
         {suspicious && <Suspicious s={suspicious} />}
         {coverage && <Coverage c={coverage} />}
+        {steady && <Pace p={steady} />}
         {past && <History h={past} />}
       </div>
     </section>

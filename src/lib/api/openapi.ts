@@ -464,6 +464,11 @@ export const openApiSpec = {
             description:
               "The homepage in the Internet Archive (read when the report starts): firstSeen, years with a capture, gaps of 2+ years with none (the domain may have lapsed), and snapshots (year, title, description, h1, lang, excerpt). Feeds the expired domain signal. Null when the archive had nothing or didn't answer.",
           },
+          publishingPace: {
+            type: ["object", "null"],
+            description:
+              "From the sitemap's lastmod dates: dated and counted URLs, sameDate (true when the CMS stamps every URL with one date: then the rest means nothing), monthly (24 months), burst (the 30 days with the most URLs: pages, share, usualPer30Days in the year before, sections, examplePaths) and last90Days. Null when the sitemap gives under 20 dates.",
+          },
           statusUrl: { type: "string", description: "GET it with your key for progress, then the results (free)." },
           reportUrl: { type: "string", description: "The report as a web page, to share with your client." },
           analysis: { type: ["object", "null"], description: "Risk score, signals and the action plan (status done only). Each action has an id that stays the same when the report is updated." },

@@ -4,6 +4,7 @@ import type { DeepAnalysis, PageVerdict } from "./analyze";
 import type { GscData, PageLoss } from "@/lib/gsc/data";
 import type { IndexCoverage } from "@/lib/gsc/signals";
 import type { DomainHistory } from "@/lib/check/domain-history";
+import type { PublishingPace } from "./publishing";
 import type { HitAnswer } from "@/lib/hit-answers";
 import type { Acquisition } from "@/lib/ads/source";
 
@@ -113,6 +114,8 @@ export type DeepReport = {
   gsc?: GscData;
   /** What the Internet Archive kept of the homepage, read at discover (reports since 2026-12-29). */
   domainHistory?: DomainHistory;
+  /** Sitemap <lastmod> dates per month and the busiest 30 days, read at discover. Null when too few dates. */
+  publishingPace?: PublishingPace | null;
   /** Sitemap pages against the pages Google showed lately (needs Search Console and a sitemap), set with the analysis. */
   indexCoverage?: IndexCoverage;
   /** Pages that lost clicks around the worst update: crawled first, cross-referenced in the plan. */

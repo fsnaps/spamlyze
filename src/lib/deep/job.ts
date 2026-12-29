@@ -9,6 +9,7 @@ import { pageKey, type GscData, type PageLoss } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { indexCoverage, pack, unpack, type GscPageRow } from "@/lib/gsc/signals";
 import { domainHistory } from "@/lib/check/domain-history";
+import { publishingPace } from "./publishing";
 import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
 import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
@@ -703,6 +704,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       sitemapChallenged: site.sitemapChallenged,
       sitemapSample: spreadSample(site.sitemapUrls, 200).map((u) => new URL(u).pathname),
       domainHistory: history,
+      publishingPace: publishingPace(site.sitemapLastmods, site.sitemapUrlCount ?? 0),
       urls,
       crawlCursor: 1,
       pagesCrawled: 1,
@@ -842,6 +844,7 @@ const PHASES: Record<DeepReport["phase"], (id: string, r: DeepReport) => Promise
       coverage,
     );
     if (r.domainHistory?.status === "found") input.domainHistory = r.domainHistory;
+    if (r.publishingPace && !r.publishingPace.sameDate) input.publishingPace = r.publishingPace;
     const memory = r.siteId ? await followedSiteMemory(r.siteId) : null;
     const { analysis, usage } = await synthesize(input, new Set(all.map((p) => p.url)), r.analysis?.actions ?? r.previousActions, memory);
     if (r.accountId) await recordApiClaudeCost(r.accountId, DEEP_MODEL(), usage, id);

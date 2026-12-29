@@ -156,6 +156,7 @@ export const MCP_TOOLS = [
       "Estimates a website's risk under Google's spam policies from a SAMPLE of about 15 pages (homepage and a few linked pages). " +
       "Takes 30 to 45 seconds and costs $0.15 from the prepaid balance (the same domain within 24 h is served from cache). " +
       "The score only covers the pages checked: read coverage.message. On a large site a low score does not mean the whole site is safe. " +
+      "domainHistory compares the domain's past in the Internet Archive with today's site. " +
       "For a page-by-page verdict on the whole site, use start_deep_report.",
     inputSchema: {
       type: "object",
@@ -174,7 +175,7 @@ export const MCP_TOOLS = [
     description:
       "Starts a Deep Report: every page of the site (up to maxPages, default 500, maximum 2,500; $12 up to 500 pages, then $2 per started 100 pages) is judged against Google's spam policies, " +
       "with a prioritised action plan. It can use the site's Google Search Console data (real clicks before and after each update, " +
-      "pages that lost traffic reviewed first): the response has searchConsole.connectUrl, a link for the site owner to open. " +
+      "pages that lost traffic reviewed first, brand searches, hacked content, pages Google doesn't show): the response has searchConsole.connectUrl, a link for the site owner to open. " +
       'With searchConsole "wait", the report only starts once the owner connects Search Console (up to 72 h, then it runs without it, ' +
       'or with onSearchConsoleTimeout "cancel" the $12 go back to the balance). Without it, the report starts now and the link adds the data later, for free. ' +
       "Costs $12 from the prepaid balance, credited back if the report fails. Returns at once with an id; the report takes 5 to 30 minutes once started. " +
@@ -207,7 +208,10 @@ export const MCP_TOOLS = [
       "Always pass coverage.message on to the user: when the site has more pages than maxPages, only part of it was analysed. " +
       "status waiting_for_search_console means it starts when the owner opens searchConsole.connectUrl. " +
       "With Search Console connected, searchConsole.updates compares each recent spam and core update: clicks, impressions, CTR (in %) and " +
-      "average position in the 28 days before vs after (changePct in %), a verdict, and the pages and queries that lost the most clicks.",
+      "average position in the 28 days before vs after (changePct in %), a verdict, and the pages and queries that lost the most clicks. " +
+      "It also gives searchConsole.brand (searches for the site's own name), suspiciousQueries (traces of hacked content), indexCoverage and " +
+      "notShownInspected (sitemap pages Google doesn't show, and its index status for a sample). " +
+      "With or without Search Console: domainHistory (the domain's past in the Internet Archive) and publishingPace (pages published per month).",
     inputSchema: {
       type: "object",
       properties: {

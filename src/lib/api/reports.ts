@@ -137,6 +137,8 @@ export async function serializeReport(id: string, r: DeepReport, withPages: bool
     searchConsole: serializeSearchConsole(id, r),
     /** The homepage in the Internet Archive: first capture, years, multi-year gaps, a few old titles. */
     domainHistory: r.domainHistory?.status === "found" ? r.domainHistory : null,
+    /** Sitemap <lastmod> dates: pages per month and the busiest 30 days. Null when the sitemap gives too few dates. */
+    publishingPace: r.publishingPace ?? null,
     /** GET this (with your key) for progress, then the results. Free. */
     statusUrl: `${site.url}/v1/reports/${id}`,
     reportUrl: `${site.url}/deep/${id}`,

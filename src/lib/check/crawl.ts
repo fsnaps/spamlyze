@@ -143,7 +143,7 @@ export async function readSitemaps(
   candidates: string[],
   origin: string,
   limits: SitemapLimits = QUICK_LIMITS,
-): Promise<{ urls: string[]; count: number; status: SitemapStatus; errors: string[]; challenged: boolean }> {
+): Promise<{ urls: string[]; count: number; status: SitemapStatus; errors: string[]; challenged: boolean; lastmods: Map<string, string> }> {
   const errors: string[] = [];
   let challenged = false;
   let found = false;
@@ -158,6 +158,8 @@ export async function readSitemaps(
   const order: Item[] = [...queue];
   let fetched = 0;
   const seen = new Set<string>();
+  // <lastmod> of every URL counted (not only the ones kept): the Deep Report reads the publishing pace from it.
+  const lastmods = new Map<string, string>();
 
   const read = async (sm: Item) => {
     try {
@@ -199,6 +201,15 @@ export async function readSitemaps(
           } catch {}
         }
         sm.urls = [...mine];
+        for (const m of res.body.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+          const lm = m[1].match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1];
+          const loc = locs(m[1])[0];
+          if (!lm || !loc) continue;
+          try {
+            const x = new URL(loc);
+            if (sameSite(x, origin)) lastmods.set(onOrigin(x, origin), lm);
+          } catch {}
+        }
         if (entries.length > 0 && mine.size === 0) errors.push(`${sm.url}: no URL on this site`);
       }
     } catch (err) {
@@ -223,7 +234,7 @@ export async function readSitemaps(
   const all = [...new Set(order.flatMap((sm) => sm.urls))];
   const urls = all.length <= limits.maxUrls ? all : [...new Set(fairShare(order.map((sm) => sm.urls), limits.maxUrls).flat())];
   const status: SitemapStatus = found && urls.length > 0 ? "found" : found || existed ? "unreadable" : "none";
-  return { urls, count: all.length, status, errors, challenged };
+  return { urls, count: all.length, status, errors, challenged, lastmods };
 }
 
 /** Keeps at most `max` items across lists, the same share for each (a small list keeps all of its items), in order. */
@@ -342,6 +353,8 @@ export type SiteDiscovery = {
   sitemapErrors: string[];
   /** A sitemap answered with an anti-bot challenge page. */
   sitemapChallenged: boolean;
+  /** <lastmod> by sitemap URL, when the sitemap gives one. */
+  sitemapLastmods?: Map<string, string>;
   /** Crawlable URLs other than the homepage: sitemap URLs, plus homepage links (all of them when there is no sitemap). */
   pool: string[];
 };
@@ -366,7 +379,7 @@ export async function discoverSite(start: URL, limits: SitemapLimits = QUICK_LIM
 
   const homepage = extract(home.url, home.status, home.body, origin);
   if (robotsBlocked) {
-    return { origin, homepage, robotsBlocked, sitemapUrlCount: null, sitemapUrls: [], sitemapStatus: "none", sitemapErrors: [], sitemapChallenged: false, pool: [] };
+    return { origin, homepage, robotsBlocked, sitemapUrlCount: null, sitemapUrls: [], sitemapStatus: "none", sitemapErrors: [], sitemapChallenged: false, sitemapLastmods: new Map(), pool: [] };
   }
 
   const sitemaps = await readSitemaps(
@@ -392,6 +405,7 @@ export async function discoverSite(start: URL, limits: SitemapLimits = QUICK_LIM
     robotsBlocked,
     sitemapUrlCount: sitemaps.status === "found" ? sitemaps.count : sitemaps.status === "none" ? null : 0,
     sitemapUrls: sitemaps.urls,
+    sitemapLastmods: sitemaps.lastmods,
     sitemapStatus: sitemaps.status,
     sitemapErrors: sitemaps.errors.slice(0, 10),
     sitemapChallenged: sitemaps.challenged,

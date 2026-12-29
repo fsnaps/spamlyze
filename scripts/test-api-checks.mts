@@ -41,6 +41,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
       riskLevel: "low",
       summary: "The sampled pages look like a normal site.",
       signals: [{ id: "scaled_content", level: "low", score: 22, finding: "Varied pages.", exampleUrls: [] }],
+      domainHistory: { verdict: "no_history", note: "" },
       topIssues: [{ title: "Add authors", why: "Trust.", fix: "Add bylines.", exampleUrls: [] }],
     };
     return Response.json({

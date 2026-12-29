@@ -245,7 +245,7 @@ export function fairShare<T>(lists: T[][], max: number): T[][] {
 
 // --- HTML extraction ---------------------------------------------------------
 
-function extract(url: string, status: number, html: string, origin: string): PageData {
+export function extract(url: string, status: number, html: string, origin: string): PageData {
   const $ = loadHtml(html);
   const host = new URL(origin).hostname.replace(/^www\./, "");
   let internalLinks = 0;

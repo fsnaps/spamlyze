@@ -384,6 +384,12 @@ export const openApiSpec = {
           },
           signals: { type: "array", items: ref("Signal") },
           topIssues: { type: "array", items: { type: "object", properties: { title: { type: "string" }, why: { type: "string" }, fix: { type: "string" }, exampleUrls: { type: "array", items: { type: "string" } } } } },
+          domainHistory: {
+            type: ["object", "null"],
+            description:
+              "The domain's past in the Internet Archive against today's homepage: verdict same_site, different_topic, lapsed (years with no capture, then a different site) or no_history, and a one-sentence note. Null for checks run before 2026-12-29.",
+            properties: { verdict: { type: "string", enum: ["same_site", "different_topic", "lapsed", "no_history"] }, note: { type: "string" } },
+          },
           metrics: { type: "object" },
           reportUrl: { type: "string" },
           cached: { type: "boolean" },
@@ -452,6 +458,11 @@ export const openApiSpec = {
                   "Sitemap against the pages Google showed over the last 90 days: sitemapPages, withoutImpressions (and its share, by section, with examples), outsideSitemap (pages with impressions missing from the sitemap, top 15 and by section; null when the sitemap was too large to read whole). approximate: true when the site had over 10,000 pages with impressions. Set when the analysis is done; null without Search Console or a sitemap.",
               },
             },
+          },
+          domainHistory: {
+            type: ["object", "null"],
+            description:
+              "The homepage in the Internet Archive (read when the report starts): firstSeen, years with a capture, gaps of 2+ years with none (the domain may have lapsed), and snapshots (year, title, description, h1, lang, excerpt). Feeds the expired domain signal. Null when the archive had nothing or didn't answer.",
           },
           statusUrl: { type: "string", description: "GET it with your key for progress, then the results (free)." },
           reportUrl: { type: "string", description: "The report as a web page, to share with your client." },

@@ -5,6 +5,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
 import { analyze, type Analysis } from "./analyze";
 import { crawl } from "./crawl";
+import { domainHistory, type DomainHistory } from "./domain-history";
 import { computeMetrics, type Metrics } from "./metrics";
 import { cachedCheck, takeQuota } from "./guard";
 import { priorSiteCheck } from "./history";
@@ -25,7 +26,11 @@ export type StoredCheck = {
   model: string;
   source?: "site" | "api";
   accountId?: string;
+  /** What the Internet Archive kept of the homepage (since 2026-12-29). */
+  domainHistory?: DomainHistory;
 };
+
+const HISTORY_BUDGET_MS = 15_000;
 
 export const domainOf = (url: URL) => url.hostname.toLowerCase().replace(/^www\./, "");
 
@@ -51,9 +56,10 @@ export async function runQuickCheck(url: URL, ip: string): Promise<{ id: string;
  */
 export async function executeQuickCheck(url: URL, api?: { accountId: string }): Promise<string> {
   const domain = domainOf(url);
-  const result = await crawl(url);
+  // The domain's past (Wayback Machine) is read while the site is crawled: no extra wait.
+  const [result, history] = await Promise.all([crawl(url), domainHistory(domain, HISTORY_BUDGET_MS)]);
   const metrics = computeMetrics(result);
-  const ai = result.robotsBlocked ? null : await analyze(result, metrics);
+  const ai = result.robotsBlocked ? null : await analyze(result, metrics, history);
 
   const id = randomBytes(9).toString("base64url");
   await db()
@@ -69,6 +75,7 @@ export async function executeQuickCheck(url: URL, api?: { accountId: string }): 
       analysis: ai?.analysis ?? null,
       model: ai?.model ?? "",
       usage: ai?.usage ?? null,
+      domainHistory: history,
       source: api ? "api" : "site",
       ...(api ? { accountId: api.accountId } : {}),
     });

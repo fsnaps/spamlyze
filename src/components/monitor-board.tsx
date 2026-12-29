@@ -55,7 +55,7 @@ export function MonitorBoard({
   lossNote?: string;
   /** Sample board on the /monitoring page: ticks are shown but never saved. */
   demo?: boolean;
-  /** "Other spam traces" and the Search Console data they come from, above the plan. */
+  /** "Other spam traces" and the Search Console data they come from, right after the plan. */
   traces?: ReactNode;
 }) {
   const [marks, setMarks] = useState(initial);
@@ -150,8 +150,6 @@ export function MonitorBoard({
         </p>
       )}
 
-      {traces}
-
       <section id="action-plan" className="mt-5 scroll-mt-4">
         <h2 className="text-xl font-semibold tracking-tight">Action plan</h2>
         <ActionPanes rows={rows} />
@@ -159,6 +157,8 @@ export function MonitorBoard({
           <PrioritySections rows={rows} row={(r) => <ActionRow key={r.action.id} {...r} />} />
         </div>
       </section>
+
+      {traces}
 
       {otherPages.length > 0 && (
         <section id="pages" className="mt-10 scroll-mt-4">

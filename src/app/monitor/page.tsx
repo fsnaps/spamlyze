@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
+import { ReferralLine } from "@/components/referral-line";
 import { AddSiteForm } from "@/components/add-site-form";
 import { Badge } from "@/components/deep-report-parts";
 import { DeepRunner } from "@/components/deep-runner";
@@ -109,6 +110,7 @@ async function Monitor({ searchParams }: { searchParams: PageProps<"/monitor">["
           Connect it in 2 minutes
         </Link>
       </p>
+      <ReferralLine />
     </>
   );
 }

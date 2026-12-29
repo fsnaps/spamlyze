@@ -1,4 +1,6 @@
 import "server-only";
+import { introduce, recordPurchase } from "@/lib/referrals/program";
+import { referralBlock } from "@/lib/referrals/emails";
 import { randomBytes } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase-admin";
@@ -293,7 +295,8 @@ export const siteGscWaitMs = () => {
 export async function confirmPayment(id: string, sessionId: string): Promise<boolean> {
   const session = await stripe().checkout.sessions.retrieve(sessionId);
   if (session.metadata?.deepId !== id || session.payment_status !== "paid") return false;
-  const email = session.customer_details?.email ?? null;
+  // Lowercase like the sign-in emails, so one customer is one address everywhere.
+  const email = session.customer_details?.email?.trim().toLowerCase() ?? null;
   const waitMs = siteGscWaitMs();
   const started = await db().runTransaction(async (tx) => {
     const ref = reports().doc(id);
@@ -316,6 +319,8 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       fromAds: snap.get("acquisition") === AD_SOURCE,
     };
   });
+  // Not only for the call that started the job: if recording failed once, the webhook tries again.
+  await recordPurchase(session, "deep", id, session.metadata.domain?.toLowerCase().replace(/^www\./, "") ?? null);
   // Only the call that started the job sends the email.
   if (started) {
     const amount = session.amount_total ?? 0;
@@ -577,9 +582,14 @@ export async function runStep(id: string): Promise<DeepReport | null> {
       const remind =
         report.email && !report.siteId && upsell && !upsell.subscribed && analysis && patch.robotsBlocked !== true &&
         analysis.riskScore >= monitoringReminderMinScore();
+      // Bought on the site and delivered: the moment to tell the buyer they can refer a friend.
+      const referrer =
+        report.email && report.stripeSessionId && !report.siteId && !report.accountId && !report.test && patch.robotsBlocked !== true
+          ? await introduce(report.email, "deep")
+          : null;
       await Promise.all([
         // Follow-ups: nothing is sent to the customer automatically.
-        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell) : null,
+        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell, referralBlock(referrer)) : null,
         remind
           ? scheduleMonitoringReminder(report.email!, id, report.domain, analysis.riskScore, analysis.riskLevel, upsell)
               .then((messageId) => (messageId ? ref.update({ monitoringReminderId: messageId }) : null))

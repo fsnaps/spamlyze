@@ -101,6 +101,39 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Referral program (/r/{code}, /referrals, /admin/referrals). "false" stops new links, discounts, rewards
+  # and emails; needs a new build (the terms section). Percentages: friend's first purchase, then the
+  # 2nd and 3rd rewards. The Stripe coupons are created by the app. A friend counts after this many days.
+  - variable: REFERRALS_ENABLED
+    value: "true"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: REFERRAL_FRIEND_PERCENT_OFF
+    value: "20"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: REFERRAL_SECOND_PERCENT_OFF
+    value: "30"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: REFERRAL_THIRD_PERCENT_OFF
+    value: "50"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: REFERRAL_CONFIRM_DAYS
+    value: "7"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: REFERRAL_CONFIRM_DAYS_MONITORING
+    value: "15"
+    availability:
+      - BUILD
+      - RUNTIME
   # Monitoring subscription. "false" hides it (pages 404, no checkout, no terms section); needs a new build.
   - variable: MONITORING_ENABLED
     value: "true"

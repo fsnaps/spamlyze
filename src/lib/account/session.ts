@@ -11,7 +11,7 @@ export const ACCOUNT_SESSION_DAYS = 14;
 /** Page to return to after sign-in (the Monitoring pages), when not /account. */
 export const ACCOUNT_NEXT = "sl_account_next";
 export const safeNext = (v: string | null | undefined) =>
-  v && /^\/(monitoring\/subscribe|monitor|dashboard)(\?[A-Za-z0-9=&_-]{0,80})?$/.test(v) ? v : null;
+  v && /^\/(monitoring\/subscribe|monitor|dashboard|referrals)(\?[A-Za-z0-9=&_-]{0,80})?$/.test(v) ? v : null;
 export const accountRedirect = () => `${site.url}/api/account/callback`;
 
 const key = () => `account-session:${process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? ""}`;

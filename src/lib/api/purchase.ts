@@ -6,6 +6,7 @@ import { stripe } from "@/lib/stripe";
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { notifyAdmin } from "@/lib/notify";
+import { inviteOnce } from "@/lib/referrals/program";
 
 // Buying prepaid API credits. A Stripe Checkout session is created per account; the credits are
 // added when payment is confirmed (by the webhook, with the success redirect as a backup).
@@ -117,7 +118,8 @@ export async function fulfillCreditPurchase(session: {
     const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     if (pi) await saveCard(accountId, pi);
     await accounts().doc(accountId).update({ lowBalanceAlertedAt: null });
-    const name = (await accounts().doc(accountId).get()).get("name") ?? accountId;
+    const account = await accounts().doc(accountId).get();
+    const name = account.get("name") ?? accountId;
     await Promise.all([
       track({ apiCreditsPurchasedCents: cents, revenueCents: pack.priceCents }),
       notifyAdmin(
@@ -126,6 +128,8 @@ export async function fulfillCreditPurchase(session: {
         [`Account: ${name} (${accountId})`, `Pack: ${pack.label}`, `Credited: $${(cents / 100).toFixed(2)}`],
         `${site.url}/admin/api`,
       ),
+      // Credits have no email of their own from us: this one presents the referral program, once.
+      account.get("email") ? inviteOnce(account.get("email") as string, "api") : null,
     ]);
   }
   return { handled: true, newlyCredited: !res.replayed, cents };

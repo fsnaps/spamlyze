@@ -150,6 +150,13 @@ export default function PrivacyPage() {
           and advertising cookies. Your choice is stored in your browser. Apart from this, we only use
           what&apos;s needed to run the site.
         </p>
+        <p>
+          If you open a customer&apos;s referral link, a <code>sl_ref</code> cookie remembers that link for up to 60 days,
+          to apply your discount. After a purchase, <code>sl_bought</code> notes for a year that this browser belongs to a
+          customer. If you buy through a referral link, we keep the link between the two purchases, and compare the
+          payment cards through an identifier provided by Stripe, to prevent abuse. The person who referred you only sees
+          that a purchase was made, never your name, email or site.
+        </p>
 
         <h2>Changes</h2>
         <p>

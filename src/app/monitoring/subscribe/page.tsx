@@ -8,6 +8,7 @@ import { fulfillFromRedirect, monitoringEnabled, offerFromDeep } from "@/lib/mon
 import { monitoringPlans } from "@/lib/monitoring/plans";
 import { isLive, sitesFor, subscriptionsFor } from "@/lib/monitoring/store";
 import { ManageBillingButton, SubscribeForm } from "./forms";
+import { visitorDiscount } from "@/lib/referrals/visitor";
 import { PurchaseTracker } from "@/components/purchase-tracker";
 
 // Subscribe to Monitoring, and manage billing once subscribed. Hidden (404) until
@@ -101,6 +102,7 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
   }
 
   const offer = deepParam ? await offerFromDeep(deepParam) : null;
+  const referral = offer ? null : await visitorDiscount(null, email);
   return (
     <div>
       <h1 className="text-3xl font-semibold tracking-tight">Monitoring</h1>
@@ -115,7 +117,7 @@ async function Subscribe({ searchParams }: { searchParams: PageProps<"/monitorin
         </Link>
       </p>
       {typeof params.canceled === "string" && <p className="mt-3 text-sm text-muted">Payment canceled. You can try again below.</p>}
-      <SubscribeForm plans={monitoringPlans()} initialPlan={planParam ?? undefined} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? 0} />
+      <SubscribeForm plans={monitoringPlans()} initialPlan={planParam ?? undefined} fromDeepId={offer?.deepId ?? null} percentOff={offer?.percentOff ?? referral?.percentOff ?? 0} />
     </div>
   );
 }

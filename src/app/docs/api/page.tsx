@@ -208,7 +208,9 @@ print(check["riskScore"], check["coverage"]["message"])`}</Code>
       <P>
         A Quick Check only sees a sample. Always read <C>coverage.scoreScope</C>: when it is <C>sample</C>, the score describes the pages
         checked, not the whole site, and <C>headline</C> gives a sentence to show instead of the bare number. Show{" "}
-        <C>coverage.message</C> to your users next to the score.
+        <C>coverage.message</C> to your users next to the score. <C>coverage.confidence</C> says how far to trust it:{" "}
+        <C>low</C> (151 to 500 pages) means the score may be wrong for the rest of the site, and <C>none</C> (over 500 pages, with{" "}
+        <C>conclusive</C> false) means too little was checked to rate the site at all: show what the pages showed, not the score.
       </P>
 
       <H2 id="endpoints">Endpoints</H2>

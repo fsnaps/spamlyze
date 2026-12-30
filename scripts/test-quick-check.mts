@@ -105,12 +105,12 @@ assert.equal(new Set(small.pages.map((p) => p.url)).size, small.pages.length, "a
 assert.equal(sm.pagesAnalyzed, 13, "homepage + 11 sitemap pages + /extra");
 assert.equal(sm.knownPageCount, 13);
 assert.equal(sm.coversWholeSite, true);
-assert.deepEqual(coverage(sm.pagesAnalyzed, sm), { total: 13, share: 100, unseen: 0, complete: true });
+assert.deepEqual(coverage(sm.pagesAnalyzed, sm), { total: 13, share: 100, percent: "100%", unseen: 0, complete: true, confidence: "whole" });
 
 // One-page site: no sitemap, no other page, so the whole site was checked.
 const one = computeMetrics(await crawl(new URL("https://one.test/")));
 assert.equal(one.pagesAnalyzed, 1);
-assert.deepEqual(coverage(one.pagesAnalyzed, one), { total: 1, share: 100, unseen: 0, complete: true });
+assert.deepEqual(coverage(one.pagesAnalyzed, one), { total: 1, share: 100, percent: "100%", unseen: 0, complete: true, confidence: "whole" });
 
 // Large site: the sample is partial and the total comes from the sitemap.
 const big = coverage(m.pagesAnalyzed, m);
@@ -118,7 +118,7 @@ assert.equal(big.complete, false);
 assert.equal(big.total, 41, "41 sitemap URLs (one disallowed by robots) + homepage link + homepage");
 
 // Checks stored before knownPageCount: "13 of 12" becomes a whole-site check, never total < sampled.
-assert.deepEqual(coverage(13, { sitemapUrlCount: 11 }), { total: 13, share: 100, unseen: 0, complete: true });
+assert.deepEqual(coverage(13, { sitemapUrlCount: 11 }), { total: 13, share: 100, percent: "100%", unseen: 0, complete: true, confidence: "whole" });
 assert.equal(coverage(15, { sitemapUrlCount: 300 }).unseen, 286);
 assert.equal(coverage(5, { sitemapUrlCount: 0 }).total, null, "an unreadable sitemap says nothing about size");
 assert.equal(coverage(5, { sitemapUrlCount: null }).total, null);

@@ -71,6 +71,7 @@ Rules:
 - Say what in the data supports each score (counts, shares, URL patterns). Write each finding before deciding its score.
 - The overall risk is driven by the worst signal: the summary leads with it, and doesn't call the site "low risk" when a signal is 30 or more.
 - A sample of 15 pages cannot prove anything: phrase findings as estimates ("the sampled pages suggest..."), but score what the sample and the sitemap show.
+- When the site has far more pages than the crawl (metrics.knownPageCount or metrics.sitemapUrlCount well above the pages crawled), the summary describes what the sampled pages show and never concludes on the whole site: no "overall exposure is low", "the site is safe" or "low risk overall". Name the page types or URL patterns worth checking across the rest of the site.
 - When metrics.coversWholeSite is true, the crawl holds every page we found (a small or one-page site): say "the pages" or "your site", not "the sampled pages", and don't suggest checking more pages.
 - Use "unknown" for a signal when the sample gives no basis to judge it.
 - Only cite URLs that appear in the input. Never invent numbers or URLs.

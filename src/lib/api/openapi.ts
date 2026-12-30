@@ -378,7 +378,15 @@ export const openApiSpec = {
               pagesNotChecked: { type: ["integer", "null"] },
               percent: { type: ["number", "null"] },
               complete: { type: "boolean" },
+              percentLabel: { type: ["string", "null"], description: "The share as text, e.g. \"0.4%\" (percent is rounded to a whole number, at least 1)." },
               scoreScope: { type: "string", enum: ["whole_site", "sample"] },
+              confidence: {
+                type: "string",
+                enum: ["whole", "sample", "low", "none"],
+                description:
+                  "whole: every page checked. sample: up to 150 pages or size unknown. low: 151-500 pages, the sample score may be wrong for the rest. none: over 500 pages, too little checked to rate the site.",
+              },
+              conclusive: { type: "boolean", description: "False when confidence is none: don't present riskScore as a verdict on the site." },
               message: { type: "string" },
             },
           },

@@ -282,6 +282,22 @@ function CoverageMeter({ sampled, c }: { sampled: number; c: Coverage }) {
   );
 }
 
+/** In place of the score when too little of the site was checked to rate it. */
+function UnknownRing() {
+  return (
+    <div className="relative mx-auto size-32 sm:size-40">
+      <svg viewBox="0 0 120 120" className="size-full" aria-hidden>
+        <circle cx="60" cy="60" r="52" fill="none" stroke="var(--line)" strokeWidth="9" strokeDasharray="6 7" />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center">
+        <span className="text-5xl font-semibold text-muted" aria-label="No score: too few pages checked">
+          ?
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** Next to the score: how much of the site the estimate is based on. */
 function CoverageNote({ sampled, c, lowScore }: { sampled: number; c: Coverage; lowScore: boolean }) {
   if (c.complete && c.total !== null) return <WholeSiteNote total={c.total} />;
@@ -294,7 +310,7 @@ function CoverageNote({ sampled, c, lowScore }: { sampled: number; c: Coverage; 
         <div className="min-w-0 flex-1">
           <p className="font-semibold">
             {c.total
-              ? `Based on ${sampled} of ${fmt(c.total)} pages (${c.share}% of your site)`
+              ? `Based on ${sampled} of ${fmt(c.total)} pages (${c.percent} of your site)`
               : `Based on ${sampled} ${pagesWord(sampled)} only`}
           </p>
           {c.share !== null && (
@@ -384,7 +400,8 @@ async function Report({
       ? `Get the Deep Report (${deepPrice}, ${pricing.promo.label} -${pricing.promo.percentOff}%)`
       : `Get the Deep Report (${deepPrice})`;
   /** "Recommended for your 1,201 pages: up to 2,500 pages, $59." Only when there's a size to choose. */
-  const sizePages = sitemapCount ? sitemapCount + 1 : null;
+  // Same count as the rest of the page (pages found, not only the sitemap), so the two never disagree.
+  const sizePages = sitemapCount ? Math.max(sitemapCount + 1, coverage(check.pagesAnalyzed, check.metrics).total ?? 0) : null;
   const recommendedLine =
     tier !== "small" && sizePages !== null
       ? `Recommended for your ${fmt(sizePages)} pages: up to ${fmt(tierMaxPages(tier))} pages, ${recommendedPrice}.`
@@ -417,7 +434,9 @@ async function Report({
       replies={{
         yes: (
           <>
-            <span className="font-semibold text-foreground">Then don&apos;t go by this score.</span>{" "}
+            <span className="font-semibold text-foreground">
+              {head.showScore ? "Then don't go by this score." : "Then look at your traffic, not this sample."}
+            </span>{" "}
             {head.scoreIsVerdict
               ? "This check saw your pages, not your traffic."
               : `This check saw ${sampled} ${pagesWord(sampled)}, and the pages that lost traffic may not be among them.`}{" "}
@@ -453,7 +472,7 @@ async function Report({
         Quick Check ·{" "}
         {whole
           ? `${c.total === 1 ? "1 page" : `all ${fmt(c.total!)} pages`} checked`
-          : `${sampled}${c.total ? ` of ${fmt(c.total)}` : ""} ${pagesWord(c.total ?? sampled)} sampled`}{" "}
+          : `${sampled}${c.total ? ` of ${fmt(c.total)}` : ""} ${pagesWord(c.total ?? sampled)} sampled${c.percent ? ` (${c.percent})` : ""}`}{" "}
         · {date}
       </p>
       <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{check.domain}</h1>
@@ -499,45 +518,94 @@ async function Report({
                 <div className="w-32 text-center sm:w-40">
                   <CoverageMeter sampled={sampled} c={c} />
                   <p className="mt-1 text-sm text-muted">pages checked</p>
-                  {c.share !== null && (
+                  {c.percent !== null && (
                     <p className="mt-1 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                      {c.share}% of your site
+                      {c.percent} of your site
                     </p>
                   )}
                 </div>
                 <div className="w-32 text-center sm:w-40">
-                  <ScoreGauge score={a.riskScore} level={a.riskLevel} small />
-                  <p className="mt-1 text-sm text-muted">sample score</p>
-                  <p className="mt-1 text-xs tabular-nums text-muted">
-                    rough range {range.low}–{range.high}
-                  </p>
-                  <div className="mt-2">
-                    <LevelBadge level={a.riskLevel} />
-                  </div>
+                  {head.showScore ? (
+                    <>
+                      <ScoreGauge score={a.riskScore} level={head.scoreWarning ? "uncertain" : a.riskLevel} small />
+                      <p className="mt-1 text-sm text-muted">sample score</p>
+                      <p className="mt-1 text-xs tabular-nums text-muted">
+                        rough range {range.low}–{range.high}
+                      </p>
+                      <div className="mt-2">
+                        {head.scoreWarning ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                            ⚠ May be wrong
+                          </span>
+                        ) : (
+                          <LevelBadge level={a.riskLevel} />
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <UnknownRing />
+                      <p className="mt-1 text-sm text-muted">site risk</p>
+                      <p className="mt-1 text-xs text-muted">too few pages to score</p>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="sl-fade-up min-w-0 flex-1 [animation-delay:300ms]">
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                  Partial check
+                  {head.showScore ? "Partial check" : "Too little checked to conclude"}
                 </p>
                 <h2 className="mt-1 text-2xl font-semibold leading-snug tracking-tight">{head.title}</h2>
                 <p className="mt-2 font-medium text-amber-800 dark:text-amber-200">
                   {head.detail}{" "}
-                  <a href="#deep-report" className="whitespace-nowrap font-semibold underline underline-offset-4 print:hidden">
-                    Check every page
-                  </a>
+                  {head.showScore && (
+                    <a href="#deep-report" className="whitespace-nowrap font-semibold underline underline-offset-4 print:hidden">
+                      Check every page
+                    </a>
+                  )}
                 </p>
-                <p className="mt-4 leading-relaxed">{humanize(a.summary)}</p>
-                <ScoreReason analysis={a} />
-                <p className="mt-3 text-sm leading-relaxed text-muted">
-                  {flagged > 0
-                    ? `The sample score rates the ${sampled} ${pagesWord(sampled)} we saw, not your whole site.`
-                    : "A low sample score only means these pages look clean. It isn't a verdict on your whole site."}
-                </p>
-                {benchmark && (
-                  <div className="mt-4">
-                    <RiskRank benchmark={benchmark} score={a.riskScore} title="Sample score compared with other sites" />
+                {head.scoreWarning && (
+                  <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+                    <span aria-hidden>⚠</span>
+                    <p>
+                      <span className="font-semibold">{head.scoreWarning}</span> It rates the {sampled} {pagesWord(sampled)} we saw.
+                      A problem repeated on pages we didn&apos;t see wouldn&apos;t show in it.
+                    </p>
                   </div>
+                )}
+                {head.showScore ? (
+                  <>
+                    <p className="mt-4 leading-relaxed">{humanize(a.summary)}</p>
+                    <ScoreReason analysis={a} />
+                    {!head.scoreWarning && (
+                      <p className="mt-3 text-sm leading-relaxed text-muted">
+                        {flagged > 0
+                          ? `The sample score rates the ${sampled} ${pagesWord(sampled)} we saw, not your whole site.`
+                          : "A low sample score only means these pages look clean. It isn't a verdict on your whole site."}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="mt-5 rounded-xl border border-line p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        What the {sampled} {pagesWord(sampled)} showed
+                      </p>
+                      <p className="mt-2 leading-relaxed">{humanize(a.summary)}</p>
+                      <p className="mt-3 text-sm tabular-nums text-muted">
+                        Sample score: {a.riskScore}/100, from these {sampled} {pagesWord(sampled)} only.
+                      </p>
+                    </div>
+                    <a
+                      href="#deep-report"
+                      className="mt-5 inline-flex items-center justify-center rounded-xl bg-accent px-5 py-2.5 font-semibold text-white transition hover:bg-accent-strong print:hidden"
+                    >
+                      {/* The Deep Report has a page limit: never promise more than it reviews. */}
+                      {(c.total ?? 0) <= tierMaxPages(tier)
+                        ? `Check the other ${fmt(c.unseen)} pages ↓`
+                        : `Check up to ${fmt(tierMaxPages(tier))} pages ↓`}
+                    </a>
+                  </>
                 )}
               </div>
             </section>

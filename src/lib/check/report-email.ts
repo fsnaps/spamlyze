@@ -71,7 +71,7 @@ function coverageBox(check: StoredCheck) {
 </div>`;
   }
   const head = c.total
-    ? `Based on ${check.pagesAnalyzed} of ${n(c.total)} pages (${c.share}% of your site)`
+    ? `Based on ${check.pagesAnalyzed} of ${n(c.total)} pages (${c.percent} of your site)`
     : `Based on ${check.pagesAnalyzed} ${pagesWord(check.pagesAnalyzed)} only`;
   const rest = c.total
     ? `The other ${n(c.unseen)} ${c.unseen === 1 ? "page wasn't" : "pages weren't"} checked, including any that are losing traffic.`
@@ -145,14 +145,23 @@ function headlineHtml(check: StoredCheck, benchmark: Benchmark | null, level: (l
     return `<p style="margin:0 0 14px;font-size:15px">Estimated spam risk: <strong style="font-size:20px">${a.riskScore}/100</strong> ${level(a.riskLevel)}</p>
 ${rankBox(benchmark, a.riskScore)}${coverageBox(check)}`;
   }
-  const share = c.share !== null ? ` (${c.share}% of your site)` : "";
-  return `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:16px;margin:0 0 20px">
-<p style="margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#b45309">Partial check · ${check.pagesAnalyzed}${c.total !== null ? ` of ${n(c.total)}` : ""} pages${share}</p>
+  const share = c.percent !== null ? ` (${c.percent} of your site)` : "";
+  const label = head.showScore ? "Partial check" : "Too little checked to conclude";
+  const box = `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:16px;margin:0 0 20px">
+<p style="margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#b45309">${label} · ${check.pagesAnalyzed}${c.total !== null ? ` of ${n(c.total)}` : ""} pages${share}</p>
 <p style="margin:0 0 6px;font-size:19px;font-weight:700;color:#1c1917">${escape(head.title)}</p>
 <p style="margin:0;font-size:14px;line-height:1.5;color:#78350f">${escape(head.detail)}</p>
-</div>
-<p style="margin:0 0 16px;font-size:14px;line-height:1.5;${muted}">Sample score: <strong style="color:#1c1917">${a.riskScore}/100</strong> ${level(a.riskLevel)}, from these ${check.pagesAnalyzed} ${pagesWord(check.pagesAnalyzed)} only. It isn't a verdict on your whole site.</p>
-${rankBox(benchmark, a.riskScore).replace("of the sites analysed on Spamlyze", "of the sites analysed on Spamlyze (sample score)")}`;
+</div>`;
+  const pages = `${check.pagesAnalyzed} ${pagesWord(check.pagesAnalyzed)}`;
+  if (!head.showScore) {
+    // No level or ranking, and the sample score only as a side note: what the sample showed comes first.
+    return `${box}<p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;${muted}">What the ${pages} showed (sample score: ${a.riskScore}/100)</p>`;
+  }
+  if (head.scoreWarning) {
+    return `${box}<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#78350f">&#9888;&#65039; Sample score: <strong style="color:#1c1917">${a.riskScore}/100</strong>, from these ${pages} only. <strong>${escape(head.scoreWarning)}</strong></p>`;
+  }
+  // A ranking built on a sample reads as "safer than most sites": only whole-site scores get one.
+  return `${box}<p style="margin:0 0 16px;font-size:14px;line-height:1.5;${muted}">Sample score: <strong style="color:#1c1917">${a.riskScore}/100</strong> ${level(a.riskLevel)}, from these ${pages} only. It isn't a verdict on your whole site.</p>`;
 }
 
 /**
@@ -255,6 +264,9 @@ export function quickSubject(check: StoredCheck): string {
   const c = coverage(check.pagesAnalyzed, check.metrics);
   if (c.complete) return `Your detailed Quick Check for ${check.domain}: ${a.riskScore}/100`;
   const f = flaggedCount(check);
+  // "No major warning sign" would read as an all-clear when so little of the site was checked.
+  if (f === 0 && c.confidence === "none")
+    return `Your detailed Quick Check for ${check.domain}: ${check.pagesAnalyzed} of ${n(c.total!)} pages checked`;
   const signs = f > 0 ? `${f} warning ${f === 1 ? "sign" : "signs"}` : "no major warning sign";
   return `Your detailed Quick Check for ${check.domain}: ${signs} on ${check.pagesAnalyzed}${c.total !== null ? ` of ${n(c.total)}` : ""} pages`;
 }

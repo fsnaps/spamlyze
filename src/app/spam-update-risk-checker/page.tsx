@@ -11,7 +11,7 @@ import { CHECKER_PATH, SPAM_SIGNALS } from "@/lib/spam-signals";
 export const metadata: Metadata = {
   title: { absolute: "Free Google spam update risk checker · Spamlyze" },
   description:
-    "Is your site at risk from the next Google spam update? Free checker: we scan a sample of your pages for scaled content, thin and doorway pages, site reputation abuse and link schemes, and tell you what to fix first.",
+    "Is your site at risk from the next Google spam update? Free checker: we scan a sample of your pages for scaled content, thin and doorway pages, site reputation abuse and link schemes, and compare your Search Console traffic before and after every spam and core update.",
   alternates: { canonical: CHECKER_PATH },
 };
 
@@ -34,6 +34,14 @@ const HOW = [
   },
 ];
 
+/** Illustration only: a fictional site, laid out like the table on a real result page. */
+const EXAMPLE_UPDATES = [
+  { name: "November 2026 core update", before: 405, after: 398, change: "-2%", verdict: "No clear impact", cls: "bg-stone-500/10 text-muted" },
+  { name: "September 2026 spam update", before: 611, after: 402, change: "-34%", verdict: "Likely hit", cls: "bg-red-500/10 text-red-700 dark:text-red-300" },
+  { name: "August 2026 spam update", before: 597, after: 618, change: "+4%", verdict: "No clear impact", cls: "bg-stone-500/10 text-muted" },
+  { name: "May 2026 core update", before: 520, after: 589, change: "+13%", verdict: "Gained", cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
+];
+
 const FAQ: [string, string][] = [
   [
     "Is there an official Google spam update checker?",
@@ -48,8 +56,12 @@ const FAQ: [string, string][] = [
     "It's an estimate from 15 pages. On a small site that's most of it; on a site with thousands of pages it can miss a problem that lives in a section we didn't sample. Use it as a first read. The Deep Report reviews up to 2,500 pages one by one.",
   ],
   [
+    "Does it compare my traffic before and after each Google update?",
+    "Yes. Connect Search Console (free, read-only, optional) and we import 16 months of your clicks, then compare the 28 days before each Google spam and core update with the 28 days after it finished rolling out. Every update gets your clicks per day before and after, the change in percent and a verdict: likely hit, possible impact, no clear impact or gained. No export or spreadsheet needed.",
+  ],
+  [
     "Can it tell me if the last spam update hit my site?",
-    "Yes, if you connect Search Console (free, read-only, optional). We line up 16 months of your clicks with the dates of every Google spam and core update, so you can see whether a drop matches an update or something else.",
+    "Yes, once Google has finished rolling it out and two weeks of data have come in. Until then it gets no verdict: a drop in the middle of a rollout doesn't tell you much. Small day-to-day swings don't count as a hit: on a small site, 2.5 to 1.9 clicks a day is noise.",
   ],
   [
     "What's the difference with a spam score checker?",
@@ -80,6 +92,11 @@ export default function SpamUpdateRiskCheckerPage() {
       name: "Spamlyze spam update risk checker",
       url,
       applicationCategory: "BusinessApplication",
+      featureList: [
+        "Spam risk score from a sample of 15 pages, checked against Google's spam policies",
+        "Search Console traffic before and after every Google spam and core update",
+        "Domain history from the Internet Archive",
+      ],
       operatingSystem: "Any (web browser)",
       description: metadata.description,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -107,7 +124,8 @@ export default function SpamUpdateRiskCheckerPage() {
       <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Free Google spam update risk checker</h1>
       <p className="mt-4 text-lg leading-relaxed text-muted">
         Find out whether your site shows the patterns Google&apos;s spam updates go after. We sample 15 pages, check them
-        against Google&apos;s spam policies and give you an estimated risk score with the top 3 issues to fix.
+        against Google&apos;s spam policies and give you an estimated risk score with the top 3 issues to fix. Connect
+        Search Console and we also compare your traffic before and after every Google spam and core update.
       </p>
       <div className="mt-10">
         <QuickCheckForm />
@@ -158,17 +176,83 @@ export default function SpamUpdateRiskCheckerPage() {
         ))}
       </ol>
 
-      <H2>Already lost traffic after a spam update?</H2>
+      <H2>Your traffic before and after every Google update</H2>
+      <P>
+        Lost traffic after a spam update? Connect Search Console on your result page (free, read-only, optional) and we
+        measure your clicks before and after each Google spam and core update of the last 16 months. No export, no
+        spreadsheet, no dates to look up.
+      </P>
+      <ul className="mt-6 space-y-3 leading-7 text-muted">
+        <li className="flex gap-3">
+          <span aria-hidden className="text-accent">✓</span>
+          <span>
+            <span className="font-semibold text-foreground">Same periods for every update:</span> the 28 days before it
+            started against the 28 days after it finished rolling out, so the rollout itself doesn&apos;t blur the result.
+          </span>
+        </li>
+        <li className="flex gap-3">
+          <span aria-hidden className="text-accent">✓</span>
+          <span>
+            <span className="font-semibold text-foreground">A verdict per update:</span> likely hit, possible impact, no
+            clear impact or gained. A dip that ordinary daily swings can explain isn&apos;t called a hit.
+          </span>
+        </li>
+        <li className="flex gap-3">
+          <span aria-hidden className="text-accent">✓</span>
+          <span>
+            <span className="font-semibold text-foreground">Your daily clicks on a chart</span> with every spam update
+            shaded red and every core update grey, so you see which one a drop lines up with.
+          </span>
+        </li>
+      </ul>
+
+      <figure className="mt-8">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="px-3 py-3 font-medium">Update</th>
+                <th className="px-2 py-3 text-right font-medium sm:px-3">
+                  Clicks/day
+                  <br className="sm:hidden" /> before
+                </th>
+                <th className="px-2 py-3 text-right font-medium sm:px-3">After</th>
+                <th className="px-2 py-3 text-right font-medium sm:px-3">Change</th>
+                <th className="hidden px-3 py-3 font-medium sm:table-cell">Verdict</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {EXAMPLE_UPDATES.map((u) => (
+                <tr key={u.name}>
+                  <td className="px-3 py-3">
+                    {u.name}
+                    <span className={`mt-1.5 block w-fit whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold sm:hidden ${u.cls}`}>
+                      {u.verdict}
+                    </span>
+                  </td>
+                  <td className="px-2 py-3 text-right tabular-nums sm:px-3">{u.before}</td>
+                  <td className="px-2 py-3 text-right tabular-nums sm:px-3">{u.after}</td>
+                  <td className="px-2 py-3 text-right tabular-nums sm:px-3">{u.change}</td>
+                  <td className="hidden px-3 py-3 sm:table-cell">
+                    <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${u.cls}`}>{u.verdict}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <figcaption className="mt-2 text-sm text-muted">Example with a fictional site. Your result page shows your own numbers.</figcaption>
+      </figure>
+
       <P>
         A drop that lines up with a spam update isn&apos;t proof the update caused it: core updates, seasonality and
-        tracking changes often land in the same weeks. Connect Search Console on your result page and we compare your
-        clicks before and after each update. The{" "}
+        tracking changes often land in the same weeks, so we flag updates that overlap. The{" "}
         <A href={UPDATES_PATH}>Google spam update tracker</A> lists the dates and rollout length of every spam and core
-        update, with the periods to compare in Search Console.
+        update.
       </P>
       <P>
-        To know which pages to fix, the <A href="/#deep-report">Deep Report</A> reviews up to 2,500 pages one by one,
-        starts with the pages that lost clicks, and gives you a page-by-page action plan.
+        To know which pages to fix, the <A href="/#deep-report">Deep Report</A> lists the pages that lost the most clicks
+        after the worst update, reviews them first among up to 2,500 pages, and gives you a page-by-page action plan.
       </P>
 
       <H2>Questions</H2>

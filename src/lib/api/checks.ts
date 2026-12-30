@@ -60,10 +60,15 @@ export function serializeCoverage(c: StoredCheck) {
       pagesNotChecked: cov.total === null ? null : cov.unseen,
       percent: cov.complete ? 100 : cov.share,
       complete: cov.complete,
+      percentLabel: cov.complete ? "100%" : cov.percent,
       scoreScope: head.scoreIsVerdict ? "whole_site" : "sample",
+      confidence: cov.confidence,
+      conclusive: head.showScore,
       message: head.scoreIsVerdict
         ? `All ${cov.total} pages we found were checked: the risk score covers the whole site. It does not use Search Console traffic.`
-        : `${head.detail} The risk score only describes the ${c.pagesAnalyzed} pages checked and is not a verdict on the whole site. A Deep Report checks the rest with Search Console data.`,
+        : !head.showScore
+          ? `${head.detail} Too little of the site was checked to rate it: don't present the risk score as a verdict on the site, only what the ${c.pagesAnalyzed} pages showed. A Deep Report checks the rest with Search Console data.`
+          : `${head.detail}${head.scoreWarning ? ` ${head.scoreWarning}` : ""} The risk score only describes the ${c.pagesAnalyzed} pages checked and is not a verdict on the whole site. A Deep Report checks the rest with Search Console data.`,
     },
   };
 }

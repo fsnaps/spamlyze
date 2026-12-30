@@ -21,3 +21,29 @@ assert.match(h.detail, /no sitemap/);
 const whole = coverage(12, { sitemapUrlCount: 11, knownPageCount: 12 });
 assert.equal(quickHeadline(12, whole, 0).scoreIsVerdict, true);
 console.log("coverage headline: ok");
+
+// How far to trust the score, by site size (a Quick Check always samples 15 pages).
+const sized = (total: number) => coverage(15, { sitemapUrlCount: total - 1, knownPageCount: total });
+for (const [total, confidence, percent] of [
+  [15, "whole", "100%"],
+  [150, "sample", "10%"],
+  [151, "low", "9.9%"],
+  [500, "low", "3%"],
+  [501, "none", "3%"],
+  [3449, "none", "0.4%"],
+  [40_000, "none", "<0.1%"],
+] as const) {
+  const c = sized(total);
+  assert.equal(c.confidence, confidence, `${total} pages`);
+  assert.equal(c.percent, percent, `${total} pages`);
+}
+assert.equal(unknown.confidence, "sample");
+assert.equal(quickHeadline(15, sized(150), 0).scoreWarning, null);
+assert.match(quickHeadline(15, sized(400), 0).scoreWarning!, /3\.8% of your site.*may be wrong/);
+assert.equal(quickHeadline(15, sized(400), 0).showScore, true);
+h = quickHeadline(15, sized(3449), 0);
+assert.equal(h.showScore, false);
+assert.equal(h.title, "We checked 0.4% of your site. That's not enough to say it's safe.");
+// Warning signs found on a huge site must stay in the headline.
+assert.equal(quickHeadline(15, sized(3449), 2).title, "2 warning signs already, on just 0.4% of your site");
+console.log("coverage confidence: ok");

@@ -28,6 +28,7 @@ import { DeepPrivacyToggle, DeepPrivateGate } from "@/components/deep-privacy";
 import { HitQuestion } from "@/components/hit-question";
 import { MonitoringUpsellCard } from "@/components/monitoring-upsell";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
+import { partialReview } from "@/lib/deep/partial";
 import { compareSignals, priorQuickCheck, type ComparableSignal, type PriorQuickCheck } from "@/lib/deep/quick-compare";
 
 export const metadata: Metadata = {
@@ -259,6 +260,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   for (const p of pages) if (p.verdict) counts[p.verdict.quality] = (counts[p.verdict.quality] ?? 0) + 1;
   const { flagged, update, lossNote, flaggedWith, qualityOf, losingReviewed, examples } = reviewOf(report, pages);
   const upsell = monitoringUpsellFor(id, report);
+  const partial = partialReview(report, pages.length);
   const signals = [...a.signals].sort((x, y) => (y.level === "unknown" ? -1 : y.score) - (x.level === "unknown" ? -1 : x.score));
 
   return (
@@ -284,6 +286,7 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
             <ScoreReason analysis={a} />
           </div>
         </div>
+        {partial && <PartialReviewNote partial={partial} />}
         <QualityBar counts={counts} total={pages.length} />
         <HitContext report={report} score={a.riskScore} reviewed={Math.max(pages.length, report.pagesAnalyzed ?? 0)} />
       </section>
@@ -547,6 +550,20 @@ const ERROR_LABELS: Record<string, string> = {
   network: "network errors",
   blocked: "not reachable",
 };
+
+/** Right under the score when the site is bigger than the size bought: how much of it the score rates. */
+function PartialReviewNote({ partial }: { partial: NonNullable<ReturnType<typeof partialReview>> }) {
+  return (
+    <div
+      className={`mx-5 mb-5 rounded-xl border p-4 text-sm leading-relaxed sm:mx-6 ${
+        partial.most ? "border-line text-muted" : "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+      }`}
+    >
+      <p className={`font-semibold ${partial.most ? "text-foreground" : ""}`}>{partial.title}</p>
+      <p className="mt-1">{partial.detail}</p>
+    </div>
+  );
+}
 
 /** What the report is built on, under the title: pages read, Search Console pages covered, pages we couldn't load and why. */
 function Coverage({ report, reviewed, losingReviewed }: { report: DeepReport; reviewed: number; losingReviewed: number }) {

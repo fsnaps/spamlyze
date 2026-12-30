@@ -104,12 +104,14 @@ export function sendDeepReady(
   upsell: MonitoringUpsell | null = null,
   /** The buyer's referral link (referrals/emails.ts), or "". */
   referral = "",
+  /** Set when the site is bigger than the size bought. */
+  partial: { title: string } | null = null,
 ) {
   const d = escape(domain);
   const verdict =
     score === undefined
       ? ""
-      : `<p style="margin:0 0 12px;line-height:1.6">Risk score: <strong>${score}/100</strong> (${escape(level ?? "")}).</p>`;
+      : `<p style="margin:0 0 12px;line-height:1.6">Risk score: <strong>${score}/100</strong> (${escape(level ?? "")}).</p>${partial ? `<p style="margin:0 0 12px;line-height:1.6;color:#57534e">${escape(partial.title)} The score rates the pages we read.</p>` : ""}`;
   return sendEmail(
     to,
     `Your Deep Report for ${domain} is ready`,

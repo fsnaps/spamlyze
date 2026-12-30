@@ -30,6 +30,7 @@ import { cancelFollowUp, cancelFollowUpsForDomain } from "@/lib/check/follow-up"
 import { site } from "@/lib/site";
 import { track } from "@/lib/stats";
 import { LARGE_TIER_MAX_PAGES, tierOfMaxPages } from "@/lib/pricing";
+import { partialReview } from "./partial";
 import type { DeepPage, DeepReport } from "./types";
 import { AD_SOURCE } from "@/lib/ads/source";
 
@@ -589,7 +590,7 @@ export async function runStep(id: string): Promise<DeepReport | null> {
           : null;
       await Promise.all([
         // Follow-ups: nothing is sent to the customer automatically.
-        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell, referralBlock(referrer)) : null,
+        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell, referralBlock(referrer), partialReview(report, report.pagesAnalyzed ?? 0)) : null,
         remind
           ? scheduleMonitoringReminder(report.email!, id, report.domain, analysis.riskScore, analysis.riskLevel, upsell)
               .then((messageId) => (messageId ? ref.update({ monitoringReminderId: messageId }) : null))

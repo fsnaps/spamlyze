@@ -43,7 +43,7 @@ function confidenceFor(total: number | null, complete: boolean): Confidence {
   return total <= LOW_CONFIDENCE_MAX_PAGES ? "low" : "none";
 }
 
-function percentLabel(p: number): string {
+export function percentLabel(p: number): string {
   if (p >= 99.5) return "100%";
   if (p >= 10) return `${Math.round(p)}%`;
   if (p >= 1) return `${Math.round(p * 10) / 10}%`.replace(".0%", "%");

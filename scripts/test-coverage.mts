@@ -47,3 +47,16 @@ assert.equal(h.title, "We checked 0.4% of your site. That's not enough to say it
 // Warning signs found on a huge site must stay in the headline.
 assert.equal(quickHeadline(15, sized(3449), 2).title, "2 warning signs already, on just 0.4% of your site");
 console.log("coverage confidence: ok");
+
+// Deep Report on a site bigger than the size bought.
+const { partialReview } = await import("../src/lib/deep/partial");
+assert.equal(partialReview({ maxPages: 500, sitemapUrlCount: 400 }, 390), null, "pages that failed to load aren't a size limit");
+assert.equal(partialReview({ maxPages: 500, sitemapUrlCount: null }, 90), null);
+assert.equal(partialReview({ maxPages: 500, sitemapUrlCount: 510 }, 560), null);
+const xl = partialReview({ maxPages: 2500, sitemapUrlCount: 3449 }, 2500)!;
+assert.equal(xl.most, true);
+assert.equal(xl.title, "2,500 of your 3,449 pages reviewed (72%). About 949 pages weren't reviewed.");
+const tiny = partialReview({ maxPages: 100, sitemapUrlCount: 3449 }, 100)!;
+assert.equal(tiny.most, false);
+assert.equal(tiny.percent, "2.9%");
+console.log("deep report partial review: ok");

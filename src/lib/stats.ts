@@ -51,6 +51,14 @@ export const STAT_KEYS = [
   "adsDeepPaid",
   "adsMonitoringSubscribed",
   "adsRevenueCents",
+  // Traffic drop checker: exports read, those where the Deep Report was offered, files it couldn't use,
+  // and what was bought from that page.
+  "dropExports",
+  "dropOffered",
+  "dropExportsFailed",
+  "dropCheckouts",
+  "dropDeepPaid",
+  "dropRevenueCents",
 ] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type DayStats = Partial<Record<StatKey, number>> & { day: string };

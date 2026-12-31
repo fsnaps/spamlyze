@@ -88,7 +88,7 @@ export async function buildQuote(
   const referral = reward ? null : await visitorDiscount(url.hostname.toLowerCase().replace(/^www\./, ""));
   const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition, retryOf, referral, reward, fromTrafficDrop)));
   const offer = options.find((o) => o.tier === recommended) ?? options[0];
-  await track({ deepCheckouts: 1, ...(acquisition && { adsDeepCheckouts: 1 }) });
+  await track({ deepCheckouts: 1, ...(acquisition && { adsDeepCheckouts: 1 }), ...(fromTrafficDrop && { dropCheckouts: 1 }) });
   // The form shows this before sending the buyer to Stripe: every size, the right one pre-selected.
   return {
     ...offer,

@@ -149,7 +149,52 @@ button:disabled {
 .sl-slide-in {
   animation: sl-slide-in 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+/* Traffic drop checker: the blocks of a result arrive one after the other, then the line is drawn. */
+.sl-stagger > * {
+  animation: sl-fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.sl-stagger > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+.sl-stagger > :nth-child(3) {
+  animation-delay: 0.18s;
+}
+.sl-stagger > :nth-child(4) {
+  animation-delay: 0.28s;
+}
+.sl-stagger > :nth-child(n + 5) {
+  animation-delay: 0.38s;
+}
+/* On a path with pathLength={1}. */
+@keyframes sl-trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.sl-trace {
+  stroke-dasharray: 1;
+  animation: sl-trace 1.6s cubic-bezier(0.4, 0, 0.2, 1) 0.35s both;
+}
+.sl-trace-loop {
+  stroke-dasharray: 1;
+  animation: sl-trace 1.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes sl-fade {
+  from {
+    opacity: 0;
+  }
+}
+.sl-late {
+  animation: sl-fade 0.5s ease-out 1.8s both;
+}
 @media (prefers-reduced-motion: reduce) {
+  .sl-stagger > *,
+  .sl-trace,
+  .sl-trace-loop,
+  .sl-late,
   .sl-sweep,
   .sl-ping,
   .sl-fade-up,

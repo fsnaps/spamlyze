@@ -172,6 +172,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url === "https://big.test/sitemap.xml")
     return new Response(`<urlset>${Array.from({ length: 3000 }, (_, i) => `<url><loc>https://big.test/p/${i}</loc></url>`).join("")}</urlset>`);
   if (url.startsWith("https://big.test/p/")) return new Response(html("Product", 400), htmlHeaders);
+  // Paid, then its robots.txt blocks every crawler.
+  if (url === "https://closed.test/") return new Response(html("Closed", 500), htmlHeaders);
+  if (url === "https://closed.test/robots.txt") return new Response("User-agent: *\nDisallow: /\n");
   // www/apex mix: the site answers on the apex, its sitemap lists www URLs.
   if (url === "https://apex.test/") return new Response(html("Apex", 500), htmlHeaders);
   if (url === "https://apex.test/robots.txt") return new Response("User-agent: *\nSitemap: https://apex.test/sitemap.xml\n");
@@ -787,6 +790,20 @@ assert.equal((await runAll(third)).status, "done");
   noCredits = false;
   assert.equal(q.status, "failed", "gives up after 12 hours");
   assert.ok(emails.some((e) => e.subject.includes(`failed: shop.test`) && e.html.includes("out of credits")), "the team is told why");
+}
+
+// Paid on the site, then blocked by robots.txt: no "ready" email, the buyer is told how to get a free re-run and the team is told.
+{
+  const blocked = await startPaid("https://closed.test/");
+  await db().collection("deepReports").doc(blocked).update({ stripeSessionId: "cs_test_closed" });
+  const before = emails.length;
+  let b = (await runStep(blocked))!;
+  for (let i = 0; i < 5 && b.status === "running"; i++) b = (await runStep(blocked))!;
+  assert.equal(b.robotsBlocked, true);
+  const sent = emails.slice(before);
+  assert.ok(!sent.some((e) => e.to === "buyer@example.com" && /ready/.test(e.subject)), "no 'ready' email for a blocked site");
+  assert.ok(sent.some((e) => e.to === "buyer@example.com" && e.subject === "We couldn't analyze closed.test" && e.html.includes("SpamlyzeBot")), "the buyer is told why");
+  assert.ok(sent.some((e) => e.to === "hello@spamlyze.com" && e.subject.includes("blocked by robots.txt: closed.test")), "the team is told");
 }
 
 // The report explains a score that lands in a higher level than its worst signal.

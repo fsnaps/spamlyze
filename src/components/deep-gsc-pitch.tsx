@@ -57,6 +57,7 @@ export function DeepGscPitch({
           <p className="text-sm font-semibold">With Search Console</p>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
             <li>Whether you were actually hit: your clicks before and after each spam and core update</li>
+            <li>If your clicks fell: since when, the possible causes, and how hard they look to win back</li>
             <li>The exact pages that lost traffic, reviewed first</li>
             <li>An action plan tied to your real losses</li>
             <li>More spam traces: lost searches for your name, hacked pages, pages Google won&apos;t index</li>

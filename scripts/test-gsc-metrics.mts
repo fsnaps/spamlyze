@@ -100,13 +100,44 @@ assert.deepEqual(jun.clicks, { before: 1120, after: 1120, changePct: 0 });
 assert.equal(jun.verdict, "stable");
 assert.deepEqual(jun.topLosingPages, []);
 
-// The worst update's pages reuse the per-update query: 1 daily call + 4 per measured update.
+// The worst update's pages reuse the per-update query: 1 daily call + 4 per measured update + 4 for the drop itself.
 assert.equal(data.losers?.update, "September 2026 spam update");
 assert.equal(data.lostPages, 2);
 assert.deepEqual(losses[0], { url: "https://ex.com/best-a", before: 280, after: 28 });
-assert.equal(calls.length, 1 + 4 * 2);
+assert.equal(calls.length, 1 + 4 * 2 + 4);
+const fall = data.trafficDrop!;
+assert.ok(fall.kind === "drop");
+assert.equal(fall.start, "2026-10-09");
+assert.equal(fall.fell, "rankings");
+assert.deepEqual(fall.updates.map((u) => u.name), ["September 2026 spam update"]);
+assert.equal(fall.lostPages, 2);
+assert.equal(fall.topLosingPages![0].url, "https://ex.com/best-a");
+assert.equal(fall.topLosingQueries![0].query, "best a");
+const quickFall = quick.data.trafficDrop!;
+assert.ok(quickFall.kind === "drop" && quickFall.topLosingPages === undefined && quickFall.lostPages === null);
 assert.equal(quickCalls, 3, "Quick Checks: daily + pages of the worst update");
 assert.equal(data.daily.find((d) => d.d === "2026-10-20")?.p, 14);
+
+// The same drop with no update at that time: its pages are reviewed first, and no update is blamed.
+{
+  const others = known.filter((u) => u.name !== "September 2026 spam update");
+  calls.length = 0;
+  const alone = await importSearchData("t", "sc-domain:ex.com", [...others], { details: true });
+  assert.equal(alone.data.losers, null);
+  assert.ok(alone.data.trafficDrop?.kind === "drop" && !alone.data.trafficDrop.updates.length);
+  assert.deepEqual(alone.losses.map((l) => l.url), ["https://ex.com/best-a", "https://ex.com/best-b"]);
+  // An update that ended days before the drop isn't blamed for it either.
+  const near = [...others, { name: "Late September spam update", kind: "spam", start: "2026-09-28", end: "2026-09-30", status: "done" }] as const;
+  const spill = await importSearchData("t", "sc-domain:ex.com", [...near]);
+  assert.equal(spill.data.updates.find((u) => u.name.startsWith("Late"))?.verdict, "hit");
+  assert.equal(spill.data.losers, null);
+  assert.ok(spill.data.trafficDrop?.kind === "drop" && spill.data.trafficDrop.lostPages === 2);
+  const { reviewOf } = await import("../src/lib/deep/review");
+  const review = reviewOf({ gsc: alone.data, gscLosses: alone.losses } as never, []);
+  assert.equal(review.lossNote, "Clicks are per 28 days, before and after the drop that started around October 9, 2026.");
+  const { publicDrop } = await import("../src/lib/traffic-drop/analyze");
+  assert.ok(!JSON.stringify(publicDrop(alone.data.trafficDrop!)).includes("undefined"));
+}
 
 // A brand-new site: data starts 4 days before a core update, impressions collapse, almost no clicks.
 const { trafficSummary } = await import("../src/lib/gsc/data");

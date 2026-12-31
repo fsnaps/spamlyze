@@ -32,7 +32,7 @@ function claudeReply(body: { system: string; messages: { content: string }[] }) 
   } else if (body.system.includes("action plan")) {
     out = { actions: [{ title: "Keep going", priority: "later", effort: "low", signal: "scaled_content", why: "Fine.", steps: ["Nothing"], previousId: null, affectedPattern: "", affectedUrls: [] }] };
   } else {
-    out = { riskScore: 10, riskLevel: "low", summary: "Fine.", signals: [] };
+    out = { riskScore: 10, riskLevel: "low", trafficDiagnosis: null, summary: "Fine.", signals: [] };
   }
   return Response.json({
     id: "msg_test",

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { TrafficChart } from "@/components/traffic-chart";
+import { dropSentence } from "@/components/traffic-drop-view";
 import type { GscData, UpdateImpact } from "@/lib/gsc/data";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { statusOf, STATUS_DASHBOARD_URL, type RankingUpdate } from "@/lib/gsc/updates";
@@ -188,6 +189,7 @@ function GscResults({
   upsell,
   verdictOf,
 }: Omit<Props, "result" | "pitch" | "note"> & { gsc: GscData; updates: RankingUpdate[] }) {
+  const drop = gsc.trafficDrop?.kind === "drop" ? gsc.trafficDrop : null;
   const hits = gsc.updates.filter((u) => u.verdict === "hit" || u.verdict === "possible");
   return (
     <>
@@ -199,7 +201,9 @@ function GscResults({
             : "Not enough Search Console history to measure an update yet."}{" "}
         Property: <span className="font-mono text-sm">{gsc.property}</span>
       </p>
-      <TrafficChart daily={gsc.daily} updates={updates} />
+      <TrafficChart daily={gsc.daily} updates={updates} dropStart={drop?.start} />
+      {/* The Deep Report has a whole section on it. */}
+      {drop && upsell && <p className="mt-3 text-sm leading-relaxed">{dropSentence(drop)}</p>}
       {gsc.updates.length > 0 && (
         <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-sm">
@@ -276,6 +280,14 @@ function GscResults({
         <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-6">
           <h3 className="text-lg font-semibold">
             {gsc.lostPages} {gsc.lostPages === 1 ? "page" : "pages"} lost clicks after the {gsc.losers.update}
+          </h3>
+          {upsell}
+        </div>
+      )}
+      {!gsc.losers && drop && (drop.lostPages ?? 0) > 0 && upsell && (
+        <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-6">
+          <h3 className="text-lg font-semibold">
+            {drop.lostPages} {drop.lostPages === 1 ? "page" : "pages"} lost clicks when your traffic dropped
           </h3>
           {upsell}
         </div>

@@ -1,5 +1,6 @@
 import { humanize } from "@/lib/check/labels";
 import { pageKey } from "@/lib/gsc/data";
+import { fmtDay } from "@/lib/gsc/update-pages";
 import { actionId } from "./actions";
 import type { ExamplePage } from "@/components/deep-report-parts";
 import type { ReviewPage } from "@/components/deep-pages";
@@ -46,7 +47,9 @@ export function reviewOf(report: DeepReport, pages: ReviewedPage[]) {
     groups.forEach((list) => list.sort(worstFirst));
     return { groups, others: flagged.filter((p) => !owner.has(pageKey(p.url))) };
   };
-  const update = report.gsc?.losers?.update;
+  const fall = report.gsc?.trafficDrop;
+  // The losses follow the worst update, or the drop itself when it started outside any update.
+  const update = report.gsc?.losers?.update ?? (losses.size && fall?.kind === "drop" ? `drop that started around ${fmtDay(fall.start)}` : undefined);
   return {
     flagged,
     byAction,

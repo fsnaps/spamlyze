@@ -444,6 +444,10 @@ export const openApiSpec = {
               importedAt: { type: ["string", "null"] },
               worstUpdate: { type: ["string", "null"], description: "The Google update after which the site lost the most clicks." },
               pagesThatLostClicks: { type: ["integer", "null"] },
+              trafficDrop: {
+                oneOf: [ref("TrafficDrop"), { type: "null" }],
+                description: "The largest drop in the site's daily clicks, found without looking at the update dates. Null when Search Console is not connected or there is too little data.",
+              },
               updates: {
                 type: ["array", "null"],
                 description:
@@ -484,7 +488,7 @@ export const openApiSpec = {
           },
           statusUrl: { type: "string", description: "GET it with your key for progress, then the results (free)." },
           reportUrl: { type: "string", description: "The report as a web page, to share with your client." },
-          analysis: { type: ["object", "null"], description: "Risk score, signals and the action plan (status done only). Each action has an id that stays the same when the report is updated." },
+          analysis: { type: ["object", "null"], description: "Risk score, signals and the action plan (status done only). Each action has an id that stays the same when the report is updated. trafficDiagnosis is there when Search Console shows a drop that is still there: causes (cause, likelihood likely or possible, evidence, check) and outlook (encouraging, uncertain or difficult, with outlookWhy). It is an estimate: always say so, never present it as a certainty or a promise of recovery." },
           metrics: { type: ["object", "null"] },
           pages: { type: "array", items: { type: "object", properties: { url: { type: "string" }, title: { type: "string" }, words: { type: "integer" }, verdict: { type: ["object", "null"] } } } },
           charged: money,
@@ -506,6 +510,59 @@ export const openApiSpec = {
           changePct: { type: ["number", "null"] },
           positionBefore: { type: ["number", "null"] },
           positionAfter: { type: ["number", "null"] },
+        },
+      },
+      TrafficLevel: {
+        type: "object",
+        description: "Daily averages over a window.",
+        properties: {
+          from: { type: "string", format: "date" },
+          to: { type: "string", format: "date" },
+          clicksPerDay: { type: "number" },
+          impressionsPerDay: { type: "number" },
+          ctrPct: { type: ["number", "null"] },
+          position: { type: ["number", "null"], description: "Average position, weighted by impressions (lower is better)." },
+        },
+      },
+      TrafficDrop: {
+        type: "object",
+        description:
+          "Lines up dates and averages: it does not prove a cause. kind none has no other field; slow_decline has clicksChangePct, before (the best 28 days) and lastFourWeeks.",
+        properties: {
+          kind: { type: "string", enum: ["drop", "slow_decline", "none"] },
+          start: { type: "string", format: "date", description: "Estimated first day of the drop, within a few days." },
+          startIsApproximate: { type: "boolean", description: "True when the fall is spread over several weeks." },
+          strength: { type: "string", enum: ["clear", "possible"], description: "possible: close to the site's usual swings, could be noise." },
+          clicksChangePct: { type: "integer" },
+          whatFell: { type: "string", enum: ["rankings", "impressions", "click_through_rate", "mixed"] },
+          before: ref("TrafficLevel"),
+          after: ref("TrafficLevel"),
+          lastFourWeeks: { oneOf: [ref("TrafficLevel"), { type: "null" }], description: "Null when the drop is too recent." },
+          lastFourWeeksChangePct: { type: ["integer", "null"], description: "The last 28 days against the level before the drop." },
+          stillDown: { type: "boolean" },
+          updatesAtThatTime: { type: "array", items: { type: "string" }, description: "Spam and core updates rolling out when the drop started. Empty: none. Several: they can't be told apart." },
+          sameWeeksLastYearChangePct: { type: ["integer", "null"] },
+          vsSameWeeksLastYear: {
+            type: ["object", "null"],
+            description: "Clicks against the same weeks a year earlier, which takes the season out. Null without a year of data before the drop.",
+            properties: { beforeDropPct: { type: "integer" }, nowPct: { type: "integer" } },
+          },
+          looksSeasonal: { type: "boolean", description: "Last year's fall at the same time explains most of this one." },
+          nearbyUpdate: {
+            type: ["object", "null"],
+            description: "When updatesAtThatTime is empty: an update that ended up to 14 days before the drop, or started up to 7 days after it.",
+            properties: { name: { type: "string" }, endedDaysBefore: { type: "integer" }, startedDaysAfter: { type: "integer" } },
+          },
+          keptFallingDuring: {
+            type: ["array", "null"],
+            items: { type: "string" },
+            description: "Clicks fell much further after the drop: the updates that rolled out since. Null when they didn't.",
+          },
+          shortHistory: { type: "boolean", description: "Under 56 days of data: one week on each side is compared, and only a loss of half the clicks or more is reported." },
+          impressionsUnreliable: { type: "boolean", description: "The windows overlap mid-September 2025, when Google changed how results load: trust the clicks only." },
+          pagesThatLostClicks: { type: ["integer", "null"] },
+          topLosingPages: { type: "array", items: ref("LosingRow"), description: "Deep Reports only." },
+          topLosingQueries: { type: "array", items: ref("LosingRow"), description: "Deep Reports only." },
         },
       },
       UpdateMetrics: {
@@ -657,7 +714,7 @@ export const openApiSpec = {
               finishedAt: { type: ["string", "null"] },
               pagesAnalyzed: { type: ["integer", "null"] },
               summary: { type: "string" },
-              clicksMeasuredAround: { type: ["string", "null"] },
+              clicksMeasuredAround: { type: ["string", "null"], description: "The Google update the pages' clicks are measured around, or the drop itself (\"drop that started around July 20, 2026\") when it started outside any update." },
             },
           },
           otherSpamTraces: {
@@ -677,7 +734,11 @@ export const openApiSpec = {
           searchConsole: {
             type: "object",
             description: "When Search Console was last read. The owner connects or refreshes it from the dashboard (site.dashboardUrl).",
-            properties: { connected: { type: "boolean" }, importedAt: { type: ["string", "null"], format: "date-time" } },
+            properties: { connected: { type: "boolean" }, importedAt: { type: ["string", "null"], format: "date-time" }, trafficDrop: { oneOf: [ref("TrafficDrop"), { type: "null" }] } },
+          },
+          trafficDiagnosis: {
+            type: ["object", "null"],
+            description: "When clicks fell and are still down: possible causes (cause, likelihood, evidence, check) and outlook (encouraging, uncertain, difficult, with outlookWhy). An estimate, never a certainty or a promise of recovery.",
           },
           progress: { type: ["object", "null"], description: "While the first analysis runs, or while the plan is updated with new Search Console data." },
           actions: { type: "array", items: ref("PlanAction") },

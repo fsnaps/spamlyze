@@ -345,6 +345,12 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
         <C>worstUpdate</C>), how many pages lost clicks (<C>pagesThatLostClicks</C>) and, in <C>updates</C>, the site&apos;s
         figures around every spam and core update of the last 16 months, newest first.
       </P>
+      <P>
+        <C>trafficDrop</C> is the largest drop in daily clicks, with or without an update: when it started, its size, whether
+        rankings, impressions or click-through rate fell, and the updates rolling out at that time. If the clicks are still
+        missing, <C>analysis.trafficDiagnosis</C> lists the possible causes and how hard they look to win back. Both are
+        estimates: show them as such, and never promise a recovery.
+      </P>
       <ul className="mt-4 list-disc space-y-2 pl-5 leading-7 text-muted">
         <li>
           <strong className="text-foreground">Windows</strong>: the 28 days before the update starts, compared with the 28 days

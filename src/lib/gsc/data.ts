@@ -1,13 +1,14 @@
 import "server-only";
 import { isSearchUpdate, overlapping, statusOf, type RankingUpdate } from "./updates";
 import type { SearchSignals } from "./signals";
+import { fillGaps, type DailyPoint } from "./daily";
+import { analyzeDrop, stillDown, toStored, type StoredDrop } from "@/lib/traffic-drop/analyze";
 
 const API = "https://searchconsole.googleapis.com/webmasters/v3";
 export const WINDOW_DAYS = 28;
 const MIN_AFTER_DAYS = 14;
 
-/** One day of the property: clicks, impressions and, since 2026-12, average position. */
-export type DailyPoint = { d: string; c: number; i: number; p?: number };
+export type { DailyPoint };
 export type UpdateImpact = RankingUpdate & {
   beforeClicks: number;
   afterClicks: number;
@@ -28,6 +29,8 @@ export type GscData = {
   lostPages?: number;
   /** Before/after figures for each recent spam and core update (Deep Reports imported since 2026-12-06). */
   updateMetrics?: UpdateMetrics[];
+  /** When clicks fell, with or without an update (imports since 2026-12-31). Null: too little data to tell. */
+  trafficDrop?: StoredDrop | null;
   /** Deep Reports: brand searches and suspicious queries (signals.ts). */
   signals?: SearchSignals;
 };
@@ -99,15 +102,7 @@ const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const day = (s: string) => Date.parse(`${s}T00:00:00Z`);
 const DAY = 86_400_000;
 
-/** Search Console omits days with no impressions: put them back as zeros. */
-export function fillGaps(points: DailyPoint[], until?: string): DailyPoint[] {
-  if (!points.length) return points;
-  const byDay = new Map(points.map((p) => [p.d, p]));
-  const out: DailyPoint[] = [];
-  const end = day(until && until > points[points.length - 1].d ? until : points[points.length - 1].d);
-  for (let t = day(points[0].d); t <= end; t += DAY) out.push(byDay.get(iso(t)) ?? { d: iso(t), c: 0, i: 0 });
-  return out;
-}
+export { fillGaps };
 
 export type Row = { keys: string[]; clicks: number; impressions: number; position?: number };
 
@@ -332,9 +327,18 @@ export async function importSearchData(
   }
 
   // Pages that lost the most clicks around the worst update (spam updates first on ties).
-  const worst = [...updates]
+  const trafficDrop = toStored(analyzeDrop(daily, known, iso(Date.now())));
+  const current = trafficDrop?.kind === "drop" && stillDown(trafficDrop) ? trafficDrop : null;
+  let worst: UpdateImpact | undefined = [...updates]
     .filter((u) => u.verdict === "hit" || u.verdict === "possible")
     .sort((a, b) => a.clicksChange - b.clicksChange || (a.kind === "spam" ? -1 : 1))[0];
+  // A clear drop that started outside any update, inside the window measured after this one: those
+  // clicks weren't lost to the update.
+  if (worst && current?.strength === "clear" && !current.updates.length) {
+    const { after } = windows(worst, last);
+    const start = day(current.start);
+    if (worst.verdict === "possible" || (start >= after.from && start <= after.to)) worst = undefined;
+  }
   let losers: GscData["losers"] = null;
   let lostPages = 0;
   let losses: PageLoss[] = [];
@@ -350,9 +354,29 @@ export async function importSearchData(
     lostPages = pages.length;
     losses = pages.slice(0, MAX_LOSSES);
   }
+  if (current) {
+    // The pages and queries that fell with the drop. Without an update to follow, the job reviews these first.
+    const span2 = (w: { from: string; to: string }) => ({ from: day(w.from), to: day(w.to) });
+    const [b, a] = [span2(current.before), span2(current.after)];
+    if (!worst || opts.details) {
+      const [pb, pa, qb, qa] = await Promise.all([
+        byDim("page", b),
+        byDim("page", a),
+        opts.details ? byDim("query", b) : [],
+        opts.details ? byDim("query", a) : [],
+      ]);
+      const lost = losing(pb, pa, span(b), span(a));
+      current.lostPages = lost.length;
+      if (opts.details) {
+        current.topLosingPages = lost.slice(0, TOP_ROWS).map(({ key, ...r }) => ({ url: key, ...r }));
+        current.topLosingQueries = losing(qb, qa, span(b), span(a)).slice(0, TOP_ROWS).map(({ key, ...r }) => ({ query: key, ...r }));
+      }
+      if (!worst) losses = lost.slice(0, MAX_LOSSES).map((r) => ({ url: r.key, before: r.clicksBefore, after: r.clicksAfter }));
+    }
+  }
 
   return {
-    data: { property, importedAt: new Date().toISOString(), daily, updates, losers, lostPages, ...(updateMetrics ? { updateMetrics } : {}) },
+    data: { property, importedAt: new Date().toISOString(), daily, updates, losers, lostPages, trafficDrop, ...(updateMetrics ? { updateMetrics } : {}) },
     losses,
   };
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { publicDrop } from "@/lib/traffic-drop/analyze";
 import { budgetExhausted, withinApiBudget } from "./costs";
 import { randomBytes } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -49,6 +50,15 @@ function serializeSearchConsole(id: string, r: DeepReport) {
     importedAt: r.gsc?.importedAt ?? null,
     worstUpdate: r.gsc?.losers?.update ?? null,
     pagesThatLostClicks: r.gsc ? (r.gsc.lostPages ?? r.gscLosses?.length ?? 0) : null,
+    /** The largest drop in daily clicks, with or without an update. Null if not connected, too little data, or imported before 2026-12-31. */
+    trafficDrop: r.gsc?.trafficDrop
+      ? {
+          ...publicDrop(r.gsc.trafficDrop),
+          ...(r.gsc.trafficDrop.kind === "drop"
+            ? { topLosingPages: r.gsc.trafficDrop.topLosingPages ?? [], topLosingQueries: r.gsc.trafficDrop.topLosingQueries ?? [] }
+            : {}),
+        }
+      : null,
     /** Before/after figures for each recent spam and core update, newest first. Null if not connected (or imported before 2026-12-06). */
     updates: r.gsc?.updateMetrics ?? null,
     /** Searches for the site's own name, per update and week by week. Null if not connected, or the name is too short to search. */

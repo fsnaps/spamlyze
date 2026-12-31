@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { CookieSettingsLink } from "./analytics";
 import { FooterAccountLink, HeaderAction, HeaderLink } from "./header-action";
 import { site } from "@/lib/site";
-import { CHECKER_PATH, PENALTY_PATH } from "@/lib/spam-signals";
+import { CHECKER_PATH, PENALTY_PATH, TRAFFIC_DROP_PATH } from "@/lib/spam-signals";
 
 export function Logo() {
   return (
@@ -48,6 +48,9 @@ export function Footer() {
           </Link>
           <Link href={PENALTY_PATH} className="hover:text-foreground">
             Google penalty checker
+          </Link>
+          <Link href={TRAFFIC_DROP_PATH} className="hover:text-foreground">
+            Traffic drop checker
           </Link>
           <Link href="/google-updates" className="hover:text-foreground">
             Google updates

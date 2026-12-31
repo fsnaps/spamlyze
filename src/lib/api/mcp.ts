@@ -209,6 +209,8 @@ export const MCP_TOOLS = [
       "status waiting_for_search_console means it starts when the owner opens searchConsole.connectUrl. " +
       "With Search Console connected, searchConsole.updates compares each recent spam and core update: clicks, impressions, CTR (in %) and " +
       "average position in the 28 days before vs after (changePct in %), a verdict, and the pages and queries that lost the most clicks. " +
+      "searchConsole.trafficDrop is the largest drop in daily clicks (start date, size, whether rankings, impressions or CTR fell, updates at that time), and " +
+      "analysis.trafficDiagnosis its possible causes and outlook: estimates, so never present them as certain or promise a recovery. " +
       "It also gives searchConsole.brand (searches for the site's own name), suspiciousQueries (traces of hacked content), indexCoverage and " +
       "notShownInspected (sitemap pages Google doesn't show, and its index status for a sample). " +
       "With or without Search Console: domainHistory (the domain's past in the Internet Archive) and publishingPace (pages published per month).",

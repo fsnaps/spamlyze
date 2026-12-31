@@ -140,6 +140,30 @@ export const deepReportExample = {
     importedAt: "2026-12-06T09:19:48.530Z",
     worstUpdate: "September 2026 spam update",
     pagesThatLostClicks: 143,
+    trafficDrop: {
+      kind: "drop",
+      start: "2026-09-26",
+      startIsApproximate: false,
+      strength: "clear",
+      clicksChangePct: -49,
+      whatFell: "rankings",
+      before: { from: "2026-08-29", to: "2026-09-25", clicksPerDay: 44.3, impressionsPerDay: 1719.6, ctrPct: 2.58, position: 8.4 },
+      after: { from: "2026-09-26", to: "2026-10-23", clicksPerDay: 22.6, impressionsPerDay: 1421.4, ctrPct: 1.59, position: 13.6 },
+      lastFourWeeks: { from: "2026-11-06", to: "2026-12-03", clicksPerDay: 21.4, impressionsPerDay: 1388.2, ctrPct: 1.54, position: 14 },
+      lastFourWeeksChangePct: -52,
+      stillDown: true,
+      updatesAtThatTime: ["September 2026 spam update"],
+      sameWeeksLastYearChangePct: null,
+      vsSameWeeksLastYear: null,
+      looksSeasonal: false,
+      nearbyUpdate: null,
+      keptFallingDuring: null,
+      shortHistory: false,
+      impressionsUnreliable: false,
+      pagesThatLostClicks: 151,
+      topLosingPages: [loss("url", "https://example.com/best-air-fryer-recipes-for-beginners", 212, 44, 4.2, 17.1)],
+      topLosingQueries: [loss("query", "air fryer recipes for beginners", 90, 17, 3.9, 17.6)],
+    },
     updates: [
       {
         name: "December 2026 core update",
@@ -264,6 +288,18 @@ export const deepReportExample = {
     scoreVersion: 2,
     summary:
       "Clicks halved after the September 2026 spam update, and 61 of the 143 pages that lost clicks are templated \"best … recipes for …\" pages. The original recipes held up.",
+    trafficDiagnosis: {
+      causes: [
+        {
+          cause: "Templated recipe roundups lost their rankings",
+          likelihood: "likely",
+          evidence: "The drop started during the September 2026 spam update, and 61 of the 143 pages that lost clicks share one template.",
+          check: "Compare a few of these pages with the results that now rank above them.",
+        },
+      ],
+      outlook: "uncertain",
+      outlookWhy: "The problem sits in one group of pages you control, but Google may need months to reassess the site and might not restore the same rankings.",
+    },
     signals: [
       {
         id: "scaled_content",

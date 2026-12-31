@@ -4,7 +4,7 @@ import { buildQuote, checkSiteAccess } from "@/lib/deep/quote";
 import { parseAcquisition } from "@/lib/ads/source";
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { url?: unknown; large?: unknown; source?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { url?: unknown; large?: unknown; source?: unknown; trafficDrop?: unknown } | null;
   const acquisition = parseAcquisition(body?.source);
   let url: URL;
   try {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     );
   }
   try {
-    return Response.json(await buildQuote(url, access.site.sitemapUrlCount, body?.large === true, acquisition));
+    return Response.json(await buildQuote(url, access.site.sitemapUrlCount, body?.large === true, acquisition, undefined, body?.trafficDrop === true));
   } catch (err) {
     console.error("deep checkout failed", err instanceof Error ? err.message : err);
     return Response.json({ error: "Payments are temporarily unavailable. Please try again later." }, { status: 500 });

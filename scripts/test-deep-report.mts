@@ -32,6 +32,9 @@ const sitemap = [
 
 const claudeCalls: string[] = [];
 let lastPlanInput = "";
+let lastOverviewInput = "";
+/** What the fake overview says about a traffic drop. */
+let diagnosis: unknown = null;
 let matchFails = false;
 let noCredits = false;
 // Overview calls that stop with schema_enforcement_failed (Opus 5.6) before a good answer comes back.
@@ -103,10 +106,12 @@ function claudeReply(body: { model: string; system: string; messages: { content:
       });
     }
     claudeCalls.push("overview");
+    lastOverviewInput = input;
     out = {
       riskScore: 140,
       riskLevel: "high",
       summary: "Coupon section.",
+      trafficDiagnosis: diagnosis,
       signals: [{ id: "site_reputation_abuse", level: "high", score: 80, finding: "20 coupon pages.", exampleUrls: [] }],
     };
   }
@@ -282,6 +287,40 @@ await attachSearchConsole(id, { ...gscData, lostPages: 9 }, losses);
 r = (await getDeepReport(id))!;
 assert.equal(r.status, "done");
 assert.equal(r.gsc!.lostPages, 9);
+
+// Clicks fell outside any Google update: the model is told, and its diagnosis goes in the report.
+{
+  const level = (from: string, to: string, clicks: number) => ({ from, to, clicks, impressions: clicks * 40, ctr: 0.025, position: 9 });
+  const trafficDrop = {
+    kind: "drop" as const, start: "2026-07-20", change: -0.45, strength: "clear" as const, gradual: false,
+    before: level("2026-06-22", "2026-07-19", 200), after: level("2026-07-20", "2026-08-16", 110),
+    now: { level: level("2026-11-01", "2026-11-28", 105), change: -0.475 },
+    fell: "visibility" as const, updates: [], yearAgo: null, seasonal: false, impressionsUnreliable: false, lostPages: 7,
+    topLosingPages: [], topLosingQueries: [{ query: "coupon shop", clicksBefore: 40, clicksAfter: 4, changePct: -90, positionBefore: 3, positionAfter: 12 }],
+  };
+  const cause = { cause: "Pages dropped from the index", likelihood: "possible", evidence: "Impressions halved.", check: "Open the Page indexing report." };
+  const run = async (drop: unknown) => {
+    const dropId = await startPaid("https://shop.test/");
+    await attachSearchConsole(dropId, { ...gscData, losers: null, lostPages: 0, trafficDrop: drop as never }, losses.slice(0, 3));
+    let x = (await getDeepReport(dropId))!;
+    for (let i = 0; i < 40 && x.status === "running"; i++) x = (await runStep(dropId))!;
+    assert.equal(x.status, "done");
+    return x;
+  };
+  diagnosis = { causes: [cause], outlook: "encouraging", outlookWhy: "It could be a technical fault." };
+  let x = await run(trafficDrop);
+  assert.ok(lastOverviewInput.includes('"updatesAtThatTime": []') && lastOverviewInput.includes("coupon shop"));
+  assert.ok(lastPlanInput.includes('"stillDown": true'));
+  assert.equal(x.analysis!.trafficDiagnosis!.causes.length, 1);
+  assert.equal(x.analysis!.trafficDiagnosis!.outlook, "uncertain", "no likely cause: nothing to be encouraging about");
+  diagnosis = { causes: [{ ...cause, likelihood: "likely" }], outlook: "encouraging", outlookWhy: "It could be a technical fault." };
+  x = await run(trafficDrop);
+  assert.equal(x.analysis!.trafficDiagnosis!.outlook, "encouraging");
+  // Back to its earlier level: whatever the model says, there is nothing to explain.
+  x = await run({ ...trafficDrop, now: { ...trafficDrop.now, change: 0.02 } });
+  assert.equal(x.analysis!.trafficDiagnosis, undefined);
+  diagnosis = null;
+}
 
 // Connected while the pages are being matched: the plan is rewritten first, then they are matched again.
 const midMatch = await startPaid("https://shop.test/");

@@ -9,6 +9,8 @@ import { Badge } from "@/components/deep-report-parts";
 import { DeepRunner } from "@/components/deep-runner";
 import { MonitorBoard, type BoardAction } from "@/components/monitor-board";
 import { MonitorTraces } from "@/components/monitor-traces";
+import { dropSentence } from "@/components/traffic-drop-view";
+import { stillDown } from "@/lib/traffic-drop/analyze";
 import { PassDates } from "@/components/monitor-history";
 import { SiteBar, type SiteBarItem } from "@/components/site-bar";
 import { accountEmail } from "@/lib/account/session";
@@ -259,6 +261,7 @@ async function SiteView({ site, gscResult }: { site: DashboardSite; gscResult?: 
   );
   const every = await allMarks(site.id);
   const checks = checkViews(every, await checksFor(site.id, every), report);
+  const fall = report.gsc?.trafficDrop;
   const { last, lastFull } = lastPasses(await siteHistory(site));
   return (
     <MonitorBoard
@@ -277,6 +280,7 @@ async function SiteView({ site, gscResult }: { site: DashboardSite; gscResult?: 
           siteId={site.id}
           deepId={startDeepId}
           traces={tracesOf(report)}
+          drop={fall?.kind === "drop" && stillDown(fall) ? dropSentence(fall) : undefined}
           importedAt={report.gsc?.importedAt ?? null}
           canConnect={gscEnabled()}
           result={gscResult}

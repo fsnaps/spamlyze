@@ -53,5 +53,10 @@ assert.equal(await hasDeepReport("failed.test"), false, "a failed (refunded) rep
 assert.equal(await hasDeepReport("admin.test"), false, "admin test reports don't count");
 assert.equal(await hasDeepReport("none.test"), false);
 
+// A check that fails (here: a site that doesn't exist) gives its try back.
+await assert.rejects(runQuickCheck(new URL("https://down.invalid/"), "5.6.7.8"));
+const counts = (await db().collection("rateLimits").get()).docs.map((d) => d.get("count") as number);
+assert.ok(counts.length > 0 && counts.every((c) => c === 0), `quota given back: ${counts}`);
+
 console.log("repeat Quick Check: ok");
 process.exit(0);

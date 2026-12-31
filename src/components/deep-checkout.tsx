@@ -34,7 +34,7 @@ export type Quote = Offer & {
  * When there is a single size and the page already showed its exact price (`expectedCents`), we go
  * straight to Stripe.
  */
-export function DeepCheckout({ url, price, expectedCents }: { url?: string; price?: string; expectedCents?: number }) {
+export function DeepCheckout({ url, defaultUrl, price, expectedCents }: { url?: string; /** Pre-fills the address, which the buyer can still change. */ defaultUrl?: string; price?: string; expectedCents?: number }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -171,6 +171,7 @@ export function DeepCheckout({ url, price, expectedCents }: { url?: string; pric
             type="text"
             inputMode="url"
             required
+            defaultValue={defaultUrl}
             placeholder="yoursite.com"
             className="h-12 w-full min-w-0 rounded-xl border border-line bg-background px-4 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
           />

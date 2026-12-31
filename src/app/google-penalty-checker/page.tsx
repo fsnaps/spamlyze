@@ -6,7 +6,7 @@ import { QuickCheckForm } from "@/components/quick-check-form";
 import { deepReportEnabled } from "@/lib/deep/config";
 import { UPDATES_PATH } from "@/lib/gsc/update-pages";
 import { site } from "@/lib/site";
-import { CHECKER_PATH, PENALTY_PATH } from "@/lib/spam-signals";
+import { CHECKER_PATH, PENALTY_PATH, TRAFFIC_DROP_PATH } from "@/lib/spam-signals";
 
 export const metadata: Metadata = {
   title: { absolute: "Free Google penalty checker tool · Spamlyze" },
@@ -42,7 +42,17 @@ const STEPS: { title: string; body: ReactNode }[] = [
   },
   {
     title: "Line up the drop with Google's updates",
-    body: "No manual action? Look at when clicks fell. A drop that starts while an update is rolling out points to that update. Connect Search Console on your result page and we compare your clicks before and after each spam and core update for you.",
+    body: (
+      <>
+        No manual action? Look at when clicks fell. A drop that starts while an update is rolling out points to that
+        update. Connect Search Console on your result page and we compare your clicks before and after each spam and core
+        update, or use the{" "}
+        <Link href={TRAFFIC_DROP_PATH} className="font-medium text-foreground underline decoration-accent underline-offset-4">
+          traffic drop checker
+        </Link>{" "}
+        with a Search Console export.
+      </>
+    ),
   },
   {
     title: "Check your pages against the spam policies",

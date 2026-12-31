@@ -392,11 +392,11 @@ function faqFor(
   const recover: [string, string] = spam
     ? [
         "Can a site recover from a spam update?",
-        "Yes, once the pages that break the spam policies are fixed or removed. Google says it can take months for its systems to see the changes. Rankings that came from spammy links don't come back, since those links are now ignored.",
+        "It can, but nobody can promise it. The first step is to fix or remove the pages that break the spam policies. Google says it can take months for its systems to see the changes. Rankings that came from spammy links don't come back, since those links are now ignored.",
       ]
     : [
         "Can a site recover from a core update?",
-        "Often, but slowly. Google suggests improving the pages that lost traffic rather than quick fixes, and changes are usually reflected at the next core update.",
+        "It can, but nobody can promise it, and it is usually slow. Google suggests improving the pages that lost traffic rather than quick fixes. Bigger changes often show only after a later core update.",
       ];
   return [when, hit, recover];
 }

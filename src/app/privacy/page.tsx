@@ -42,7 +42,7 @@ export default function PrivacyPage() {
             <strong>Google Search Console data</strong> (only if you connect it): the list of
             properties you can access and, for the property you choose, search performance data
             (clicks, impressions, CTR, position by page, query and date) and URL indexing status.
-            An export file you open in the traffic drop checker is read in your browser and never sent to us. We only count how many are opened and whether a drop was found.
+            An export file you open in the traffic drop checker is read in your browser and never sent to us. If you connect Search Console there instead, we read the daily clicks, impressions and position of your sites once, pass them to your browser and store none of it. We only count how many sites are checked and whether a drop was found.
           </li>
           <li>
             <strong>Payments:</strong> handled by Stripe. We never see or store your card details.

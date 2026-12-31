@@ -98,6 +98,39 @@ export async function findProperty(token: string, domain: string): Promise<strin
   return found;
 }
 
+/** Sites read at once for the traffic drop checker: an agency account can hold hundreds. */
+const MAX_SITES = 40;
+export type SiteDaily = { site: string; daily: DailyPoint[] };
+
+/**
+ * The daily clicks of every site this account manages, busiest first, for the visitor to pick from.
+ * The token is dropped right after, so all of them are read now. `more`: sites left out.
+ */
+export async function allSitesDaily(token: string): Promise<{ sites: SiteDaily[]; more: number }> {
+  const { siteEntry = [] } = await call<{ siteEntry?: { siteUrl: string; permissionLevel: string }[] }>(token, "/sites");
+  const all = siteEntry.filter((s) => s.permissionLevel !== "siteUnverifiedUser").map((s) => s.siteUrl);
+  if (!all.length) throw new GscError("no_property");
+  // Domain properties first: they cover the URL-prefix ones.
+  const urls = all.sort((a, b) => Number(b.startsWith("sc-domain:")) - Number(a.startsWith("sc-domain:"))).slice(0, MAX_SITES);
+  const sites: SiteDaily[] = [];
+  let failed = 0;
+  for (let i = 0; i < urls.length; i += 10) {
+    await Promise.all(
+      urls.slice(i, i + 10).map(async (property) => {
+        try {
+          const daily = await dailyOf(token, property);
+          if (daily.some((p) => p.i > 0)) sites.push({ site: property.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/\/$/, ""), daily });
+        } catch {
+          failed++;
+        }
+      }),
+    );
+  }
+  if (failed === urls.length) throw new GscError("api");
+  const clicks = (s: SiteDaily) => s.daily.reduce((n, p) => n + p.c, 0);
+  return { sites: sites.sort((a, b) => clicks(b) - clicks(a)), more: all.length - urls.length };
+}
+
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const day = (s: string) => Date.parse(`${s}T00:00:00Z`);
 const DAY = 86_400_000;
@@ -210,6 +243,26 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
   return out;
 }
 
+/** The latest day Search Console has finished counting. */
+const lastDate = () => Date.now() - 3 * DAY;
+
+/** 16 months of daily clicks, without holes. */
+async function dailyOf(token: string, property: string): Promise<DailyPoint[]> {
+  const endDate = lastDate();
+  const rows = await query(token, property, {
+    startDate: iso(endDate - 485 * DAY),
+    endDate: iso(endDate),
+    dimensions: ["date"],
+    rowLimit: 25_000,
+  });
+  return fillGaps(
+    rows
+      .map((r) => ({ d: r.keys[0], c: r.clicks, i: r.impressions, ...(r.position != null ? { p: round(r.position, 2) } : {}) }))
+      .sort((a, b) => a.d.localeCompare(b.d)),
+    iso(endDate),
+  );
+}
+
 /**
  * Imports 16 months of daily clicks/impressions and measures each finished spam or core update
  * (`known` = getRankingUpdates()). One still rolling out isn't measured: its "after" would
@@ -226,20 +279,8 @@ export async function importSearchData(
   known: RankingUpdate[],
   opts: { details?: boolean } = {},
 ): Promise<{ data: GscData; losses: PageLoss[] }> {
-  const endDate = Date.now() - 3 * DAY;
-  const startDate = endDate - 485 * DAY;
-  const rows = await query(token, property, {
-    startDate: iso(startDate),
-    endDate: iso(endDate),
-    dimensions: ["date"],
-    rowLimit: 25_000,
-  });
-  const daily = fillGaps(
-    rows
-      .map((r) => ({ d: r.keys[0], c: r.clicks, i: r.impressions, ...(r.position != null ? { p: round(r.position, 2) } : {}) }))
-      .sort((a, b) => a.d.localeCompare(b.d)),
-    iso(endDate),
-  );
+  const endDate = lastDate();
+  const daily = await dailyOf(token, property);
   const first = daily.length ? day(daily[0].d) : endDate;
   const last = daily.length ? day(daily[daily.length - 1].d) : endDate;
 

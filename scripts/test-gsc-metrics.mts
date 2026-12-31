@@ -139,6 +139,28 @@ assert.equal(data.daily.find((d) => d.d === "2026-10-20")?.p, 14);
   assert.ok(!JSON.stringify(publicDrop(alone.data.trafficDrop!)).includes("undefined"));
 }
 
+// Traffic drop checker: every site of the account in one go, busiest first, broken or empty ones left out.
+{
+  const real = globalThis.fetch;
+  const list = ["https://www.small.com/blog/", "sc-domain:big.com", "sc-domain:empty.com", "sc-domain:broken.com"];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (!init?.body) return Response.json({ siteEntry: [...list.map((siteUrl) => ({ siteUrl, permissionLevel: "siteOwner" })), { siteUrl: "sc-domain:not-mine.com", permissionLevel: "siteUnverifiedUser" }] });
+    const u = decodeURIComponent(url);
+    if (u.includes("broken")) return new Response("no", { status: 403 });
+    if (u.includes("empty")) return Response.json({});
+    return Response.json({ rows: [{ keys: ["2026-11-01"], clicks: u.includes("big") ? 90 : 3, impressions: 100, position: 5 }] });
+  }) as typeof fetch;
+  const { allSitesDaily } = await import("../src/lib/gsc/data");
+  const r = await allSitesDaily("t");
+  assert.deepEqual(r.sites.map((s) => s.site), ["big.com", "www.small.com/blog"]);
+  assert.equal(r.more, 0);
+  list.splice(0, 4, "sc-domain:broken.com");
+  await assert.rejects(allSitesDaily("t"), /api/);
+  list.length = 0;
+  await assert.rejects(allSitesDaily("t"), /no_property/);
+  globalThis.fetch = real;
+}
+
 // A brand-new site: data starts 4 days before a core update, impressions collapse, almost no clicks.
 const { trafficSummary } = await import("../src/lib/gsc/data");
 const young = Array.from({ length: 40 }, (_, k) => {

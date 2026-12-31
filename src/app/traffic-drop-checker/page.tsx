@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { DeepPriceText } from "@/components/deep-price";
 import { TrafficDropTool } from "@/components/traffic-drop-tool";
 import { deepReportEnabled } from "@/lib/deep/config";
+import { gscEnabled } from "@/lib/gsc/oauth";
 import { getRankingUpdates } from "@/lib/gsc/update-feed";
 import { UPDATES_PATH } from "@/lib/gsc/update-pages";
 import { isSearchUpdate } from "@/lib/gsc/updates";
@@ -14,7 +15,7 @@ import { PENALTY_PATH, TRAFFIC_DROP_PATH } from "@/lib/spam-signals";
 export const metadata: Metadata = {
   title: { absolute: "Free traffic drop checker for Google Search · Spamlyze" },
   description:
-    "Lost Google traffic? Open your Search Console export and see when clicks fell, by how much, whether a Google update was rolling out, and what fell with them. Free, no sign-up, nothing uploaded.",
+    "Lost Google traffic? Connect Search Console or open an export, and see when clicks fell, by how much, whether a Google update was rolling out, and what fell with them. Free, no sign-up.",
   alternates: { canonical: TRAFFIC_DROP_PATH },
 };
 
@@ -55,7 +56,7 @@ const PATTERNS: { title: string; body: string }[] = [
   },
   {
     title: "It fell at the same time last year",
-    body: "Then part of the drop may be demand. With enough history in your export, we compare with the same weeks a year earlier.",
+    body: "Then part of the drop may be demand. With enough history, we compare with the same weeks a year earlier.",
   },
 ];
 
@@ -69,8 +70,8 @@ const FAQ: [string, string][] = [
     "Nobody can promise it. Some sites recover after they fix the cause, others only partly or not at all, and it can take months. A technical mistake is usually the quickest to repair. After a spam or core update, Google needs time to reassess the site.",
   ],
   [
-    "Is my Search Console data sent to Spamlyze?",
-    "No. The file is read by your browser and the calculation runs on your device. We only count that an export was opened and whether it showed a drop, without the site or any figure. If you go on to order a Deep Report, only the site address you enter is sent.",
+    "What happens to my Search Console data?",
+    "We don't keep it. An export is read by your browser and never sent to us. If you connect Search Console, our server reads the daily clicks of your sites once, passes them to your browser and gives the access back to Google right away. The calculation runs on your device. We only count that a site was checked and whether it showed a drop, without the site or any figure. If you go on to order a Deep Report, only the site address you enter is sent.",
   ],
   [
     "How do you find the start of the drop?",
@@ -78,7 +79,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Why doesn't it list the pages that lost clicks?",
-    "A standard export only has a total per page for the whole period, not its change over time. The Deep Report connects to Search Console and compares your pages before and after each update.",
+    "This free check looks at the clicks of the whole site. An export only has a total per page for the whole period, not its change over time. The Deep Report compares your pages before and after the drop and each update.",
   ],
 ];
 
@@ -126,8 +127,8 @@ export default function TrafficDropCheckerPage() {
       <p className="text-sm font-medium text-accent">Free tool · no sign-up</p>
       <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Traffic drop checker</h1>
       <p className="mt-4 text-lg leading-relaxed text-muted">
-        Lost clicks from Google? Open your Search Console export and see when the drop started, how big it is, and whether a
-        Google update was rolling out at the time.
+        Lost clicks from Google? Connect Search Console or open an export to see when the drop started, how big it is, and
+        whether a Google update was rolling out at the time.
       </p>
       <div className="mt-10">
         <Suspense fallback={<div className="min-h-52 rounded-2xl border-2 border-dashed border-line bg-surface" />}>
@@ -180,5 +181,5 @@ async function Tool() {
     .filter(isSearchUpdate)
     // Google's messages aren't used here: keep them out of the page.
     .map(({ name, kind, start, end, status }) => ({ name, kind, start, end, status }));
-  return <TrafficDropTool updates={updates} price={deepReportEnabled() ? <DeepPriceText /> : undefined} />;
+  return <TrafficDropTool updates={updates} connect={gscEnabled()} price={deepReportEnabled() ? <DeepPriceText /> : undefined} />;
 }

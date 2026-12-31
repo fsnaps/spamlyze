@@ -129,7 +129,7 @@ async function Dashboard() {
         <Tile
           label="Traffic drop checker"
           value={`${t.dropDeepPaid} ${t.dropDeepPaid === 1 ? "sale" : "sales"} · ${usd((t.dropRevenueCents - refunded.dropCents) / 100)}`}
-          hint={`${t.dropExports} exports read (${t7.dropExports} in the last 7 days) · ${t.dropOffered} with a drop, Deep Report offered · ${t.dropCheckouts} checkouts opened · ${t.dropExportsFailed} files it couldn't use`}
+          hint={`${t.dropExports} sites checked (${t7.dropExports} in the last 7 days) · Search Console: ${t.dropConnectStarts} clicks, ${t.dropConnected} connected · ${t.dropOffered} with a drop, Deep Report offered · ${t.dropCheckouts} checkouts opened · ${t.dropExportsFailed} files it couldn't use`}
         />
         <Tile
           label="Errors"

@@ -58,6 +58,7 @@ export const STAT_KEYS = [
   "dropExportsFailed",
   "dropConnectStarts",
   "dropConnected",
+  "dropCarried",
   "dropCheckouts",
   "dropDeepPaid",
   "dropRevenueCents",

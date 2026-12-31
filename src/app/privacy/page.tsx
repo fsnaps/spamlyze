@@ -42,7 +42,7 @@ export default function PrivacyPage() {
             <strong>Google Search Console data</strong> (only if you connect it): the list of
             properties you can access and, for the property you choose, search performance data
             (clicks, impressions, CTR, position by page, query and date) and URL indexing status.
-            An export file you open in the traffic drop checker is read in your browser and never sent to us. If you connect Search Console there instead, we read the daily clicks, impressions and position of your sites once, pass them to your browser and store none of it. We only count how many sites are checked and whether a drop was found.
+            An export file you open in the traffic drop checker is read in your browser and never sent to us. If you connect Search Console there instead, we read the daily clicks, impressions and position of your sites once, pass them to your browser and store none of it. If you then order a Deep Report from the same browser within the hour, we use the same access once to import the figures for your report. We only count how many sites are checked and whether a drop was found.
           </li>
           <li>
             <strong>Payments:</strong> handled by Stripe. We never see or store your card details.
@@ -108,7 +108,7 @@ export default function PrivacyPage() {
 
         <h2>Storage and retention</h2>
         <p>
-          Data is stored on Google Cloud. We don&apos;t store your Google OAuth token: it is used once to import your Search Console figures, then revoked. We keep reports while your
+          Data is stored on Google Cloud. We don&apos;t store your Google OAuth token: it is used once to import your Search Console figures, then revoked. If you connect in the traffic drop checker, the token waits in your own browser instead, encrypted, in a <code>gsc_carry</code> cookie that expires within an hour. We keep reports while your
           account exists. Raw Search Console data is deleted 30 days after the report it was
           used for; only the aggregated figures shown in your report are kept. For a free Quick Check,
           we also keep a short summary of how the site&apos;s Google traffic changed after each Google

@@ -161,6 +161,27 @@ assert.equal(data.daily.find((d) => d.d === "2026-10-20")?.p, 14);
   globalThis.fetch = real;
 }
 
+// The access left in the visitor's browser for a Deep Report: sealed, short-lived, and tied to its order.
+{
+  process.env.GOOGLE_OAUTH_CLIENT_ID = "id";
+  process.env.GOOGLE_OAUTH_CLIENT_SECRET = "secret";
+  const { carryCookie, carryMark, readCarry } = await import("../src/lib/gsc/carry");
+  const c = carryCookie("ya29.token.with.dots", 3599);
+  assert.ok(c.httpOnly && c.secure && c.maxAge === 3539);
+  assert.ok(!Buffer.from(c.value, "base64url").toString("latin1").includes("ya29"), "never readable");
+  assert.equal(readCarry(c.value), "ya29.token.with.dots");
+  const raw = Buffer.from(c.value, "base64url");
+  raw[raw.length - 1] ^= 1;
+  assert.equal(readCarry(raw.toString("base64url")), null, "changed");
+  assert.equal(readCarry(carryCookie("t", 30).value), null, "expired");
+  for (const bad of [undefined, "", "x", "a".repeat(80)]) assert.equal(readCarry(bad), null);
+  process.env.GOOGLE_OAUTH_CLIENT_SECRET = "other";
+  assert.equal(readCarry(c.value), null, "another key");
+  assert.notEqual(carryMark("a"), carryMark("b"));
+  delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+  delete process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+}
+
 // A brand-new site: data starts 4 days before a core update, impressions collapse, almost no clicks.
 const { trafficSummary } = await import("../src/lib/gsc/data");
 const young = Array.from({ length: 40 }, (_, k) => {

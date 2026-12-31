@@ -31,6 +31,8 @@ export type DeepReport = {
   acquisition?: Acquisition;
   /** Bought from the traffic drop checker: the report opens on the drop. */
   fromTrafficDrop?: boolean;
+  /** Ordered from a browser where Search Console was just connected on the checker: which connection (lib/gsc/carry). */
+  gscCarry?: string;
   /** Bought again with "Test access again" after this earlier report failed behind a firewall. */
   retryOf?: string;
   createdAt: FirebaseFirestore.Timestamp;

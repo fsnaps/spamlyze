@@ -71,7 +71,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "What happens to my Search Console data?",
-    "We don't keep it. An export is read by your browser and never sent to us. If you connect Search Console, our server reads the daily clicks of your sites once, passes them to your browser and gives the access back to Google right away. The calculation runs on your device. We only count that a site was checked and whether it showed a drop, without the site or any figure. If you go on to order a Deep Report, only the site address you enter is sent.",
+    "We don't keep it. An export is read by your browser and never sent to us. If you connect Search Console, our server reads the daily clicks of your sites once, and passes them to your browser. The access stays in your browser, encrypted, for up to an hour: if you order a Deep Report in that time, we use it once to add your traffic to the report, so you don't have to connect again. The calculation runs on your device. We only count that a site was checked and whether it showed a drop, without the site or any figure. If you go on to order a Deep Report, we receive the site address you enter and, if you connected Search Console, the figures the report needs.",
   ],
   [
     "How do you find the start of the drop?",

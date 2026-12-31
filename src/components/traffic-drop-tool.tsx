@@ -306,7 +306,7 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
                     >
                       Connect Search Console
                     </a>
-                    <p className="mt-3 text-sm text-muted">Read-only and used once. We don&apos;t keep your data or your access.</p>
+                    <p className="mx-auto mt-3 max-w-lg text-sm text-muted">Read-only, and we don&apos;t store your data. The access ends within an hour: it stays in your browser, only to add your traffic to a Deep Report if you order one.</p>
                   </>
                 )}
                 {connect && (

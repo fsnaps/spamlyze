@@ -75,10 +75,6 @@ const FAQ: [string, string][] = [
     "How long does it take to recover from a Google penalty?",
     "For a manual action, Google reviews your reconsideration request, which can take from a few days to several weeks. After a spam update, Google says its systems may need months to see that a site now follows the policies. Nobody can guarantee a recovery.",
   ],
-  [
-    "Is Spamlyze affiliated with Google?",
-    "No. Spamlyze is an independent tool built on Google's public spam policies and update history.",
-  ],
 ];
 
 const H2 = ({ children }: { children: ReactNode }) => (

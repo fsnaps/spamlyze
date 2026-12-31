@@ -197,7 +197,7 @@ function NextStep({ result: { analysis: a, host, sample }, price }: { result: Re
         )}
       </p>
       <div className="mt-6 max-w-md">
-        <DeepCheckout defaultUrl={host ?? undefined} />
+        <DeepCheckout defaultUrl={host ?? undefined} trafficDrop />
       </div>
       <p className="text-sm text-muted">One-time payment. It can&apos;t promise a recovery.</p>
     </div>

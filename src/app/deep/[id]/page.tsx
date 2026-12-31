@@ -7,7 +7,7 @@ import { friendPercentOff, referralsEnabled } from "@/lib/referrals/config";
 import { DeepRunner } from "@/components/deep-runner";
 import { DeepGscPitch } from "@/components/deep-gsc-pitch";
 import { GscSection } from "@/components/gsc-section";
-import { dropSentence, TrafficDropSection } from "@/components/traffic-drop-view";
+import { dropSentence, fell, TrafficDropSection } from "@/components/traffic-drop-view";
 import { stillDown } from "@/lib/traffic-drop/analyze";
 import { SearchSignalsSection } from "@/components/search-signals";
 import { Badge, Chevron, ExamplePages, FlaggedLink, Label, PRIORITY_LABELS } from "@/components/deep-report-parts";
@@ -246,6 +246,9 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
   // Only while the clicks are still missing: a drop that came back is on the traffic chart.
   const fall = report.gsc?.trafficDrop;
   const drop = fall?.kind === "slow_decline" || (fall?.kind === "drop" && stillDown(fall)) ? fall : null;
+  // First for those who came about a drop. For a preventive check, the plan and the spam signals come first.
+  const dropFirst = !!drop && (report.fromTrafficDrop === true || report.hitAnswer === "yes");
+  const dropLink = { href: "#traffic-drop", label: "Traffic drop" };
   if (report.unchanged) {
     return (
       <p className="rounded-2xl border border-line bg-surface p-6 text-muted">
@@ -308,14 +311,24 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
       {/* Right under the score: the action plan below gets much sharper with real traffic losses. */}
       {!report.gsc && gscEnabled() && <DeepGscPitch id={id} stage="done" result={gscResult} />}
 
+      {drop && !dropFirst && (
+        <p className="mt-6 text-sm leading-relaxed text-muted">
+          Search Console also shows that your clicks fell {fell(drop.change)}.{" "}
+          <a href="#traffic-drop" className="font-medium text-foreground underline underline-offset-4">
+            See what could explain it
+          </a>
+        </p>
+      )}
+
       <nav
         aria-label="Report sections"
         className="sticky top-0 z-10 -mx-4 mt-6 flex overflow-x-auto border-b border-line bg-background/90 px-2 py-2 text-sm backdrop-blur [scrollbar-width:none] sm:mx-0 sm:gap-1 sm:px-0 print:hidden"
       >
         {[
-          ...(drop ? [{ href: "#traffic-drop", label: "Traffic drop" }] : []),
+          ...(dropFirst ? [dropLink] : []),
           { href: "#action-plan", label: "Action plan", count: a.actions.length },
           { href: "#signals", label: "Signals", count: a.signals.length },
+          ...(drop && !dropFirst ? [dropLink] : []),
           ...(report.gsc ? [{ href: "#search-console", label: "Traffic" }] : []),
           ...(flagged.length ? [{ href: "#pages", label: "Pages", count: flagged.length }] : []),
         ].map((l: { href: string; label: string; count?: number }) => (
@@ -325,9 +338,9 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
         ))}
       </nav>
 
-      {drop && <TrafficDropSection drop={drop} diagnosis={a.trafficDiagnosis} />}
+      {dropFirst && <TrafficDropSection drop={drop} diagnosis={a.trafficDiagnosis} />}
 
-      <section id="action-plan" className={`${drop ? "mt-12" : "mt-8"} scroll-mt-16`}>
+      <section id="action-plan" className={`${dropFirst ? "mt-12" : "mt-8"} scroll-mt-16`}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="break-after-avoid text-2xl font-semibold tracking-tight">Action plan</h2>
           <ExpandAll target="action-plan" />
@@ -407,6 +420,8 @@ async function FinishedReport({ id, report, gscResult }: { id: string; report: D
           ))}
         </div>
       </section>
+
+      {drop && !dropFirst && <TrafficDropSection drop={drop} diagnosis={a.trafficDiagnosis} />}
 
       {/* Without Search Console data, the pitch at the top of the report is the way to connect. */}
       {report.gsc && (

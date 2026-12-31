@@ -29,6 +29,8 @@ export type DeepReport = {
   sitemapUrlCountAtCheckout?: number | null;
   /** "google-ads" when the checkout followed a Google Ads click (lib/ads/source.ts). */
   acquisition?: Acquisition;
+  /** Bought from the traffic drop checker: the report opens on the drop. */
+  fromTrafficDrop?: boolean;
   /** Bought again with "Test access again" after this earlier report failed behind a firewall. */
   retryOf?: string;
   createdAt: FirebaseFirestore.Timestamp;

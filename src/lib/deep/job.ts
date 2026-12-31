@@ -93,7 +93,7 @@ export function isDeepId(id: string) {
 
 export async function createDeepReport(
   url: URL,
-  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition" | "retryOf"> = {},
+  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition" | "retryOf" | "fromTrafficDrop"> = {},
 ): Promise<string> {
   const id = randomBytes(16).toString("base64url");
   await reports()
@@ -215,6 +215,7 @@ export async function createFollowUpReport(siteId: string, previousDeepId: strin
       ...(followUp ? { followUp } : {}),
       ...(previous.private ? { private: true } : {}),
       ...(previous.hitAnswer ? { hitAnswer: previous.hitAnswer } : {}),
+      ...(previous.fromTrafficDrop ? { fromTrafficDrop: true } : {}),
       ...(previous.gsc ? { gsc: previous.gsc, gscLosses: previous.gscLosses ?? [], gscMerged: true } : {}),
       // The limit on plan rewrites (monitoring/search-console.ts) is per site: a new report doesn't reset it.
       ...(previous.gscRefresh ? { gscRefresh: { ...previous.gscRefresh, running: false } } : {}),

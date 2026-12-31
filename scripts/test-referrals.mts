@@ -339,6 +339,13 @@ const quote = async (domain: string): Promise<Q> => {
 const plain: Omit<Q, "cents"> = { promo: null, discounts: undefined, field: true, code: undefined };
 const full = await quote("brand-new.com");
 assert.deepEqual(full, { ...plain, cents: full.cents });
+// Bought from the traffic drop checker: every size keeps it, so the report opens on the drop.
+made2.length = 0;
+await buildQuote(new URL("https://www.dropped.com/"), 300, false, undefined, undefined, true);
+for (const m of made2) {
+  const bought = await db().collection("deepReports").doc((m.metadata as Record<string, string>).deepId).get();
+  assert.equal(bought.get("fromTrafficDrop"), true);
+}
 jar.set("sl_ref", ann.code);
 const reduced = await quote("brand-new.com");
 assert.deepEqual(reduced, { cents: full.cents.map((c) => Math.round(c * 0.8)), promo: 20, discounts: [{ coupon: "referral-friend-20" }], field: undefined, code: ann.code });

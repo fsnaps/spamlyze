@@ -170,7 +170,7 @@ const OUTLOOK = {
 /** Deep Report: the drop, its possible causes and how hard the clicks look to win back. */
 export function TrafficDropSection({ drop, diagnosis }: { drop: Exclude<StoredDrop, { kind: "none" }>; diagnosis?: TrafficDiagnosis }) {
   return (
-    <section id="traffic-drop" className="mt-8 scroll-mt-16">
+    <section id="traffic-drop" className="mt-12 scroll-mt-16">
       {drop.kind === "drop" ? <DropView drop={drop} /> : <SlowDeclineView d={drop} />}
       {diagnosis && (
         <>

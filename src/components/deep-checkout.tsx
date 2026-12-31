@@ -34,7 +34,7 @@ export type Quote = Offer & {
  * When there is a single size and the page already showed its exact price (`expectedCents`), we go
  * straight to Stripe.
  */
-export function DeepCheckout({ url, defaultUrl, price, expectedCents }: { url?: string; /** Pre-fills the address, which the buyer can still change. */ defaultUrl?: string; price?: string; expectedCents?: number }) {
+export function DeepCheckout({ url, defaultUrl, trafficDrop, price, expectedCents }: { url?: string; /** Pre-fills the address, which the buyer can still change. */ defaultUrl?: string; /** On the traffic drop checker: the report opens on the drop. */ trafficDrop?: boolean; price?: string; expectedCents?: number }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -75,7 +75,7 @@ export function DeepCheckout({ url, defaultUrl, price, expectedCents }: { url?: 
       const res = await fetch("/api/deep/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: target, large, source: adSource() }),
+        body: JSON.stringify({ url: target, large, source: adSource(), trafficDrop }),
       });
       const data = (await res.json().catch(() => ({}))) as Partial<Quote> & { error?: string; blocked?: string };
       if (data.url && typeof data.cents === "number") {

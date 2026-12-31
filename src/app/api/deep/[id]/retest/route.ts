@@ -23,7 +23,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/deep/[id]/r
     return Response.json({ ok: false, error: access.error, tried: access.test?.tried ?? null, challenged: access.test?.challenged ?? null });
   }
   try {
-    const quote = await buildQuote(url, access.site.sitemapUrlCount, report.tier !== "small", report.acquisition, id);
+    const quote = await buildQuote(url, access.site.sitemapUrlCount, report.tier !== "small", report.acquisition, id, report.fromTrafficDrop);
     return Response.json({ ok: true, tried: access.test?.tried ?? null, quote });
   } catch (err) {
     console.error("deep retest quote failed", err instanceof Error ? err.message : err);

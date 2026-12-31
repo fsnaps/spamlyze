@@ -73,6 +73,7 @@ export async function buildQuote(
   acquisition?: Acquisition,
   /** The failed report this purchase replaces ("Test access again"), for /admin. */
   retryOf?: string,
+  fromTrafficDrop?: boolean,
 ) {
   // The tier that fits the site's size is recommended and pre-selected; the buyer can still pick a
   // smaller one (never a larger one than the site needs). Without a count, 100 or 500 pages, 100 by default.
@@ -85,7 +86,7 @@ export async function buildQuote(
   // A referral reward they activated, or a newcomer who came through a customer's referral link.
   const reward = await visitorReward("deep");
   const referral = reward ? null : await visitorDiscount(url.hostname.toLowerCase().replace(/^www\./, ""));
-  const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition, retryOf, referral, reward)));
+  const options = await Promise.all(tiers.map((t) => createOffer(url, t, sitemapUrlCount, acquisition, retryOf, referral, reward, fromTrafficDrop)));
   const offer = options.find((o) => o.tier === recommended) ?? options[0];
   await track({ deepCheckouts: 1, ...(acquisition && { adsDeepCheckouts: 1 }) });
   // The form shows this before sending the buyer to Stripe: every size, the right one pre-selected.
@@ -104,7 +105,7 @@ const sizeChoices = (top: DeepTier): DeepTier[] =>
   top === "xl" ? ["small", "large", "xl"] : top === "large" ? ["small", "large"] : ["small"];
 
 /** A pending Deep Report and its Stripe session, for one size tier. */
-async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition, retryOf?: string, referral?: FriendDiscount | null, reward?: CheckoutReward | null) {
+async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | null, acquisition?: Acquisition, retryOf?: string, referral?: FriendDiscount | null, reward?: CheckoutReward | null, fromTrafficDrop?: boolean) {
   const maxPages = tierMaxPages(tier);
   // Priced at request time, so a promo starts and ends on schedule without a redeploy.
   let pricing: Pick<DeepPricing, "cents" | "regularCents" | "promo"> = deepPricing(Date.now(), tier);
@@ -130,6 +131,7 @@ async function createOffer(url: URL, tier: DeepTier, sitemapUrlCount: number | n
     sitemapUrlCountAtCheckout: sitemapUrlCount,
     ...(acquisition && { acquisition }),
     ...(retryOf && { retryOf }),
+    ...(fromTrafficDrop && { fromTrafficDrop }),
   });
   const found =
     sitemapUrlCount === null

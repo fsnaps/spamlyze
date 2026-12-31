@@ -5,6 +5,8 @@
 export const CHECKER_PATH = "/spam-update-risk-checker";
 /** Same tool, for people who search for a "Google penalty checker": manual action or algorithmic drop? */
 export const PENALTY_PATH = "/google-penalty-checker";
+/** When did Google clicks fall, and with what? Reads a Search Console export in the browser. */
+export const TRAFFIC_DROP_PATH = "/traffic-drop-checker";
 
 export const SPAM_SIGNALS = [
   {

@@ -5,15 +5,15 @@ const fmtDay = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** Daily clicks as a line, with spam updates shaded red and core updates grey (hatched while rolling out). */
-export function TrafficChart({ daily: raw, updates, dropStart }: { daily: DailyPoint[]; updates: RankingUpdate[]; dropStart?: string }) {
+export function TrafficChart({ daily: raw, updates, dropStart, animate }: { daily: DailyPoint[]; updates: RankingUpdate[]; dropStart?: string; /** Draws the line on arrival. */ animate?: boolean }) {
   const daily = fillGaps(raw);
   if (daily.length < 2) return null;
   const anyRolling = updates.some((u) => isSearchUpdate(u) && statusOf(u) === "rolling");
   return (
     <figure className="mt-6 break-inside-avoid rounded-2xl border border-line bg-surface p-4">
       {/* Two drawings rather than one scaled down: on a phone the labels would be unreadable. */}
-      <ChartDrawing daily={daily} updates={updates} dropStart={dropStart} width={320} height={240} className="sm:hidden" />
-      <ChartDrawing daily={daily} updates={updates} dropStart={dropStart} width={800} height={236} className="hidden sm:block" />
+      <ChartDrawing daily={daily} updates={updates} dropStart={dropStart} animate={animate} width={320} height={240} className="sm:hidden" />
+      <ChartDrawing daily={daily} updates={updates} dropStart={dropStart} animate={animate} width={800} height={236} className="hidden sm:block" />
       <figcaption className="mt-2 flex flex-wrap gap-4 text-xs text-muted">
         <span>Daily clicks</span>
         <span className="flex items-center gap-1.5">
@@ -48,6 +48,7 @@ function ChartDrawing({
   daily,
   updates,
   dropStart,
+  animate,
   width: W,
   height: H,
   className,
@@ -56,6 +57,7 @@ function ChartDrawing({
   updates: RankingUpdate[];
   /** Dashed line where the traffic drop checker places the start of the drop. */
   dropStart?: string;
+  animate?: boolean;
   width: number;
   height: number;
   className: string;
@@ -138,9 +140,9 @@ function ChartDrawing({
           {new Date(`${m.d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}
         </text>
       ))}
-      <path d={path} fill="none" className="stroke-foreground" strokeWidth={1.5} strokeLinejoin="round" />
+      <path d={path} fill="none" pathLength={animate ? 1 : undefined} className={`stroke-foreground ${animate ? "sl-trace" : ""}`} strokeWidth={1.5} strokeLinejoin="round" />
       {dropStart && (
-        <line x1={x(dropStart)} x2={x(dropStart)} y1={pad.t} y2={H - pad.b} className="stroke-accent" strokeWidth={2} strokeDasharray="5 4" />
+        <line x1={x(dropStart)} x2={x(dropStart)} y1={pad.t} y2={H - pad.b} className={`stroke-accent ${animate ? "sl-late" : ""}`} strokeWidth={2} strokeDasharray="5 4" />
       )}
     </svg>
   );

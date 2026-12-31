@@ -7,7 +7,7 @@ import { connection } from "next/server";
 import type { Timestamp } from "firebase-admin/firestore";
 import { AdminPage, AdminSkeleton } from "../ui";
 import { db } from "@/lib/firebase-admin";
-import { Badge, GscBadge, HitBadge } from "../badges";
+import { Badge, DropBadge, GscBadge, HitBadge } from "../badges";
 import { RerunDeepButton } from "../rerun-deep-button";
 import { PendingDot } from "../nav";
 import { SubmitButton } from "../submit-button";
@@ -67,7 +67,7 @@ const COMMON = ["domain", "createdAt", "source", "accountId", "analysis.riskScor
 const CHECK_FIELDS = [...COMMON, "pagesAnalyzed", "robotsBlocked", "gscConnectedAt"];
 const DEEP_FIELDS = [
   ...COMMON,
-  ...["status", "test", "siteId", "previousDeepId", "email", "maxPages", "pagesCrawled", "refunded", "private", "rerunAt", "gsc.property", "retryOf"],
+  ...["status", "test", "siteId", "previousDeepId", "email", "maxPages", "pagesCrawled", "refunded", "private", "rerunAt", "gsc.property", "retryOf", "fromTrafficDrop"],
 ];
 
 type Snap = FirebaseFirestore.QueryDocumentSnapshot;
@@ -182,6 +182,7 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
       pages: typeof crawled === "number" && status !== "awaiting_payment" ? `${crawled} / ${max}` : `max ${max}`,
       badges: (
         <>
+          <DropBadge doc={d} />
           <HitBadge doc={d} />
           <GscBadge doc={d} connected={d.get("gsc.property") != null} />
           {d.get("refunded") && <Badge label="refunded" cls="bg-red-500/10 text-red-700 dark:text-red-300" />}

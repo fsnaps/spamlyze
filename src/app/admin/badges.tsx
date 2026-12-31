@@ -39,3 +39,9 @@ export function HitBadge({ doc }: { doc: Doc }) {
   if (!h) return null;
   return <Badge label={h[0]} title="Did your traffic drop after a spam update?" cls={h[1]} />;
 }
+
+/** Deep Reports bought from the traffic drop checker. */
+export function DropBadge({ doc }: { doc: Doc }) {
+  if (!doc.get("fromTrafficDrop")) return null;
+  return <Badge label="traffic drop" title="Bought from the traffic drop checker page" cls={AMBER} />;
+}

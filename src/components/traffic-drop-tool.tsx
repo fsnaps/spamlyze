@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { DeepCheckout } from "@/components/deep-checkout";
 import { TrafficChart } from "@/components/traffic-chart";
 import { DropView, fell, Heading, NotCertain, SlowDeclineView } from "@/components/traffic-drop-view";
@@ -12,6 +12,61 @@ import { analyzeDrop, MIN_DAYS, stillDown, type Analysis, type Drop } from "@/li
 import { ExportError, readExport } from "@/lib/traffic-drop/export-file";
 import { sampleDaily } from "@/lib/traffic-drop/sample";
 
+/** Counts the export for /admin: how it went, and nothing about the file or the site. */
+function count(result: "offered" | "other" | "failed") {
+  fetch("/api/traffic-drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ result }), keepalive: true }).catch(() => {});
+}
+
+/** A file that never finishes loading (a cloud folder, an unplugged drive) must not leave the page waiting. */
+const withTimeout = <T,>(work: Promise<T>): Promise<T> =>
+  Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new ExportError("Reading this file is taking too long. Copy it to your computer first, then try again.")), 15_000))]);
+
+const STEPS = ["Reading your export", "Looking for the drop", "Comparing with Google's updates"];
+/** Someone who turned animations off gets the result straight away. */
+const pause = (ms = 550) => new Promise((r) => setTimeout(r, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
+
+/** What is being done with the file, in the place of the button. */
+function Reading({ step }: { step: number }) {
+  return (
+    <div className="sl-fade-up mx-auto max-w-sm py-1">
+      <svg aria-hidden viewBox="0 0 240 56" className="h-14 w-full">
+        <path d="M4 50H236" className="stroke-line" strokeWidth={1} />
+        <path
+          key={step}
+          pathLength={1}
+          d="M4 22 24 16 44 24 64 13 84 19 104 9 124 17 140 12 152 40 172 37 192 44 212 39 236 43"
+          fill="none"
+          className="sl-trace-loop stroke-accent"
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <ol className="mt-4 space-y-2.5 text-left">
+        {STEPS.map((label, i) => (
+          <li key={label} className={`flex items-center gap-3 text-sm transition-colors duration-300 ${i > step ? "text-muted/60" : i === step ? "font-medium" : "text-muted"}`}>
+            <span className="grid size-5 shrink-0 place-items-center">
+              {i < step ? (
+                <svg aria-hidden viewBox="0 0 16 16" className="sl-check size-4 text-emerald-600 dark:text-emerald-400">
+                  <path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : i === step ? (
+                <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent motion-reduce:animate-none" />
+              ) : (
+                <span aria-hidden className="size-1.5 rounded-full bg-line" />
+              )}
+            </span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <p role="status" className="sr-only">
+        {STEPS[Math.min(step, STEPS.length - 1)]}
+      </p>
+    </div>
+  );
+}
+
 type Result = { analysis: Analysis; host: string | null; sample: boolean };
 
 const names = (updates: RankingUpdate[]) => updates.map((u) => u.name).join(" and the ");
@@ -20,49 +75,111 @@ const names = (updates: RankingUpdate[]) => updates.map((u) => u.name).join(" an
 export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; /** Deep Report price, absent while it isn't sold. */ price?: ReactNode }) {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  /** The step under way while a file is read. Null: idle. */
+  const [step, setStep] = useState<number | null>(null);
+  const pending = step !== null;
+  /** Remounts the result, so its animation plays for each file. */
+  const [run, setRun] = useState(0);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
+  const box = useRef<HTMLDivElement>(null);
+  const output = useRef<HTMLDivElement>(null);
+  const busy = useRef(false);
+
+  function fail(message: string) {
+    setResult(null);
+    setError(message);
+    count("failed");
+  }
+
   async function open(files: File[]) {
-    if (!files.length) return;
-    setPending(true);
+    if (busy.current) return;
+    if (!files.length) {
+      // Some systems let you drop a file but don't hand it to the browser.
+      setError("Your browser didn't pass us the file. Use the button above to pick it instead.");
+      return;
+    }
+    busy.current = true;
+    setStep(0);
     setError("");
     try {
-      const { daily, host } = await readExport(files);
+      // The work takes a few milliseconds: each step stays long enough to be read.
+      const [{ daily, host }] = await Promise.all([withTimeout(readExport(files)), pause()]);
+      setStep(1);
+      await pause();
       const analysis = analyzeDrop(daily, updates);
+      setStep(2);
+      await pause();
+      setStep(3);
+      await pause(350);
       if (analysis.kind === "too_short") {
-        setError(
-          `This export has ${analysis.days} days of complete data and we need at least ${MIN_DAYS}. In Search Console, pick "Last 16 months" and export again.`,
+        fail(
+          analysis.days
+            ? `This export has ${analysis.days} days of complete data and we need at least ${MIN_DAYS}. In Search Console, pick "Last 16 months" and export again. If your site is newer than that, come back in a few weeks.`
+            : "This export has no clicks or impressions. Check that you picked the right site in Search Console.",
         );
-        setResult(null);
       } else {
         setResult({ analysis, host, sample: false });
+        setRun((n) => n + 1);
         // The kind of result only: no figure, date or site leaves the browser.
         trackEvent("traffic_drop_done", { result: analysis.kind });
+        count(price != null && offersDeep(analysis) ? "offered" : "other");
       }
     } catch (err) {
-      setResult(null);
-      setError(err instanceof ExportError ? err.message : "We couldn't read this file. Please export it again from Search Console.");
+      fail(err instanceof ExportError ? err.message : "We couldn't read this file. Please export it again from Search Console.");
+    } finally {
+      busy.current = false;
+      setStep(null);
+      if (input.current) input.current.value = "";
     }
-    setPending(false);
-    if (input.current) input.current.value = "";
   }
+
+  const onPicked = useEffectEvent((files: File[]) => void open(files));
+  useEffect(() => {
+    // A file picked while the page was still loading: nobody was listening yet.
+    const early = [...(input.current?.files ?? [])];
+    if (early.length) onPicked(early);
+    // A file dropped beside the box counts too: otherwise the browser opens or downloads it.
+    const isFile = (e: DragEvent) => e.dataTransfer?.types.includes("Files");
+    const dragover = (e: DragEvent) => {
+      if (!isFile(e)) return;
+      e.preventDefault();
+      setOver(true);
+    };
+    const dragleave = (e: DragEvent) => {
+      if (!e.relatedTarget) setOver(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!isFile(e)) return;
+      e.preventDefault();
+      setOver(false);
+      onPicked([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener("dragover", dragover);
+    window.addEventListener("dragleave", dragleave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", dragover);
+      window.removeEventListener("dragleave", dragleave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
+  // Brings the outcome into view: dropped further down the page, it would go unnoticed.
+  useEffect(() => {
+    if (result) output.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [result]);
+  useEffect(() => {
+    if (error) box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [error]);
 
   return (
     <div>
       <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          void open([...e.dataTransfer.files]);
-        }}
-        className={`rounded-2xl border-2 border-dashed bg-surface p-6 text-center sm:p-8 ${over ? "border-accent" : "border-line"}`}
+        ref={box}
+        aria-busy={pending}
+        className={`scroll-mt-6 rounded-2xl border-2 border-dashed p-6 text-center transition duration-200 sm:p-8 ${over ? "scale-[1.01] border-accent bg-accent/5" : "border-line bg-surface"}`}
       >
         <input
           ref={input}
@@ -70,35 +187,52 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
           type="file"
           multiple
           accept=".zip,.csv,text/csv,application/zip"
+          disabled={pending}
           className="peer sr-only"
-          onChange={(e) => void open([...(e.target.files ?? [])])}
+          onChange={(e) => {
+            // Empty when the picker was closed without choosing.
+            if (e.target.files?.length) void open([...e.target.files]);
+          }}
         />
-        <label
-          htmlFor="gsc-export"
-          className="inline-flex h-12 cursor-pointer items-center rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2"
-        >
-          {pending ? "Reading your file…" : result && !result.sample ? "Open another export" : "Open your Search Console export"}
-        </label>
-        <p className="mt-3 text-sm text-muted">
-          <span className="hidden sm:inline">Or drop the zip here. </span>Your file stays in your browser: nothing is uploaded.
-        </p>
-        <p aria-live="polite" className="mt-2 text-sm text-red-600 dark:text-red-400">
-          {error}
-        </p>
-        {!result && (
+        {pending ? (
+          <Reading step={step} />
+        ) : (
+          <>
+            <label
+              htmlFor="gsc-export"
+              className="inline-flex h-12 cursor-pointer items-center rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2"
+            >
+              {result && !result.sample ? "Open another export" : "Open your Search Console export"}
+            </label>
+            <p className="mt-3 text-sm text-muted">
+              <span className="hidden sm:inline">Or drop the zip here. </span>Your file stays in your browser: nothing is uploaded.
+            </p>
+          </>
+        )}
+        <div role="alert">
+          {error && (
+            <p className="sl-fade-up mx-auto mt-4 max-w-xl rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-left text-sm leading-relaxed text-red-700 dark:text-red-300">
+              {error}
+            </p>
+          )}
+        </div>
+        {!result && !pending && (
           <button
             type="button"
             onClick={() => {
               setError("");
               setResult({ analysis: analyzeDrop(sampleDaily(), updates), host: null, sample: true });
+              setRun((n) => n + 1);
             }}
-            className="text-sm font-medium underline decoration-accent underline-offset-4"
+            className="mt-3 text-sm font-medium underline decoration-accent underline-offset-4"
           >
             No export yet? See an example
           </button>
         )}
       </div>
-      <div aria-live="polite">{result && <ResultView result={result} updates={updates} price={price} />}</div>
+      <div ref={output} aria-live="polite" className="scroll-mt-6">
+        {result && !pending && <ResultView key={run} result={result} updates={updates} price={price} />}
+      </div>
     </div>
   );
 }
@@ -107,13 +241,17 @@ function ResultView({ result, updates, price }: { result: Result; updates: Ranki
   const { analysis: a, sample } = result;
   if (a.kind === "too_short") return null;
   return (
-    <section id="result" className="mt-10">
+    <section id="result" className="sl-fade-up mt-10">
       {sample && (
         <p className="mb-3 inline-flex rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
           Example with made-up data
         </p>
       )}
-      {a.kind === "drop" && <DropView drop={a.drop} />}
+      {a.kind === "drop" && (
+        <div className="sl-stagger">
+          <DropView drop={a.drop} />
+        </div>
+      )}
       {a.kind === "slow_decline" && <SlowDeclineView d={a} />}
       {a.kind === "no_drop" && (
         <Heading
@@ -127,7 +265,7 @@ function ResultView({ result, updates, price }: { result: Result; updates: Ranki
           body="This site gets less than one Google click a day, so a real drop can't be told apart from chance."
         />
       )}
-      <TrafficChart daily={a.daily} updates={updates} dropStart={a.kind === "drop" ? a.drop.start : undefined} />
+      <TrafficChart daily={a.daily} updates={updates} dropStart={a.kind === "drop" ? a.drop.start : undefined} animate />
       {a.kind === "drop" && <Checks drop={a.drop} />}
       <NotCertain />
       <NextStep result={result} price={price} />
@@ -162,12 +300,14 @@ function Checks({ drop: d }: { drop: Drop }) {
   );
 }
 
-/** One next step. The Deep Report is only pushed where it can help: it reads pages, not demand or CTR. */
+/** The Deep Report is only pushed where it can help: it reads pages, not demand or CTR. */
+const offersDeep = (a: Analysis): a is Extract<Analysis, { kind: "drop" }> =>
+  a.kind === "drop" && stillDown(a.drop) && (a.drop.updates.length > 0 || (a.drop.fell !== "ctr" && !a.drop.seasonal));
+
+/** One next step. */
 function NextStep({ result: { analysis: a, host, sample }, price }: { result: Result; price?: ReactNode }) {
   if (sample) return null;
-  const drop = a.kind === "drop" ? a.drop : null;
-  const deep = price != null && drop && stillDown(drop) && (drop.updates.length > 0 || (drop.fell !== "ctr" && !drop.seasonal));
-  if (!deep) {
+  if (price == null || !offersDeep(a)) {
     return (
       <p className="mt-6 leading-7 text-muted">
         Want to know if your pages look risky for the next spam update? Run the free{" "}
@@ -178,6 +318,7 @@ function NextStep({ result: { analysis: a, host, sample }, price }: { result: Re
       </p>
     );
   }
+  const { drop } = a;
   return (
     <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-6 sm:p-8">
       <h3 className="text-2xl font-semibold tracking-tight">Which pages lost the clicks, and what to fix first?</h3>

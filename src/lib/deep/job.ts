@@ -319,6 +319,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       domain: snap.get("domain") as string,
       maxPages: (snap.get("maxPages") as number | undefined) ?? LARGE_TIER_MAX_PAGES,
       fromAds: snap.get("acquisition") === AD_SOURCE,
+      fromTrafficDrop: snap.get("fromTrafficDrop") === true,
     };
   });
   // Not only for the call that started the job: if recording failed once, the webhook tries again.
@@ -332,7 +333,12 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       email ? sendDeepStarted(email, id, started.domain, started.maxPages, false, waitMs > 0) : null,
       email ? cancelFollowUp(email) : null,
       cancelFollowUpsForDomain(started.domain),
-      track({ deepPaid: 1, revenueCents: amount, ...(started.fromAds && { adsDeepPaid: 1, adsRevenueCents: amount }) }),
+      track({
+        deepPaid: 1,
+        revenueCents: amount,
+        ...(started.fromAds && { adsDeepPaid: 1, adsRevenueCents: amount }),
+        ...(started.fromTrafficDrop && { dropDeepPaid: 1, dropRevenueCents: amount }),
+      }),
       notifyAdmin(
         "deep",
         `Deep Report sold: ${started.domain} · $${(amount / 100).toFixed(2)}`,

@@ -70,7 +70,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Is my Search Console data sent to Spamlyze?",
-    "No. The file is read by your browser and the calculation runs on your device. If you go on to order a Deep Report, only the site address you enter is sent.",
+    "No. The file is read by your browser and the calculation runs on your device. We only count that an export was opened and whether it showed a drop, without the site or any figure. If you go on to order a Deep Report, only the site address you enter is sent.",
   ],
   [
     "How do you find the start of the drop?",

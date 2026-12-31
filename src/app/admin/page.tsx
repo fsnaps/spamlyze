@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/firebase-admin";
 import { RerunDeepButton } from "./rerun-deep-button";
 import { TestDeepForm } from "./test-deep-form";
-import { GscBadge, HitBadge } from "./badges";
+import { DropBadge, GscBadge, HitBadge } from "./badges";
 import { AdminPage, AdminSkeleton, Tile, TILE_GRID } from "./ui";
 import { calibrationCounts } from "@/lib/check/calibration";
 import { refundsByDay, totalRefunds } from "@/lib/deep/refunds";
@@ -127,6 +127,11 @@ async function Dashboard() {
           hint={`${t.adsQuickChecks} Quick Checks · ${t.adsDeepCheckouts} checkouts opened · ${t.adsDeepPaid} Deep Reports, ${t.adsMonitoringSubscribed} Monitoring · counted without cookies; ad spend is in Google Ads`}
         />
         <Tile
+          label="Traffic drop checker"
+          value={`${t.dropDeepPaid} ${t.dropDeepPaid === 1 ? "sale" : "sales"} · ${usd((t.dropRevenueCents - refunded.dropCents) / 100)}`}
+          hint={`${t.dropExports} exports read (${t7.dropExports} in the last 7 days) · ${t.dropOffered} with a drop, Deep Report offered · ${t.dropCheckouts} checkouts opened · ${t.dropExportsFailed} files it couldn't use`}
+        />
+        <Tile
           label="Errors"
           value={String(t.quickCheckErrors + t.deepFailed)}
           hint={`${t.deepFailed} failed Deep Reports (refunded)`}
@@ -238,6 +243,7 @@ async function Dashboard() {
                   {(d.get("status") === "done" || d.get("status") === "failed") && <RerunDeepButton id={d.id} />}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
+                  <DropBadge doc={d} />
                   <HitBadge doc={d} />
                   <GscBadge doc={d} connected={d.get("gsc") != null} />
                   <span>

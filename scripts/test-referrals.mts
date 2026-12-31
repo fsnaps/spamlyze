@@ -346,6 +346,18 @@ for (const m of made2) {
   const bought = await db().collection("deepReports").doc((m.metadata as Record<string, string>).deepId).get();
   assert.equal(bought.get("fromTrafficDrop"), true);
 }
+// The sale is counted for /admin once, even when Stripe calls twice.
+{
+  const deepId = (made2[0].metadata as Record<string, string>).deepId;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (stripe().checkout.sessions as any).retrieve = async () => ({ id: "cs_drop", payment_status: "paid", amount_total: 1900, metadata: { deepId, domain: "www.dropped.com" }, customer_details: null });
+  const { confirmPayment } = await import("../src/lib/deep/job");
+  await confirmPayment(deepId, "cs_drop");
+  await confirmPayment(deepId, "cs_drop");
+  const { lastDays } = await import("../src/lib/stats");
+  const [day] = await lastDays(1);
+  assert.deepEqual([day.dropCheckouts, day.dropDeepPaid, day.dropRevenueCents], [1, 1, 1900]);
+}
 jar.set("sl_ref", ann.code);
 const reduced = await quote("brand-new.com");
 assert.deepEqual(reduced, { cents: full.cents.map((c) => Math.round(c * 0.8)), promo: 20, discounts: [{ coupon: "referral-friend-20" }], field: undefined, code: ann.code });

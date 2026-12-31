@@ -598,12 +598,12 @@ async function Report({
                     </div>
                     <a
                       href="#deep-report"
-                      className="mt-5 inline-flex items-center justify-center rounded-xl bg-accent px-5 py-2.5 font-semibold text-white transition hover:bg-accent-strong print:hidden"
+                      className="mt-5 inline-flex items-center justify-center text-center rounded-xl bg-accent px-5 py-2.5 font-semibold text-white transition hover:bg-accent-strong print:hidden"
                     >
                       {/* The Deep Report has a page limit: never promise more than it reviews. */}
                       {(c.total ?? 0) <= tierMaxPages(tier)
-                        ? `Check the other ${fmt(c.unseen)} pages ↓`
-                        : `Check up to ${fmt(tierMaxPages(tier))} pages ↓`}
+                        ? `Check the other ${fmt(c.unseen)} pages`
+                        : `Check up to ${fmt(tierMaxPages(tier))} pages`}
                     </a>
                   </>
                 )}

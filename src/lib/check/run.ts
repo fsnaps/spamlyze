@@ -79,7 +79,10 @@ export async function executeQuickCheck(url: URL, api?: { accountId: string }): 
       source: api ? "api" : "site",
       ...(api ? { accountId: api.accountId } : {}),
     });
-  await db().collection("checkCache").doc(domain).set({ checkId: id, createdAt: FieldValue.serverTimestamp() });
+  // A check blocked by robots.txt is not reused: once the owner fixes the file, the next check runs for real.
+  if (!result.robotsBlocked) {
+    await db().collection("checkCache").doc(domain).set({ checkId: id, createdAt: FieldValue.serverTimestamp() });
+  }
 
   const opus = ai?.model.includes("opus");
   await Promise.all([

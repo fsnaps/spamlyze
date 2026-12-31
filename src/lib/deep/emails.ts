@@ -126,6 +126,21 @@ ${hasGsc ? "" : gscBlock(id, "Your report doesn't include your traffic yet. Conn
   );
 }
 
+/** The site's robots.txt stopped the report after payment: nothing to read, the page says how to get it run again. */
+export function sendDeepBlocked(to: string, id: string, domain: string) {
+  const d = escape(domain);
+  return sendEmail(
+    to,
+    `We couldn't analyze ${domain}`,
+    layout(
+      `We couldn't analyze ${d}`,
+      `<p style="margin:0;line-height:1.6;color:#57534e">The robots.txt of ${d} blocks crawlers, so we couldn't read its pages. Allow SpamlyzeBot (or all crawlers), then reply to this email or write to ${escape(site.contactEmail)}: we'll run your report again for free.</p>`,
+      reportLink(id),
+      "Open my report",
+    ),
+  );
+}
+
 export function sendDeepSignIn(to: string, id: string, domain: string, token: string) {
   const d = escape(domain);
   return sendEmail(

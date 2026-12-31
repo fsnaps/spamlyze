@@ -14,7 +14,7 @@ import { domainHistory } from "@/lib/check/domain-history";
 import { publishingPace } from "./publishing";
 import { stripe } from "@/lib/stripe";
 import { buildSummaryInput, ClaudeOutageError, DEEP_MODEL, judgePages, matchPages, synthesize, type PageVerdict } from "./analyze";
-import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepReady, sendDeepStarted } from "./emails";
+import { monitoringReminderMinScore, scheduleMonitoringReminder, sendDeepBlocked, sendDeepReady, sendDeepStarted } from "./emails";
 import { monitoringUpsellFor } from "@/lib/monitoring/upsell";
 import { offerHours } from "@/lib/monitoring/plans";
 import { followUpCostUsd, monthSpendUsd, recordSpend, siteBudgetUsd } from "@/lib/monitoring/spend";
@@ -575,6 +575,15 @@ export async function runStep(id: string): Promise<DeepReport | null> {
         `${site.url}/admin/monitoring`,
       );
     }
+    // Bought on the site, then blocked by robots.txt: nothing is refunded automatically, fs runs it again by hand.
+    if (patch.robotsBlocked === true && report.stripeSessionId && !report.accountId && !report.followUp && !report.finishedAt) {
+      await notifyAdmin(
+        "deep",
+        `Deep Report blocked by robots.txt: ${report.domain}`,
+        [`Buyer: ${report.email ?? "unknown"}`, "Paid, but its robots.txt blocks our crawler. The buyer was told to allow SpamlyzeBot and write to us for a free re-run."],
+        `${site.url}/deep/${id}`,
+      );
+    }
     if (patch.robotsBlocked === true && report.accountId) {
       await refund(id, report);
       await queueReportEvent(id, report.accountId, "report.failed");
@@ -598,7 +607,8 @@ export async function runStep(id: string): Promise<DeepReport | null> {
           : null;
       await Promise.all([
         // Follow-ups: nothing is sent to the customer automatically.
-        report.email && !report.siteId ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell, referralBlock(referrer), partialReview(report, report.pagesAnalyzed ?? 0)) : null,
+        report.email && !report.siteId && !report.accountId && patch.robotsBlocked === true ? sendDeepBlocked(report.email, id, report.domain) : null,
+        report.email && !report.siteId && patch.robotsBlocked !== true ? sendDeepReady(report.email, id, report.domain, analysis?.riskScore, analysis?.riskLevel, Boolean(report.gsc), upsell, referralBlock(referrer), partialReview(report, report.pagesAnalyzed ?? 0)) : null,
         remind
           ? scheduleMonitoringReminder(report.email!, id, report.domain, analysis.riskScore, analysis.riskLevel, upsell)
               .then((messageId) => (messageId ? ref.update({ monitoringReminderId: messageId }) : null))

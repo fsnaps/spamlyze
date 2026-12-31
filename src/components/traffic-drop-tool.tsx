@@ -9,7 +9,8 @@ import { trackEvent } from "@/lib/analytics";
 import type { RankingUpdate } from "@/lib/gsc/updates";
 import { CHECKER_PATH } from "@/lib/spam-signals";
 import { analyzeDrop, MIN_DAYS, stillDown, type Analysis, type Drop } from "@/lib/traffic-drop/analyze";
-import { ExportError, readExport } from "@/lib/traffic-drop/export-file";
+import { ExportError, readExport, type SearchConsoleExport } from "@/lib/traffic-drop/export-file";
+import { readHandoff, type Handoff } from "@/lib/traffic-drop/handoff";
 import { sampleDaily } from "@/lib/traffic-drop/sample";
 
 /** Counts the export for /admin: how it went, and nothing about the file or the site. */
@@ -21,7 +22,7 @@ function count(result: "offered" | "other" | "failed") {
 const withTimeout = <T,>(work: Promise<T>): Promise<T> =>
   Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new ExportError("Reading this file is taking too long. Copy it to your computer first, then try again.")), 15_000))]);
 
-const STEPS = ["Reading your export", "Looking for the drop", "Comparing with Google's updates"];
+const STEPS = ["Reading your clicks", "Looking for the drop", "Comparing with Google's updates"];
 /** Someone who turned animations off gets the result straight away. */
 const pause = (ms = 550) => new Promise((r) => setTimeout(r, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
 
@@ -67,12 +68,53 @@ function Reading({ step }: { step: number }) {
   );
 }
 
+const CONNECT_ERRORS: Record<string, string> = {
+  denied: "Search Console wasn't connected. Try again and leave the Search Console box ticked on Google's screen, or open an export instead.",
+  no_property: "This Google account has no site in Search Console. Try the account that manages your site, or open an export instead.",
+  storage: "Your browser blocks storage for this page, so we couldn't show your results. Open an export instead.",
+  error: "Google didn't answer as expected. Please try again in a minute, or open an export instead.",
+};
+
+/** The sites of the connected account, busiest first. */
+function SitePicker({ account, picked, onPick }: { account: Handoff; picked: string | null; onPick: (site: string) => void }) {
+  const perDay = (s: Handoff["sites"][number]) => {
+    const last = s.daily.slice(-28);
+    const clicks = last.reduce((n, p) => n + p.c, 0) / Math.max(1, last.length);
+    return clicks < 10 ? clicks.toFixed(1) : Math.round(clicks).toLocaleString("en-US");
+  };
+  return (
+    <div className="sl-fade-up mx-auto max-w-lg text-left">
+      <h2 className="text-center text-lg font-semibold">{account.sites.length > 1 ? "Which site do you want to check?" : "Connected"}</h2>
+      <ul className="mt-4 max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+        {account.sites.map((s) => (
+          <li key={s.site}>
+            <button
+              type="button"
+              aria-pressed={s.site === picked}
+              onClick={() => onPick(s.site)}
+              className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left text-sm transition hover:bg-accent/5 ${s.site === picked ? "bg-accent/5 font-semibold" : ""}`}
+            >
+              <span className="min-w-0 break-all">{s.site}</span>
+              <span className="shrink-0 text-xs font-normal text-muted tabular-nums">{perDay(s)} clicks a day</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {account.more > 0 && (
+        <p className="mt-2 text-xs text-muted">
+          {account.more} more {account.more === 1 ? "site isn't" : "sites aren't"} listed. For {account.more === 1 ? "it" : "those"}, open an export.
+        </p>
+      )}
+    </div>
+  );
+}
+
 type Result = { analysis: Analysis; host: string | null; sample: boolean };
 
 const names = (updates: RankingUpdate[]) => updates.map((u) => u.name).join(" and the ");
 
 /** Reads a Search Console export in the browser and shows when clicks fell, by how much, and with what. */
-export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; /** Deep Report price, absent while it isn't sold. */ price?: ReactNode }) {
+export function TrafficDropTool({ updates, connect, price }: { /** Search Console can be connected. */ connect: boolean; updates: RankingUpdate[]; /** Deep Report price, absent while it isn't sold. */ price?: ReactNode }) {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   /** The step under way while a file is read. Null: idle. */
@@ -82,6 +124,10 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
   const [run, setRun] = useState(0);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+
+  /** The sites of the Search Console account just connected, to pick from. */
+  const [account, setAccount] = useState<Handoff | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
 
   const box = useRef<HTMLDivElement>(null);
   const output = useRef<HTMLDivElement>(null);
@@ -100,12 +146,18 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
       setError("Your browser didn't pass us the file. Use the button above to pick it instead.");
       return;
     }
+    setAccount(null);
+    await check(() => withTimeout(readExport(files)));
+  }
+
+  async function check(load: () => Promise<SearchConsoleExport>) {
+    if (busy.current) return;
     busy.current = true;
     setStep(0);
     setError("");
     try {
       // The work takes a few milliseconds: each step stays long enough to be read.
-      const [{ daily, host }] = await Promise.all([withTimeout(readExport(files)), pause()]);
+      const [{ daily, host }] = await Promise.all([load(), pause()]);
       setStep(1);
       await pause();
       const analysis = analyzeDrop(daily, updates);
@@ -116,8 +168,8 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
       if (analysis.kind === "too_short") {
         fail(
           analysis.days
-            ? `This export has ${analysis.days} days of complete data and we need at least ${MIN_DAYS}. In Search Console, pick "Last 16 months" and export again. If your site is newer than that, come back in a few weeks.`
-            : "This export has no clicks or impressions. Check that you picked the right site in Search Console.",
+            ? `We found ${analysis.days} days of complete data and need at least ${MIN_DAYS}. For an export, pick "Last 16 months" in Search Console and export again. If your site is newer than that, come back in a few weeks.`
+            : "There are no clicks or impressions here. Check that you picked the right site in Search Console.",
         );
       } else {
         setResult({ analysis, host, sample: false });
@@ -134,6 +186,29 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
       if (input.current) input.current.value = "";
     }
   }
+
+  function pick(data: Handoff, name: string) {
+    const chosen = data.sites.find((s) => s.site === name);
+    if (!chosen) return;
+    setPicked(name);
+    void check(async () => ({ daily: chosen.daily, host: name }));
+  }
+
+  const onConnected = useEffectEvent(() => {
+    const outcome = new URLSearchParams(window.location.search).get("gsc");
+    if (!outcome) return;
+    // Out of the address: a reload or a shared link shouldn't replay it.
+    window.history.replaceState(null, "", window.location.pathname);
+    const data = outcome === "connected" ? readHandoff() : null;
+    if (!data) return fail(CONNECT_ERRORS[outcome] ?? CONNECT_ERRORS.error);
+    if (!data.sites.length) return fail("None of the sites in this Google account has Search traffic yet. Try the account that manages your site.");
+    setAccount(data);
+    if (data.sites.length === 1) pick(data, data.sites[0].site);
+  });
+  useEffect(() => {
+    const t = setTimeout(() => onConnected(), 0);
+    return () => clearTimeout(t);
+  }, []);
 
   const onPicked = useEffectEvent((files: File[]) => void open(files));
   useEffect(() => {
@@ -165,6 +240,8 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
       window.removeEventListener("drop", drop);
     };
   }, []);
+
+  const checked = result !== null && !result.sample;
 
   // Brings the outcome into view: dropped further down the page, it would go unnoticed.
   useEffect(() => {
@@ -198,15 +275,56 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
           <Reading step={step} />
         ) : (
           <>
-            <label
-              htmlFor="gsc-export"
-              className="inline-flex h-12 cursor-pointer items-center rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2"
-            >
-              {result && !result.sample ? "Open another export" : "Open your Search Console export"}
-            </label>
-            <p className="mt-3 text-sm text-muted">
-              <span className="hidden sm:inline">Or drop the zip here. </span>Your file stays in your browser: nothing is uploaded.
-            </p>
+            {account && (
+              <SitePicker
+                account={account}
+                picked={picked}
+                onPick={(name) => pick(account, name)}
+              />
+            )}
+            {account || checked ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAccount(null);
+                  setPicked(null);
+                  setResult(null);
+                  setError("");
+                }}
+                className={`h-12 rounded-xl border border-line bg-background px-6 font-semibold transition hover:border-foreground/30 ${account ? "mt-5" : ""}`}
+              >
+                {account ? "Use another account or an export" : "Check another site"}
+              </button>
+            ) : (
+              <>
+                {connect && (
+                  <>
+                    {/* Not a Link: this leaves for Google. */}
+                    <a
+                      href="/api/gsc/connect?drop"
+                      className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong sm:w-auto"
+                    >
+                      Connect Search Console
+                    </a>
+                    <p className="mx-auto mt-3 max-w-lg text-sm text-muted">Read-only, and we don&apos;t store your data. The access ends within an hour: it stays in your browser, only to add your traffic to a Deep Report if you order one.</p>
+                  </>
+                )}
+                {connect && (
+                  <p aria-hidden className="mx-auto my-5 flex max-w-xs items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+                    or
+                  </p>
+                )}
+                <label
+                  htmlFor="gsc-export"
+                  className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-xl px-6 font-semibold transition sm:w-auto ${connect ? "border border-line bg-background hover:border-foreground/30" : "bg-accent text-white hover:bg-accent-strong"} peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2`}
+                >
+                  Open a Search Console export
+                </label>
+                <p className="mt-3 text-sm text-muted">
+                  <span className="hidden sm:inline">Or drop the zip here. </span>The file stays in your browser: nothing is uploaded.
+                </p>
+              </>
+            )}
           </>
         )}
         <div role="alert">
@@ -216,7 +334,7 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
             </p>
           )}
         </div>
-        {!result && !pending && (
+        {!result && !pending && !account && (
           <button
             type="button"
             onClick={() => {
@@ -226,7 +344,7 @@ export function TrafficDropTool({ updates, price }: { updates: RankingUpdate[]; 
             }}
             className="mt-3 text-sm font-medium underline decoration-accent underline-offset-4"
           >
-            No export yet? See an example
+            See an example first
           </button>
         )}
       </div>

@@ -9,13 +9,17 @@ import { track } from "@/lib/stats";
 
 const notFound = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
-/** Starts the Google consent flow for a Deep Report (?deep=), a site on the Monitoring dashboard (?site=) or a Quick Check (?check=). */
+/** Starts the Google consent flow for a Deep Report (?deep=), a site on the Monitoring dashboard (?site=), a Quick Check (?check=) or the traffic drop checker (?drop). */
 export async function GET(request: NextRequest) {
   // Without this, the build prerenders this handler as a static 404: the OAuth secret only
   // exists at runtime, so gscEnabled() is false at build time and the request is never read.
   await connection();
   if (!gscEnabled()) return notFound();
   const q = request.nextUrl.searchParams;
+  if (q.has("drop")) {
+    await track({ dropConnectStarts: 1 });
+    return toGoogle("t~drop");
+  }
   let target: string;
   if (q.get("site")) {
     const siteId = q.get("site")!;
@@ -36,6 +40,10 @@ export async function GET(request: NextRequest) {
   }
   const [kind, id] = target.split("~") as ["c" | "d", string];
   await Promise.all([noteGsc(kind, id, "start"), track({ gscStarts: 1 })]);
+  return toGoogle(target);
+}
+
+function toGoogle(target: string) {
   const { state, nonce } = makeState(target);
   const res = NextResponse.redirect(authUrl(state));
   res.cookies.set(NONCE_COOKIE, nonce, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600, path: "/api/gsc" });

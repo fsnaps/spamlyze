@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ReferralCard } from "@/components/referral-card";
@@ -15,6 +16,8 @@ import { ExpandAll, OpenDetailsOnPrint } from "@/components/deep-details";
 import { PagesToReview } from "@/components/deep-pages";
 import { humanize, SIGNAL_HELP, SIGNAL_LABELS } from "@/lib/check/labels";
 import { actionId } from "@/lib/deep/actions";
+import { DeepGscCarry } from "@/components/deep-gsc-carry";
+import { CARRY_COOKIE, carryMark, readCarry } from "@/lib/gsc/carry";
 import { gscEnabled } from "@/lib/gsc/oauth";
 import { PrintButton } from "@/components/print-button";
 import { PurchaseTracker } from "@/components/purchase-tracker";
@@ -81,6 +84,9 @@ async function DeepView({
     );
   }
 
+  // Search Console was connected on the traffic drop checker before paying, in this browser: no second time.
+  const waitingToken = report.status === "waiting_for_search_console" && report.gscCarry && !gscResult ? readCarry((await cookies()).get(CARRY_COOKIE)?.value) : null;
+  const carried = waitingToken !== null && report.gscCarry === carryMark(waitingToken);
   const finishedOn =
     report.status === "done" ? report.finishedAt?.toDate?.().toLocaleDateString("en-US", { dateStyle: "medium" }) : undefined;
   return (
@@ -117,6 +123,8 @@ async function DeepView({
               with this page&apos;s address.
             </p>
           </div>
+        ) : carried ? (
+          <DeepGscCarry id={id} />
         ) : report.status === "waiting_for_search_console" && report.source !== "api" ? (
           // Just paid on the site: Search Console first, or start without it (on its own at the deadline).
           <DeepGscPitch id={id} stage="before" result={gscResult} startsAt={report.gscWait?.until ?? 0} />

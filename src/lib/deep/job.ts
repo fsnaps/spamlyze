@@ -93,7 +93,7 @@ export function isDeepId(id: string) {
 
 export async function createDeepReport(
   url: URL,
-  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition" | "retryOf" | "fromTrafficDrop"> = {},
+  plan: Pick<DeepReport, "tier" | "maxPages" | "priceCents" | "sitemapUrlCountAtCheckout" | "acquisition" | "retryOf" | "fromTrafficDrop" | "gscCarry"> = {},
 ): Promise<string> {
   const id = randomBytes(16).toString("base64url");
   await reports()
@@ -320,6 +320,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
       maxPages: (snap.get("maxPages") as number | undefined) ?? LARGE_TIER_MAX_PAGES,
       fromAds: snap.get("acquisition") === AD_SOURCE,
       fromTrafficDrop: snap.get("fromTrafficDrop") === true,
+      carried: Boolean(snap.get("gscCarry")),
     };
   });
   // Not only for the call that started the job: if recording failed once, the webhook tries again.
@@ -330,7 +331,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
     await Promise.all([
       // Waiting: one task at the deadline starts it if the buyer did nothing (closed tab included).
       enqueueDeepStep(id, waitMs ? waitMs + 1_000 : 0),
-      email ? sendDeepStarted(email, id, started.domain, started.maxPages, false, waitMs > 0) : null,
+      email ? sendDeepStarted(email, id, started.domain, started.maxPages, started.carried, waitMs > 0) : null,
       email ? cancelFollowUp(email) : null,
       cancelFollowUpsForDomain(started.domain),
       track({

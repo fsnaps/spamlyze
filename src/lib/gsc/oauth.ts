@@ -48,7 +48,7 @@ export function authUrl(state: string, scope = GSC_SCOPE, redirect = redirectUri
 export async function exchangeCode(
   code: string,
   redirect = redirectUri(),
-): Promise<{ accessToken: string; scope: string; idToken?: string }> {
+): Promise<{ accessToken: string; scope: string; idToken?: string; /** Seconds. */ expiresIn?: number }> {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -60,9 +60,9 @@ export async function exchangeCode(
       grant_type: "authorization_code",
     }),
   });
-  const json = (await res.json()) as { access_token?: string; scope?: string; id_token?: string; error?: string };
+  const json = (await res.json()) as { access_token?: string; scope?: string; id_token?: string; expires_in?: number; error?: string };
   if (!res.ok || !json.access_token) throw new Error(`token exchange failed: ${json.error ?? res.status}`);
-  return { accessToken: json.access_token, scope: json.scope ?? "", idToken: json.id_token };
+  return { accessToken: json.access_token, scope: json.scope ?? "", idToken: json.id_token, expiresIn: json.expires_in };
 }
 
 /** Best effort: the token is short-lived anyway, but we drop it as soon as the import is done. */

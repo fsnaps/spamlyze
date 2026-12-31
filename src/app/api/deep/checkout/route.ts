@@ -2,6 +2,8 @@ import { clientIp } from "@/lib/check/guard";
 import { normalizeInputUrl, FetchBlockedError } from "@/lib/check/safe-fetch";
 import { buildQuote, checkSiteAccess } from "@/lib/deep/quote";
 import { parseAcquisition } from "@/lib/ads/source";
+import { cookies } from "next/headers";
+import { CARRY_COOKIE, carryMark, readCarry } from "@/lib/gsc/carry";
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { url?: unknown; large?: unknown; source?: unknown; trafficDrop?: unknown } | null;
@@ -25,7 +27,11 @@ export async function POST(request: Request) {
     );
   }
   try {
-    return Response.json(await buildQuote(url, access.site.sitemapUrlCount, body?.large === true, acquisition, undefined, body?.trafficDrop === true));
+    // Search Console connected on the traffic drop checker: the report will use it without asking again.
+    const token = body?.trafficDrop === true ? readCarry((await cookies()).get(CARRY_COOKIE)?.value) : null;
+    return Response.json(
+      await buildQuote(url, access.site.sitemapUrlCount, body?.large === true, acquisition, undefined, body?.trafficDrop === true, token ? carryMark(token) : undefined),
+    );
   } catch (err) {
     console.error("deep checkout failed", err instanceof Error ? err.message : err);
     return Response.json({ error: "Payments are temporarily unavailable. Please try again later." }, { status: 500 });

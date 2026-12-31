@@ -341,10 +341,11 @@ const full = await quote("brand-new.com");
 assert.deepEqual(full, { ...plain, cents: full.cents });
 // Bought from the traffic drop checker: every size keeps it, so the report opens on the drop.
 made2.length = 0;
-await buildQuote(new URL("https://www.dropped.com/"), 300, false, undefined, undefined, true);
+await buildQuote(new URL("https://www.dropped.com/"), 300, false, undefined, undefined, true, "mark");
 for (const m of made2) {
   const bought = await db().collection("deepReports").doc((m.metadata as Record<string, string>).deepId).get();
   assert.equal(bought.get("fromTrafficDrop"), true);
+  assert.equal(bought.get("gscCarry"), "mark");
 }
 // The sale is counted for /admin once, even when Stripe calls twice.
 {

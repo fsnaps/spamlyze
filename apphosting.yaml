@@ -272,6 +272,14 @@ env:
     secret: API_KEY_PEPPER
     availability:
       - RUNTIME
+  # Salt of the IP hashes (daily limits): without it, the default salt is public and a hash gives the
+  # address back. Create it once, before deploying this line, with:
+  #   openssl rand -hex 32 | npx firebase-tools apphosting:secrets:set IP_HASH_SALT --project spamlyze --data-file -
+  # and accept granting access to the spamlyze backend. Changing it only resets the day's counters.
+  - variable: IP_HASH_SALT
+    secret: IP_HASH_SALT
+    availability:
+      - RUNTIME
   # Server-side driver of Deep Reports (Cloud Tasks): reports finish even when the page is closed.
   # Leave DEEP_TASKS_QUEUE empty to rely on the buyer's page only. One-time setup (project spamlyze):
   #   gcloud services enable cloudtasks.googleapis.com

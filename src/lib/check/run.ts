@@ -46,8 +46,14 @@ export async function runQuickCheck(url: URL, ip: string): Promise<{ id: string;
     await track({ quickChecksCached: 1 });
     return { id: cached, cached: true };
   }
-  await takeQuota(ip);
-  return { id: await executeQuickCheck(url), cached: false };
+  const giveBack = await takeQuota(ip);
+  try {
+    return { id: await executeQuickCheck(url), cached: false };
+  } catch (err) {
+    // Site down, firewall, analysis failure: nothing came out of it, the try isn't counted.
+    await giveBack();
+    throw err;
+  }
 }
 
 /**

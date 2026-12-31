@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { addToBrevoWaitlist } from "@/lib/brevo";
-import { clientIp } from "@/lib/check/guard";
+import { clientIp, ipHash } from "@/lib/check/guard";
 import { getCheck } from "@/lib/check/run";
 import { scheduleFollowUp, sendQuickReport, FOLLOW_UP_HOURS } from "@/lib/check/report-email";
 import { unlockCookie } from "@/lib/check/unlock";
@@ -142,11 +142,7 @@ export async function emailQuickReport(
   if (!check) return { status: "error", message: "We couldn't find this report. Please reload the page." };
 
   const emailId = createHash("sha256").update(email).digest("hex");
-  const salt = process.env.IP_HASH_SALT ?? "spamlyze";
-  const ipKey = createHash("sha256")
-    .update(`${salt}:${clientIp(await headers())}`)
-    .digest("hex")
-    .slice(0, 32);
+  const ipKey = ipHash(clientIp(await headers()));
   const day = new Date().toISOString().slice(0, 10);
   const checkRef = db().collection("checks").doc(checkId);
   const ipRef = db().collection("rateLimits").doc(`reportEmail_${ipKey}_${day}`);

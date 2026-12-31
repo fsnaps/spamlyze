@@ -38,14 +38,33 @@ export function clientIp(headers: Headers): string {
   return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 }
 
+/**
+ * Temporary (added 2026-12-31): tells, without logging any address, whether App Hosting's own
+ * x-fah-client-ip header exists and which X-Forwarded-For entry it matches. The first entry, used by
+ * clientIp, can be written by the visitor; once the logs show x-fah-client-ip is the real one, switch to it.
+ */
+export function logIpHeaders(headers: Headers): void {
+  const fah = headers.get("x-fah-client-ip")?.trim() || null;
+  const xff = (headers.get("x-forwarded-for") ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  const at = fah ? xff.indexOf(fah) : -1;
+  console.log("ip headers", JSON.stringify({ fah: Boolean(fah), xffEntries: xff.length, fahAtXff: at, fahIsFirst: at === 0, fahIsLastButOne: at >= 0 && at === xff.length - 2 }));
+}
+
+/** An IP address as stored: salted hash, never the address itself (see the privacy policy). */
+export function ipHash(ip: string): string {
+  const salt = process.env.IP_HASH_SALT ?? "spamlyze";
+  return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Atomically takes one unit from the IP's and the global daily quota, or throws. */
-export async function takeQuota(ip: string): Promise<void> {
-  const salt = process.env.IP_HASH_SALT ?? "spamlyze";
-  const ipKey = createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+/**
+ * Atomically takes one unit from the IP's and the global daily quota, or throws. Returns a function that
+ * gives it back: a check that fails (site down, firewall) shouldn't cost the visitor one of their tries.
+ */
+export async function takeQuota(ip: string): Promise<() => Promise<void>> {
   const day = today();
-  const ipRef = db().collection("rateLimits").doc(`ip_${ipKey}_${day}`);
+  const ipRef = db().collection("rateLimits").doc(`ip_${ipHash(ip)}_${day}`);
   const globalRef = db().collection("rateLimits").doc(`global_${day}`);
   const expiresAt = Timestamp.fromMillis(Date.now() + 2 * 86_400_000);
 
@@ -60,6 +79,12 @@ export async function takeQuota(ip: string): Promise<void> {
     tx.set(ipRef, { count: FieldValue.increment(1), expiresAt }, { merge: true });
     tx.set(globalRef, { count: FieldValue.increment(1), expiresAt }, { merge: true });
   });
+  return async () => {
+    const batch = db().batch();
+    batch.set(ipRef, { count: FieldValue.increment(-1) }, { merge: true });
+    batch.set(globalRef, { count: FieldValue.increment(-1) }, { merge: true });
+    await batch.commit().catch((err) => console.error("quota give back failed", err instanceof Error ? err.message : err));
+  };
 }
 
 /** Returns the id of a check of this domain from the last 24 hours, if any. */
@@ -79,8 +104,7 @@ const ACCESS_TESTS_PER_DOMAIN_DAILY = Number(process.env.ACCESS_TESTS_PER_DOMAIN
  * use it to flood a site. Returns false once a cap is reached (the caller falls back to a lighter check).
  */
 export async function takeAccessTestQuota(ip: string, domain: string): Promise<boolean> {
-  const salt = process.env.IP_HASH_SALT ?? "spamlyze";
-  const ipKey = createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+  const ipKey = ipHash(ip);
   const domainKey = createHash("sha256").update(domain.toLowerCase().replace(/^www\./, "")).digest("hex").slice(0, 32);
   const day = today();
   const ipRef = db().collection("rateLimits").doc(`access_ip_${ipKey}_${day}`);

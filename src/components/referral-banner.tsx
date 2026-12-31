@@ -7,7 +7,7 @@ import { BOUGHT_COOKIE, REFERRAL_COOKIE, REWARD_COOKIE } from "@/lib/referrals/c
 const read = (name: string) => document.cookie.split("; ").find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
 const never = () => () => {};
 // Where there is something to buy, or something that leads to it.
-const SHOWN = /^\/($|report\/|monitoring$|spam-update-risk-checker|google-updates|ai-agents)/;
+const SHOWN = /^\/($|report\/|monitoring$|spam-update-risk-checker|google-penalty-checker|google-updates|ai-agents)/;
 
 /** Slim line at the top: the discount of a referral link, or the reward a customer has just activated, is waiting. */
 export function ReferralBanner({ percentOff }: { percentOff: number }) {

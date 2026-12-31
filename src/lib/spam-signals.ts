@@ -3,6 +3,8 @@
 
 /** The free checker's landing page (the old /check redirects here). */
 export const CHECKER_PATH = "/spam-update-risk-checker";
+/** Same tool, for people who search for a "Google penalty checker": manual action or algorithmic drop? */
+export const PENALTY_PATH = "/google-penalty-checker";
 
 export const SPAM_SIGNALS = [
   {

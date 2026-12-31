@@ -6,7 +6,7 @@ import { QuickCheckForm } from "@/components/quick-check-form";
 import { deepReportEnabled } from "@/lib/deep/config";
 import { UPDATES_PATH } from "@/lib/gsc/update-pages";
 import { site } from "@/lib/site";
-import { CHECKER_PATH, SPAM_SIGNALS } from "@/lib/spam-signals";
+import { CHECKER_PATH, PENALTY_PATH, SPAM_SIGNALS } from "@/lib/spam-signals";
 
 export const metadata: Metadata = {
   title: { absolute: "Free Google spam update risk checker · Spamlyze" },
@@ -248,7 +248,8 @@ export default function SpamUpdateRiskCheckerPage() {
         A drop that lines up with a spam update isn&apos;t proof the update caused it: core updates, seasonality and
         tracking changes often land in the same weeks, so we flag updates that overlap. The{" "}
         <A href={UPDATES_PATH}>Google spam update tracker</A> lists the dates and rollout length of every spam and core
-        update.
+        update, and the <A href={PENALTY_PATH}>Google penalty checker</A> page explains how to rule out a manual action
+        first.
       </P>
       <P>
         To know which pages to fix, the <A href="/#deep-report">Deep Report</A> lists the pages that lost the most clicks

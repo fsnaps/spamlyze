@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
 import type { DailyPoint } from "../src/lib/gsc/daily";
-import { SEED_UPDATES } from "../src/lib/gsc/updates";
+import { SEED_UPDATES, type RankingUpdate } from "../src/lib/gsc/updates";
 import { analyzeDrop, type Analysis } from "../src/lib/traffic-drop/analyze";
 import { ExportError, parseExport, readExport } from "../src/lib/traffic-drop/export-file";
 import { sampleDaily } from "../src/lib/traffic-drop/sample";
@@ -82,6 +82,36 @@ assert.equal(run(series(40, () => ({ c: 50 }))).kind, "too_short");
 assert.equal(run(series(200, (_, k) => ({ c: k % 9 ? 0 : 1 }))).kind, "too_few_clicks");
 // Days Google is still counting are ignored.
 assert.equal(analyzeDrop(series(200, (x) => ({ c: x > "2026-12-25" ? 5 : 200 })), SEED_UPDATES, "2026-12-28").kind, "no_drop");
+
+// A three-week-old site that loses nearly everything overnight, two days before a core update.
+const at = (from: string, clicks: number[]): DailyPoint[] => clicks.map((c, k) => ({ d: iso(Date.parse(`${from}T00:00:00Z`) + k * DAY), c, i: c * 25, p: 9 }));
+const young = [0, 60, 470, 830, 810, 1070, 1440, 1540, 1180, 90, 70, 50, 20, 20, 12, 21, 13, 19, 10, 12, 10];
+const december: RankingUpdate[] = [
+  { name: "December 2026 spam update", kind: "spam", start: "2026-12-08", end: "2026-12-09", status: "done" },
+  { name: "December 2026 core update", kind: "core", start: "2026-12-16", end: "2026-12-18", status: "done" },
+];
+d = drop(analyzeDrop(at("2026-12-05", young), december, "2026-12-28"));
+assert.equal(d.start, "2026-12-14");
+assert.ok(d.shortHistory && d.change < -0.9);
+assert.deepEqual(d.updates, [], "an update that starts later isn't at that time");
+assert.deepEqual(d.nearby, { name: "December 2026 core update", days: 2 });
+// A young site that only wobbles still has too little data.
+assert.equal(run(series(30, (_, k) => ({ c: k % 14 < 7 ? 60 : 45 }))).kind, "too_short");
+
+// A collapse eight days ago is reported without waiting two weeks.
+d = drop(run(series(300, (x) => ({ c: x >= "2026-12-20" ? 15 : 200 }))));
+near(d.start, "2026-12-20", 1);
+assert.equal(d.shortHistory, false);
+
+// A shop with a yearly autumn dip that is much worse this year, then falls again during a core update.
+d = drop(run(series(480, (x) => ({
+  c: x < "2025-10-17" ? 690 : x < "2026-04-01" ? 480 : x < "2026-10-17" ? 600 : x < "2026-11-14" ? 340 : 190,
+}))));
+near(d.start, "2026-10-17", 3);
+assert.equal(d.seasonal, false, "last year explains only part of it");
+assert.ok(d.vsLastYear!.before > -0.2 && d.vsLastYear!.now < -0.5);
+assert.equal(d.nearby?.name, "September 2026 spam update");
+assert.ok(d.fellFurther!.includes("November 2026 core update"));
 
 // The example on the page.
 d = drop(run(sampleDaily()));

@@ -480,7 +480,7 @@ assert.doesNotMatch(preview, /\b(daily|weekly|monthly|every \w+ days?|guaranteed
     const body = input instanceof Request ? await input.clone().text() : String(init?.body);
     const { model, messages } = JSON.parse(body) as { model: string; messages: { content: string }[] };
     bodies.push(messages[0].content);
-    const out = messages[0].content.startsWith("<pages>") ? { pages: [] } : messages[0].content.includes("<previousPlan>") || bodies.length % 2 === 0 ? { actions: [] } : { signals: [], summary: "Fine." };
+    const out = messages[0].content.startsWith("<pages>") ? { pages: [] } : messages[0].content.includes("<previousPlan>") || bodies.length % 2 === 0 ? { actions: [] } : { signals: [], summary: "Fine.", trafficDiagnosis: null };
     return Response.json({
       id: "msg", type: "message", role: "assistant", model, stop_reason: "end_turn", stop_sequence: null,
       content: [{ type: "text", text: JSON.stringify(out) }],

@@ -1,4 +1,5 @@
 import "server-only";
+import { publicDrop } from "@/lib/traffic-drop/analyze";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { humanize } from "@/lib/check/labels";
 import { actionId } from "@/lib/deep/actions";
@@ -299,7 +300,9 @@ export async function getActionPlan(ctx: ApiContext, ref: unknown, opts: { actio
     },
     /** Beyond the pages: one line each, only for what the report could look at. */
     otherSpamTraces: tracesOf(report),
-    searchConsole: { connected: Boolean(report.gsc), importedAt: report.gsc?.importedAt ?? null },
+    searchConsole: { connected: Boolean(report.gsc), importedAt: report.gsc?.importedAt ?? null, trafficDrop: report.gsc?.trafficDrop ? publicDrop(report.gsc.trafficDrop) : null },
+    /** Likely causes of a drop that is still there, and how hard it looks to win back. An estimate. */
+    trafficDiagnosis: a.trafficDiagnosis ?? null,
     actions,
     pagesToReview,
     pagesToReviewTotal: others.length,

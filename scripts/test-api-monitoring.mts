@@ -121,7 +121,7 @@ assert.equal(thinOut.pages.length, 10, "10 pages per action by default");
 assert.equal(thinOut.pages[0].problem, "Only a list of links.");
 assert.equal(r.body.pagesToReview.length, 1);
 assert.deepEqual(r.body.otherSpamTraces, [], "nothing it had no data for");
-assert.deepEqual(r.body.searchConsole, { connected: false, importedAt: null });
+assert.deepEqual(r.body.searchConsole, { connected: false, importedAt: null, trafficDrop: null });
 assert.equal(r.body.truncated, true);
 r = await json(await siteRoute.GET(req("/monitoring/sites/shop.test?action=thin", solo.key), params({ site: "shop.test" })));
 assert.equal(r.body.actions.length, 1);

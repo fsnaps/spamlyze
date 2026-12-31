@@ -49,7 +49,7 @@ function claudeReply(body: { system: string; messages: { content: string }[] }) 
       topIssues: [{ title: "Add authors", why: "Trust.", fix: "Add bylines.", exampleUrls: [] }],
     };
   } else {
-    out = { summary: "Fine.", signals: [{ id: "thin_doorway", level: "low", score: 12, finding: "A few short pages.", exampleUrls: [] }] };
+    out = { trafficDiagnosis: null, summary: "Fine.", signals: [{ id: "thin_doorway", level: "low", score: 12, finding: "A few short pages.", exampleUrls: [] }] };
   }
   return Response.json({
     id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5",

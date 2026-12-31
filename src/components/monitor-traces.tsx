@@ -38,6 +38,7 @@ export function MonitorTraces({
   importedAt,
   canConnect,
   result,
+  drop,
 }: {
   siteId: string;
   deepId: string;
@@ -45,6 +46,8 @@ export function MonitorTraces({
   /** When Search Console was last read. Null: never connected. */
   importedAt: string | null;
   canConnect: boolean;
+  /** One sentence when clicks fell and are still down. */
+  drop?: string;
   /** What came back from Google (?gsc=). */
   result?: string;
 }) {
@@ -69,6 +72,14 @@ export function MonitorTraces({
           </Link>
         )}
       </div>
+      {drop && (
+        <p className="mt-2 text-sm">
+          <span className="font-medium">Traffic drop.</span> <span className="text-muted">{drop}</span>{" "}
+          <Link href={`/deep/${deepId}#traffic-drop`} className="underline underline-offset-4 hover:text-foreground">
+            Possible causes
+          </Link>
+        </p>
+      )}
       {warnings.length > 0 && (
         <div className="mt-1">
           <TraceList traces={warnings} />

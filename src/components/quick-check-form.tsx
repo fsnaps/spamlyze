@@ -2,7 +2,7 @@
 
 import Script from "next/script";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { adSource, trackEvent } from "@/lib/analytics";
 import { ScanProgress } from "./scan-progress";
 
@@ -32,6 +32,21 @@ export function QuickCheckForm() {
   const [error, setError] = useState("");
   const [host, setHost] = useState("");
   const [done, setDone] = useState(false);
+  // With cacheComponents, Next keeps a page we navigate away from alive in a hidden
+  // <Activity> and shows it again, state included, when the visitor comes back (logo,
+  // back button). Effects are torn down when the page is hidden, so the cleanup resets
+  // the form while nobody sees it, and stops a scan still running in a hidden page from
+  // pulling the visitor to its report later.
+  const visible = useRef(true);
+  useEffect(() => {
+    visible.current = true;
+    return () => {
+      visible.current = false;
+      setPending(false);
+      setDone(false);
+      setError("");
+    };
+  }, []);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,6 +70,7 @@ export function QuickCheckForm() {
         body: JSON.stringify({ url, token, source: adSource() }),
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; cached?: boolean; error?: string };
+      if (!visible.current) return;
       if (data.id) {
         setDone(true);
         trackEvent("quick_check_done");
@@ -62,11 +78,12 @@ export function QuickCheckForm() {
         const href = `/report/${data.id}${data.cached ? "?again=1" : ""}`;
         router.prefetch(href);
         await new Promise((r) => setTimeout(r, 700));
-        router.push(href);
+        if (visible.current) router.push(href);
         return;
       }
       setError(data.error ?? "Something went wrong. Please try again.");
     } catch {
+      if (!visible.current) return;
       setError("We couldn't reach our server. Check your connection and try again.");
     }
     setPending(false);

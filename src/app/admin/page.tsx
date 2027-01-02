@@ -10,6 +10,7 @@ import { calibrationCounts } from "@/lib/check/calibration";
 import { refundsByDay, totalRefunds } from "@/lib/deep/refunds";
 import { apiCostUsd, lastDays, STAT_KEYS, type DayStats, type StatKey } from "@/lib/stats";
 import { apiActivity } from "@/lib/api/activity";
+import { DROP_CHECKS, DROP_CHECK_DAYS, DROP_KIND_LABELS, type DropKind } from "@/lib/traffic-drop/log";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
 
@@ -34,13 +35,14 @@ export default function AdminStatsPage() {
 
 async function Dashboard() {
   await connection();
-  const [days, checks, deeps, calib, refunds, api] = await Promise.all([
+  const [days, checks, deeps, calib, refunds, api, dropChecks] = await Promise.all([
     lastDays(30),
     db().collection("checks").orderBy("createdAt", "desc").limit(15).get(),
     db().collection("deepReports").orderBy("createdAt", "desc").limit(30).get(),
     calibrationCounts(),
     refundsByDay(30),
     apiActivity(30),
+    db().collection(DROP_CHECKS).orderBy("createdAt", "desc").limit(15).get(),
   ]);
   const t = sum(days);
   const t7 = sum(days.slice(0, 7));
@@ -255,6 +257,26 @@ async function Dashboard() {
                   </span>
                   {d.get("email") ? <span className="break-all">{d.get("email")}</span> : null}
                 </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="lg:col-span-2">
+          <h2 className="text-xl font-semibold">Latest traffic drop checks</h2>
+          <p className="mt-1 text-sm text-muted">
+            No site is recorded (the page promises it): only the time, export or Search Console, the result and whether the visit came from Google Ads. Kept {DROP_CHECK_DAYS} days.
+          </p>
+          <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface text-sm">
+            {dropChecks.docs.length === 0 && <li className="px-4 py-2 text-muted">None yet. Checks made before this list existed weren&apos;t recorded.</li>}
+            {dropChecks.docs.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2 tabular-nums">
+                <span className="text-muted">{d.get("createdAt")?.toDate().toISOString().slice(0, 16).replace("T", " ")}</span>
+                <span>{d.get("via") === "gsc" ? "Search Console" : "Export"}</span>
+                <span className={d.get("kind") === "drop" ? "font-semibold text-accent" : ""}>
+                  {d.get("result") === "failed" ? `failed${d.get("kind") ? ` · ${DROP_KIND_LABELS[d.get("kind") as DropKind]}` : ""}` : d.get("kind") ? DROP_KIND_LABELS[d.get("kind") as DropKind] : "–"}
+                </span>
+                {d.get("result") === "offered" && <span className="text-xs text-muted">Deep Report offered</span>}
+                {d.get("ads") && <span className="rounded bg-accent/10 px-1.5 text-xs text-accent">Google Ads</span>}
               </li>
             ))}
           </ul>

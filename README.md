@@ -46,7 +46,7 @@ Setup:
 2. `npx firebase-tools apphosting:secrets:set RECAPTCHA_SECRET_KEY --project spamlyze`
 3. `npx firebase-tools apphosting:secrets:set ANTHROPIC_API_KEY --project spamlyze`
 4. Firestore TTL policies on `rateLimits.expiresAt` (the privacy policy promises IP hashes are gone after 48 h) and `gscImports.expiresAt` (it promises raw Search Console data is gone after 30 days). Without them the documents are only ignored, not deleted:
-   `gcloud firestore fields ttls update expiresAt --collection-group=rateLimits --enable-ttl --project spamlyze` (same with `--collection-group=gscImports`, and `--collection-group=extra` for the pages a Deep Report's Search Console showed, kept 30 days in `deepReports/{id}/extra/gscPages`).
+   `gcloud firestore fields ttls update expiresAt --collection-group=rateLimits --enable-ttl --project spamlyze` (same with `--collection-group=gscImports`, and `--collection-group=dropChecks` for the anonymous traffic drop checks listed in /admin, kept 90 days, and `--collection-group=extra` for the pages a Deep Report's Search Console showed, kept 30 days in `deepReports/{id}/extra/gscPages`).
 
 Tests: `npm test` (offline: SSRF guards, robots.txt, sitemap sampling, metrics).
 

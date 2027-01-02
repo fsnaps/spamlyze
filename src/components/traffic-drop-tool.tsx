@@ -396,9 +396,11 @@ function ResultView({ result, updates, price }: { result: Result; updates: Ranki
         />
       )}
       <TrafficChart daily={a.daily} updates={updates} dropStart={a.kind === "drop" ? a.drop.start : undefined} animate />
-      {a.kind === "drop" && <Checks drop={a.drop} />}
       <NotCertain />
+      {/* In step with an update: the report comes first. Otherwise the free checks do, as they often explain it. */}
+      {a.kind === "drop" && !a.drop.updates.length && <Checks drop={a.drop} />}
       <NextStep result={result} price={price} />
+      {a.kind === "drop" && a.drop.updates.length > 0 && <Checks drop={a.drop} />}
     </section>
   );
 }
@@ -434,6 +436,14 @@ function Checks({ drop: d }: { drop: Drop }) {
 const offersDeep = (a: Analysis): a is Extract<Analysis, { kind: "drop" }> =>
   a.kind === "drop" && stillDown(a.drop) && (a.drop.updates.length > 0 || (a.drop.fell !== "ctr" && !a.drop.seasonal));
 
+/** What the Deep Report adds to the free result. */
+const DEEP_POINTS = [
+  ["Which pages lost the clicks", "Before and after the drop, from your Search Console."],
+  ["Spam policy review", "Scaled content, thin or doorway pages, site reputation abuse, link schemes and expired domain reuse, with the pages concerned."],
+  ["Possible causes, spam or not", "How likely each one looks, and how hard the clicks look to win back."],
+  ["Action plan", "What to fix first, page by page."],
+] as const;
+
 /** One next step. */
 function NextStep({ result: { analysis: a, host, sample }, price }: { result: Result; price?: ReactNode }) {
   if (sample) return null;
@@ -451,22 +461,23 @@ function NextStep({ result: { analysis: a, host, sample }, price }: { result: Re
   const { drop } = a;
   return (
     <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-6 sm:p-8">
-      <h3 className="text-2xl font-semibold tracking-tight">Which pages lost the clicks, and what to fix first?</h3>
+      <p className="text-sm font-semibold text-accent">Deep Report · {price}</p>
+      <h3 className="mt-1 text-2xl font-semibold tracking-tight">Why did your clicks fall, and what should you fix first?</h3>
       <p className="mt-3 leading-7 text-muted">
         {drop.updates.length ? (
-          <>
-            The Deep Report ({price}) connects to your Search Console, finds the pages that lost clicks around the {names(drop.updates)}, and
-            reviews them against Google&apos;s spam policies. You get the possible causes, how hard the clicks look to win back,
-            and an action plan, page by page.
-          </>
+          <>Your drop started around the {names(drop.updates)}. The dates alone don&apos;t prove the cause, so the report looks at your pages:</>
         ) : (
-          <>
-            Your drop doesn&apos;t line up with a spam or core update, so go through the checks above first. If they come back
-            clean, the Deep Report ({price}) connects to your Search Console, finds the pages that lost clicks, and lists the
-            possible causes, spam or not, with an action plan.
-          </>
+          <>Your drop doesn&apos;t line up with a spam or core update. If the checks above come back clean, the report looks at your pages:</>
         )}
       </p>
+      <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        {DEEP_POINTS.map(([title, text]) => (
+          <li key={title} className="border-l-2 border-accent pl-4">
+            <p className="font-semibold">{title}</p>
+            <p className="mt-1 text-sm leading-6 text-muted">{text}</p>
+          </li>
+        ))}
+      </ul>
       <div className="mt-6 max-w-md">
         <DeepCheckout defaultUrl={host ?? undefined} trafficDrop />
       </div>

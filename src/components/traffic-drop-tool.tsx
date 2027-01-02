@@ -13,9 +13,14 @@ import { ExportError, readExport, type SearchConsoleExport } from "@/lib/traffic
 import { readHandoff, type Handoff } from "@/lib/traffic-drop/handoff";
 import { sampleDaily } from "@/lib/traffic-drop/sample";
 
-/** Counts the export for /admin: how it went, whether the visit came from a Google Ads click, and nothing about the file or the site. */
-function count(result: "offered" | "other" | "failed") {
-  fetch("/api/traffic-drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ result, source: adSource() }), keepalive: true }).catch(() => {});
+type Via = "export" | "gsc";
+
+/**
+ * Counts the check for /admin: how it went, export or Search Console, the kind of result, whether the visit
+ * came from a Google Ads click. Nothing about the file or the site: no name, date or figure.
+ */
+function count(result: "offered" | "other" | "failed", via: Via, kind?: Analysis["kind"]) {
+  fetch("/api/traffic-drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ result, via, kind, source: adSource() }), keepalive: true }).catch(() => {});
 }
 
 /** A file that never finishes loading (a cloud folder, an unplugged drive) must not leave the page waiting. */
@@ -133,10 +138,10 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
   const output = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
 
-  function fail(message: string) {
+  function fail(message: string, via: Via = "export", kind?: Analysis["kind"]) {
     setResult(null);
     setError(message);
-    count("failed");
+    count("failed", via, kind);
   }
 
   async function open(files: File[]) {
@@ -147,10 +152,10 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
       return;
     }
     setAccount(null);
-    await check(() => withTimeout(readExport(files)));
+    await check(() => withTimeout(readExport(files)), "export");
   }
 
-  async function check(load: () => Promise<SearchConsoleExport>) {
+  async function check(load: () => Promise<SearchConsoleExport>, via: Via) {
     if (busy.current) return;
     busy.current = true;
     setStep(0);
@@ -170,16 +175,18 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
           analysis.days
             ? `We found ${analysis.days} days of complete data and need at least ${MIN_DAYS}. For an export, pick "Last 16 months" in Search Console and export again. If your site is newer than that, come back in a few weeks.`
             : "There are no clicks or impressions here. Check that you picked the right site in Search Console.",
+          via,
+          analysis.kind,
         );
       } else {
         setResult({ analysis, host, sample: false });
         setRun((n) => n + 1);
         // The kind of result only: no figure, date or site leaves the browser.
         trackEvent("traffic_drop_done", { result: analysis.kind });
-        count(price != null && offersDeep(analysis) ? "offered" : "other");
+        count(price != null && offersDeep(analysis) ? "offered" : "other", via, analysis.kind);
       }
     } catch (err) {
-      fail(err instanceof ExportError ? err.message : "We couldn't read this file. Please export it again from Search Console.");
+      fail(err instanceof ExportError ? err.message : "We couldn't read this file. Please export it again from Search Console.", via);
     } finally {
       busy.current = false;
       setStep(null);
@@ -191,7 +198,7 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
     const chosen = data.sites.find((s) => s.site === name);
     if (!chosen) return;
     setPicked(name);
-    void check(async () => ({ daily: chosen.daily, host: name }));
+    void check(async () => ({ daily: chosen.daily, host: name }), "gsc");
   }
 
   const onConnected = useEffectEvent(() => {
@@ -200,8 +207,8 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
     // Out of the address: a reload or a shared link shouldn't replay it.
     window.history.replaceState(null, "", window.location.pathname);
     const data = outcome === "connected" ? readHandoff() : null;
-    if (!data) return fail(CONNECT_ERRORS[outcome] ?? CONNECT_ERRORS.error);
-    if (!data.sites.length) return fail("None of the sites in this Google account has Search traffic yet. Try the account that manages your site.");
+    if (!data) return fail(CONNECT_ERRORS[outcome] ?? CONNECT_ERRORS.error, "gsc");
+    if (!data.sites.length) return fail("None of the sites in this Google account has Search traffic yet. Try the account that manages your site.", "gsc");
     setAccount(data);
     if (data.sites.length === 1) pick(data, data.sites[0].site);
   });

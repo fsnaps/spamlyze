@@ -396,11 +396,11 @@ function ResultView({ result, updates, price }: { result: Result; updates: Ranki
         />
       )}
       <TrafficChart daily={a.daily} updates={updates} dropStart={a.kind === "drop" ? a.drop.start : undefined} animate />
-      <NotCertain />
       {/* In step with an update: the report comes first. Otherwise the free checks do, as they often explain it. */}
       {a.kind === "drop" && !a.drop.updates.length && <Checks drop={a.drop} />}
       <NextStep result={result} price={price} />
       {a.kind === "drop" && a.drop.updates.length > 0 && <Checks drop={a.drop} />}
+      <NotCertain />
     </section>
   );
 }
@@ -442,7 +442,7 @@ const COMPARISON: { /** Opens a part of the table. */ part?: string; title: stri
   { title: "Google updates at that time", free: true },
   { part: "Why", title: "Pages that lost the clicks", free: false },
   { title: "Spam policy review", detail: "Scaled content, thin or doorway pages, site reputation abuse, link schemes, expired domain", free: false },
-  { title: "Possible causes, spam or not", free: false },
+  { title: "Causes, spam or not", free: false },
   { part: "How to fix it", title: "Action plan: what to do first, page by page", free: false },
 ];
 
@@ -472,12 +472,12 @@ function NextStep({ result: { analysis: a, host, sample }, price }: { result: Re
   const { drop } = a;
   return (
     <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-6 sm:p-8">
-      <h3 className="text-2xl font-semibold tracking-tight">You know when. Now get the likely why, and an action plan to fix it.</h3>
+      <h3 className="text-2xl font-semibold tracking-tight">You know when. Now find out why, and get an action plan to fix it.</h3>
       <p className="mt-3 leading-7 text-muted">
         {drop.updates.length ? (
-          <>Your drop started around the {names(drop.updates)}. The dates alone don&apos;t prove the cause: your pages can say more.</>
+          <>Your drop started around the {names(drop.updates)}. The Deep Report goes through your pages to find out why.</>
         ) : (
-          <>Your drop doesn&apos;t line up with a spam or core update. If the checks above come back clean, your pages can say more.</>
+          <>Your drop doesn&apos;t line up with a spam or core update. If the checks above come back clean, the Deep Report goes through your pages to find out why.</>
         )}
       </p>
       <table className="mt-6 w-full text-sm sm:text-base">

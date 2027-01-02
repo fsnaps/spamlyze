@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const target = readState(params.get("state"), request.cookies.get(NONCE_COOKIE)?.value);
   // A third part: started from the Monitoring dashboard, for this site (ownership checked by /api/gsc/connect, state signed).
   const [kind, id, siteId] = target?.split("~") ?? [];
-  if (kind === "t") return trafficDrop(params);
+  if (kind === "t") return trafficDrop(params, siteId === "ads");
   if (!id || (kind !== "d" && kind !== "c")) return NextResponse.redirect(`${site.url}/?gsc=expired`);
 
   const page = siteId ? "/monitor" : kind === "d" ? `/deep/${id}` : `/report/${id}`;
@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
  * a page that leaves them in the tab's own storage, then opens the checker. Nothing is stored here: the
  * access waits in the visitor's browser for up to an hour, in case they order a Deep Report (lib/gsc/carry).
  */
-async function trafficDrop(params: URLSearchParams) {
+async function trafficDrop(params: URLSearchParams, fromAds: boolean) {
   const page = `${site.url}${TRAFFIC_DROP_PATH}`;
   const finish = (res: NextResponse) => {
     res.cookies.delete({ name: NONCE_COOKIE, path: "/api/gsc" });
@@ -102,7 +102,7 @@ async function trafficDrop(params: URLSearchParams) {
     token = t.accessToken;
     if (!t.scope.split(" ").includes(GSC_SCOPE)) return back("denied");
     const data: Handoff = await allSitesDaily(token);
-    await track({ dropConnected: 1 });
+    await track({ dropConnected: 1, ...(fromAds && { adsDropConnected: 1 }) });
     // Inside a script: "<" can't close it, and the two line separators are valid JSON but not always valid JavaScript.
     const json = JSON.stringify(JSON.stringify(data)).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Opening your results</title></head><body><script>

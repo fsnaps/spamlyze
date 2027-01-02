@@ -339,6 +339,7 @@ export async function confirmPayment(id: string, sessionId: string): Promise<boo
         revenueCents: amount,
         ...(started.fromAds && { adsDeepPaid: 1, adsRevenueCents: amount }),
         ...(started.fromTrafficDrop && { dropDeepPaid: 1, dropRevenueCents: amount }),
+        ...(started.fromTrafficDrop && started.fromAds && { adsDropPaid: 1, adsDropRevenueCents: amount }),
       }),
       notifyAdmin(
         "deep",

@@ -62,6 +62,13 @@ export const STAT_KEYS = [
   "dropCheckouts",
   "dropDeepPaid",
   "dropRevenueCents",
+  // The same, for visits that started with a Google Ads click (lib/ads/source.ts).
+  "adsDropExports",
+  "adsDropConnectStarts",
+  "adsDropConnected",
+  "adsDropCheckouts",
+  "adsDropPaid",
+  "adsDropRevenueCents",
 ] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type DayStats = Partial<Record<StatKey, number>> & { day: string };

@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { DeepCheckout } from "@/components/deep-checkout";
 import { TrafficChart } from "@/components/traffic-chart";
 import { DropView, fell, Heading, NotCertain, SlowDeclineView } from "@/components/traffic-drop-view";
-import { trackEvent } from "@/lib/analytics";
+import { adSource, trackEvent } from "@/lib/analytics";
 import type { RankingUpdate } from "@/lib/gsc/updates";
 import { CHECKER_PATH } from "@/lib/spam-signals";
 import { analyzeDrop, MIN_DAYS, stillDown, type Analysis, type Drop } from "@/lib/traffic-drop/analyze";
@@ -13,9 +13,9 @@ import { ExportError, readExport, type SearchConsoleExport } from "@/lib/traffic
 import { readHandoff, type Handoff } from "@/lib/traffic-drop/handoff";
 import { sampleDaily } from "@/lib/traffic-drop/sample";
 
-/** Counts the export for /admin: how it went, and nothing about the file or the site. */
+/** Counts the export for /admin: how it went, whether the visit came from a Google Ads click, and nothing about the file or the site. */
 function count(result: "offered" | "other" | "failed") {
-  fetch("/api/traffic-drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ result }), keepalive: true }).catch(() => {});
+  fetch("/api/traffic-drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ result, source: adSource() }), keepalive: true }).catch(() => {});
 }
 
 /** A file that never finishes loading (a cloud folder, an unplugged drive) must not leave the page waiting. */
@@ -302,6 +302,11 @@ export function TrafficDropTool({ updates, connect, price }: { /** Search Consol
                     {/* Not a Link: this leaves for Google. */}
                     <a
                       href="/api/gsc/connect?drop"
+                      onClick={(e) => {
+                        // A visit from a Google Ads click: say so, for the Ads count in /admin (sessionStorage, read on click only).
+                        const source = adSource();
+                        if (source) e.currentTarget.href = `/api/gsc/connect?drop&source=${source}`;
+                      }}
                       className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-accent px-6 font-semibold text-white transition hover:bg-accent-strong sm:w-auto"
                     >
                       Connect Search Console

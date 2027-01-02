@@ -1,4 +1,5 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
+import { parseAcquisition } from "@/lib/ads/source";
 import { getCheck } from "@/lib/check/run";
 import { getDeepReport, isDeepId } from "@/lib/deep/job";
 import { noteGsc } from "@/lib/gsc/activity";
@@ -17,8 +18,10 @@ export async function GET(request: NextRequest) {
   if (!gscEnabled()) return notFound();
   const q = request.nextUrl.searchParams;
   if (q.has("drop")) {
-    await track({ dropConnectStarts: 1 });
-    return toGoogle("t~drop");
+    // From a Google Ads visit: the signed state carries it to the callback, to count the connection too.
+    const fromAds = !!parseAcquisition(q.get("source"));
+    await track({ dropConnectStarts: 1, ...(fromAds && { adsDropConnectStarts: 1 }) });
+    return toGoogle(fromAds ? "t~drop~ads" : "t~drop");
   }
   let target: string;
   if (q.get("site")) {

@@ -396,9 +396,11 @@ function ResultView({ result, updates, price }: { result: Result; updates: Ranki
         />
       )}
       <TrafficChart daily={a.daily} updates={updates} dropStart={a.kind === "drop" ? a.drop.start : undefined} animate />
-      {a.kind === "drop" && <Checks drop={a.drop} />}
-      <NotCertain />
+      {/* In step with an update: the report comes first. Otherwise the free checks do, as they often explain it. */}
+      {a.kind === "drop" && !a.drop.updates.length && <Checks drop={a.drop} />}
       <NextStep result={result} price={price} />
+      {a.kind === "drop" && a.drop.updates.length > 0 && <Checks drop={a.drop} />}
+      <NotCertain />
     </section>
   );
 }
@@ -434,6 +436,25 @@ function Checks({ drop: d }: { drop: Drop }) {
 const offersDeep = (a: Analysis): a is Extract<Analysis, { kind: "drop" }> =>
   a.kind === "drop" && stillDown(a.drop) && (a.drop.updates.length > 0 || (a.drop.fell !== "ctr" && !a.drop.seasonal));
 
+/** What the visitor already has, next to what the Deep Report adds. */
+const COMPARISON: { /** Opens a part of the table. */ part?: string; title: string; detail?: string; free: boolean }[] = [
+  { part: "When", title: "Date and size of the drop", free: true },
+  { title: "Google updates at that time", free: true },
+  { part: "Why", title: "Pages that lost the clicks", free: false },
+  { title: "Spam policy review", detail: "Scaled content, thin or doorway pages, site reputation abuse, link schemes, expired domain", free: false },
+  { title: "Causes, spam or not", free: false },
+  { part: "How to fix it", title: "Action plan: what to do first, page by page", free: false },
+];
+
+function Tick({ on }: { on: boolean }) {
+  if (!on) return <span className="text-muted/60" role="img" aria-label="Not included">–</span>;
+  return (
+    <svg viewBox="0 0 20 20" className="mx-auto size-5 text-accent" role="img" aria-label="Included">
+      <path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** One next step. */
 function NextStep({ result: { analysis: a, host, sample }, price }: { result: Result; price?: ReactNode }) {
   if (sample) return null;
@@ -451,23 +472,49 @@ function NextStep({ result: { analysis: a, host, sample }, price }: { result: Re
   const { drop } = a;
   return (
     <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-6 sm:p-8">
-      <h3 className="text-2xl font-semibold tracking-tight">Which pages lost the clicks, and what to fix first?</h3>
+      <h3 className="text-2xl font-semibold tracking-tight">You know when. Now find out why, and get an action plan to fix it.</h3>
       <p className="mt-3 leading-7 text-muted">
         {drop.updates.length ? (
-          <>
-            The Deep Report ({price}) connects to your Search Console, finds the pages that lost clicks around the {names(drop.updates)}, and
-            reviews them against Google&apos;s spam policies. You get the possible causes, how hard the clicks look to win back,
-            and an action plan, page by page.
-          </>
+          <>Your drop started around the {names(drop.updates)}. The Deep Report goes through your pages to find out why.</>
         ) : (
-          <>
-            Your drop doesn&apos;t line up with a spam or core update, so go through the checks above first. If they come back
-            clean, the Deep Report ({price}) connects to your Search Console, finds the pages that lost clicks, and lists the
-            possible causes, spam or not, with an action plan.
-          </>
+          <>Your drop doesn&apos;t line up with a spam or core update. If the checks above come back clean, the Deep Report goes through your pages to find out why.</>
         )}
       </p>
-      <div className="mt-6 max-w-md">
+      <table className="mt-6 w-full text-sm sm:text-base">
+        <thead>
+          <tr className="align-bottom">
+            <th scope="col" className="text-left">
+              <span className="sr-only">What you get</span>
+            </th>
+            <th scope="col" className="w-16 pb-3 text-center text-sm font-medium text-muted sm:w-28">
+              This check
+              <span className="block font-normal">Free</span>
+            </th>
+            <th scope="col" className="w-24 rounded-t-xl bg-accent/5 px-1 py-3 text-center text-sm font-semibold sm:w-36">
+              Deep Report
+              <span className="block font-normal text-muted">{price}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {COMPARISON.map(({ part, title, detail, free }) => (
+            <tr key={title} className="border-t border-line">
+              <th scope="row" className={`py-3 pr-3 text-left ${free ? "font-normal text-muted" : "font-medium"}`}>
+                {part && <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-accent">{part}</span>}
+                {title}
+                {detail && <span className="mt-0.5 block text-sm font-normal text-muted">{detail}</span>}
+              </th>
+              <td className="text-center">
+                <Tick on={free} />
+              </td>
+              <td className="bg-accent/5 text-center">
+                <Tick on />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-6">
         <DeepCheckout defaultUrl={host ?? undefined} trafficDrop />
       </div>
       <p className="text-sm text-muted">One-time payment. It can&apos;t promise a recovery.</p>
